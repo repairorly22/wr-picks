@@ -18,7 +18,7 @@
 (function () {
   "use strict";
   // ver: súbela cada vez que cambie la lógica del motor (invalida la matriz precalculada)
-  const CFG = { ver: 5, dt: 0.05, tAllIn: 10, tTrade: 3.5, acierto: 0.7, kite: 0.55, critDmg: 1.75 };
+  const CFG = { ver: 6, dt: 0.05, tAllIn: 10, tTrade: 3.5, acierto: 0.7, kite: 0.55, critDmg: 1.75 };
 
   // ---------- utilidades de valores ----------
   function lvVal(x, nivel) {
@@ -129,7 +129,9 @@
   function runasDe(id) {
     const R = window.RUNAS && window.RUNAS.campeones[id];
     if (!R) return { k: null, s: new Set(), h: new Set() };
-    return { k: R.r[0], s: new Set(R.r.slice(1)), h: new Set(R.h) };
+    // En jungla se lleva Smite (no afecta al duelo) en lugar de Ignite.
+    const h = window.MOTOR && window.MOTOR.linea === "j" ? R.h.map((x) => (x === "Ignite" ? "Smite" : x)) : R.h;
+    return { k: R.r[0], s: new Set(R.r.slice(1)), h: new Set(h) };
   }
   function runasStats(f, nObjs) {
     const s = f.ru.s, st = f.st, n = f.nivel;
@@ -446,6 +448,7 @@
     if (f.cont.g3 >= g.n) {
       f.cont.g3 = 0; f.cont.g3cd = t + (g.cd || 0);
       for (const c of g.d) { const rank = c.rankDe ? Math.max(1, f.r[c.rankDe]) : 1; if (c.rankDe && f.r[c.rankDe] <= 0) continue; danar(sim, f, e, c.t, crudo(f, e, c, rank), "pas"); }
+      if (g.cc) aplicarCC(sim, f, e, g.cc, 1);
     }
   }
   function contarAura(sim, f, e) {
@@ -643,7 +646,7 @@
       const s = ab.segundo;
       f.pend.push({ t: t + s.retardo, fn: () => { if (!s.rango || sim.d <= s.rango) impacto(sim, f, e, s, k, rank, 1, 0); } });
     }
-    if (ab.ejecutaUmbral) f.cont.ejecHasta = t + 4.5;
+    if (ab.ejecutaUmbral) { f.cont.ejecHasta = t + (typeof ab.ejecutaUmbral === "number" ? 4.5 : (ab.lanz || 0) + 0.2); f.cont.ejecUmbral = typeof ab.ejecutaUmbral === "number" ? { pct: ab.ejecutaUmbral } : { v: val(f, e, ab.ejecutaUmbral, rank) }; }
   }
   function ponerBuff(sim, f, b, rank, k) {
     const t = sim.t;
@@ -783,7 +786,7 @@
           danar(sim, f, e, "f", v, "pas");
         }
         // ejecución de Urgot
-        if (f.cont.ejecHasta > t && e.hp / e.maxHp < 0.25 && !e.muerto && !buffTiene(e, t, "noMorir")) { e.hp = 0; comprobarMuerte(sim, e); }
+        if (f.cont.ejecHasta > t && (f.cont.ejecUmbral && f.cont.ejecUmbral.v ? e.hp < f.cont.ejecUmbral.v : e.hp / e.maxHp < ((f.cont.ejecUmbral && f.cont.ejecUmbral.pct) || 0.25)) && !e.muerto && !buffTiene(e, t, "noMorir")) { e.hp = 0; comprobarMuerte(sim, e); }
         // runas y hechizos de invocador
         if (!f.muerto && !e.muerto) tickRunas(sim, f, e, t);
       }

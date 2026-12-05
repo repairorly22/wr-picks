@@ -32,6 +32,12 @@
     const l = R.getLinea();
     document.querySelectorAll("#lineas button").forEach((x) => x.classList.toggle("on", x.dataset.l === l));
     $("#fp-texto").textContent = `Los más seguros a ciegas: media contra todos los de ${R.LINEAS[l]} y cuánto sufren en sus peores duelos.`;
+    const notas = {
+      j: "Jungla: duelo 1v1 contra su jungla (invasiones, río, escaramuzas). No mide la velocidad de limpieza ni los ganks.",
+      s: "Support: intercambios contra su support en la línea. No simula a los tiradores, así que los encantadores salen peor de lo que rinden con su ADC.",
+    };
+    $("#nota-linea").textContent = notas[l] || "";
+    $("#nota-linea").hidden = !notas[l];
   }
   document.querySelectorAll("#lineas button").forEach((b) => b.addEventListener("click", () => {
     if (b.dataset.l === R.getLinea()) return;

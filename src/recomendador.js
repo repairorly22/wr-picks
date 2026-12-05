@@ -10,9 +10,9 @@
     { k: "o2", n: "2 obj", nivel: 10, objs: 2, w: 0.15 },
   ];
   const BONUS = { dominado: 6, meta: 2, counter: 5 };
-  // Counters conocidos de Wild Rift (wildriftfire): ¿a es counter de b? 1 sí, -1 b es counter de a, 0 nada
+  // Counters conocidos de Wild Rift (wildriftfire), de la línea actual: ¿a es counter de b? 1 sí, -1 b es counter de a, 0 nada
   function counterConocido(a, b) {
-    const c = (window.RUNAS && window.RUNAS.counters) || {};
+    const todo = (window.RUNAS && window.RUNAS.counters) || {}, c = todo[linea] || {};
     if ((c[b] || []).includes(a)) return 1;
     if ((c[a] || []).includes(b)) return -1;
     return 0;
@@ -22,10 +22,11 @@
   const cod = (s) => ALFA[Math.max(0, Math.min(89, Math.round((s + 1) * 44.5)))];
   const dec = (ch) => ALFA.indexOf(ch) / 44.5 - 1;
 
-  // Líneas: b = barón, m = central (Mid), a = dragón (ADC). Cada campeón trae en "l" las líneas que juega.
-  const LINEAS = { b: "Barón", m: "Mid", a: "ADC" };
+  // Líneas: b = barón, m = central (Mid), a = dragón (ADC), j = jungla, s = support. Cada campeón trae en "l" las líneas que juega.
+  // En jungla el duelo es la pelea 1v1 entre junglas; en support, el intercambio entre supports.
+  const LINEAS = { b: "Barón", j: "Jungla", m: "Mid", a: "ADC", s: "Support" };
   let linea = "b";
-  const setLinea = (l) => { if (LINEAS[l]) linea = l; };
+  const setLinea = (l) => { if (LINEAS[l]) { linea = l; window.MOTOR.linea = l; } };
   const getLinea = () => linea;
   const ids = (l) => Object.keys(window.ESTADISTICAS.campeones)
     .filter((id) => window.HAB[id] && (window.ESTADISTICAS.campeones[id].l || "b").includes(l || linea));
@@ -79,14 +80,18 @@
   // Síncrono (para la herramienta de precálculo)
   function calcularMatriz() {
     const lineas = {};
-    for (const l of Object.keys(LINEAS)) { const lista = ids(l), d = {}; for (const a of lista) d[a] = filaMatriz(a, lista); lineas[l] = { ids: lista, d }; }
+    const antes = linea;
+    for (const l of Object.keys(LINEAS)) { setLinea(l); const lista = ids(l), d = {}; for (const a of lista) d[a] = filaMatriz(a, lista); lineas[l] = { ids: lista, d }; }
+    setLinea(antes);
     return { firma: firma(), lineas, fecha: new Date().toISOString().slice(0, 10) };
   }
   async function generarMatriz(progreso) {
     const lineas = {};
     let hechos = 0, total = 0;
     for (const l of Object.keys(LINEAS)) total += ids(l).length;
+    const antes = linea;
     for (const l of Object.keys(LINEAS)) {
+      setLinea(l);
       const lista = ids(l), d = {};
       for (const a of lista) {
         d[a] = filaMatriz(a, lista); hechos++;
@@ -95,6 +100,7 @@
       }
       lineas[l] = { ids: lista, d };
     }
+    setLinea(antes);
     window.MATRIZ = { firma: firma(), lineas, fecha: new Date().toISOString().slice(0, 10) };
     try { localStorage.setItem("wr-matriz", JSON.stringify(window.MATRIZ)); } catch (e) {}
     return window.MATRIZ;
