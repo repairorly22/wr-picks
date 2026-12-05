@@ -232,7 +232,28 @@
   // ---------- first pick ----------
   $("#fp-mios").addEventListener("change", pintarFP);
   function pintarFP() {
-    if (!R.matrizValida()) { $("#fp-lista").innerHTML = '<p class="vacio">Hace falta calcular todos los duelos (pestaña "Mis campeones" → Recalcular).</p>'; return; }
+    // ---------- parche ----------
+  function textoParche() {
+    const P = window.PARCHE; if (!P) return "";
+    const nom = (id) => id.charAt(0).toUpperCase() + id.slice(1);
+    const pc = (P.pendientes && P.pendientes.campeones) || [];
+    return ` Builds, runas y counters: parche ${P.parche} (detectado el ${P.fecha}); se revisa solo dos veces por semana.` +
+      (pc.length ? ` Aún sin simular: ${pc.map(nom).join(", ")}.` : "");
+  }
+  (function avisoParche() {
+    const P = window.PARCHE; if (!P || !R.matrizValida()) return;
+    const p = R.prefs();
+    if (p.parcheVisto === P.parche) return;
+    const primera = !p.parcheVisto;
+    p.parcheVisto = P.parche; R.guardarPrefs(p);
+    if (primera) return; // primera vez que se abre: no hay nada "nuevo" que anunciar
+    const av = $("#aviso");
+    av.textContent = `Actualizado al parche ${P.parche}: builds, runas, counters y duelos recalculados.`;
+    av.hidden = false;
+    setTimeout(() => { av.hidden = true; }, 7000);
+  })();
+
+  if (!R.matrizValida()) { $("#fp-lista").innerHTML = '<p class="vacio">Hace falta calcular todos los duelos (pestaña "Mis campeones" → Recalcular).</p>'; return; }
     const fp = R.firstPick({ soloMios: $("#fp-mios").checked });
     $("#fp-lista").innerHTML = fp.map((r, i) => `
       <li class="card${claseTop(i)}">
@@ -257,7 +278,7 @@
     $("#mios-rejilla").innerHTML = lista.map((id) => tile(id, sel.has(id) ? "on" : "")).join("");
     const m = window.MATRIZ;
     $("#info-datos").textContent = `Datos Wild Rift: ${window.ESTADISTICAS.fuente} (${window.ESTADISTICAS.fecha}). ${lista.length} campeones en ${R.LINEAS[R.getLinea()]}. ` +
-      (R.matrizValida() ? `Duelos calculados el ${m.fecha}.` : "Los duelos no están calculados para estos datos.");
+      (R.matrizValida() ? `Duelos calculados el ${m.fecha}.` : "Los duelos no están calculados para estos datos.") + textoParche();
   }
   $("#mios-rejilla").addEventListener("click", (ev) => {
     const b = ev.target.closest(".campeon"); if (!b) return;
@@ -271,6 +292,27 @@
     await R.generarMatriz((x) => { $("#progreso").textContent = `Calculando… ${Math.round(x * 100)}%`; });
     $("#progreso").textContent = "Listo."; $("#recalcular").disabled = false; $("#aviso").hidden = true; pintarMios();
   });
+
+  // ---------- parche ----------
+  function textoParche() {
+    const P = window.PARCHE; if (!P) return "";
+    const nom = (id) => id.charAt(0).toUpperCase() + id.slice(1);
+    const pc = (P.pendientes && P.pendientes.campeones) || [];
+    return ` Builds, runas y counters: parche ${P.parche} (detectado el ${P.fecha}); se revisa solo dos veces por semana.` +
+      (pc.length ? ` Aún sin simular: ${pc.map(nom).join(", ")}.` : "");
+  }
+  (function avisoParche() {
+    const P = window.PARCHE; if (!P || !R.matrizValida()) return;
+    const p = R.prefs();
+    if (p.parcheVisto === P.parche) return;
+    const primera = !p.parcheVisto;
+    p.parcheVisto = P.parche; R.guardarPrefs(p);
+    if (primera) return; // primera vez que se abre: no hay nada "nuevo" que anunciar
+    const av = $("#aviso");
+    av.textContent = `Actualizado al parche ${P.parche}: builds, runas, counters y duelos recalculados.`;
+    av.hidden = false;
+    setTimeout(() => { av.hidden = true; }, 7000);
+  })();
 
   if (!R.matrizValida()) {
     const av = $("#aviso");

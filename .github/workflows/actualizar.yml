@@ -1,0 +1,61 @@
+# Revisa dos veces por semana si hay parche o guías nuevas en wildriftfire.com.
+# Si cambian builds, runas, counters u objetos: recalcula los duelos, sube los datos y publica la web
+# (la app se actualiza sola al abrirla). Lo que no se puede bajar solo (campeones nuevos, objetos sin
+# estadísticas) queda en un aviso (issue) del repositorio.
+name: Actualizar datos del parche
+on:
+  schedule:
+    - cron: "0 10 * * 1,4"
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+  issues: write
+concurrency:
+  group: actualizar
+  cancel-in-progress: false
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Bajar guías del parche
+        run: python tools/actualizar.py
+      - name: ¿Ha cambiado algo?
+        id: cambios
+        run: |
+          if git diff --quiet -- data/; then echo "datos=no" >> "$GITHUB_OUTPUT"; else echo "datos=si" >> "$GITHUB_OUTPUT"; fi
+          if git diff --quiet -- data/estadisticas.js data/runas.js; then echo "motor=no" >> "$GITHUB_OUTPUT"; else echo "motor=si" >> "$GITHUB_OUTPUT"; fi
+      - name: Recalcular duelos
+        if: steps.cambios.outputs.motor == 'si'
+        run: python tools/matriz.py
+      - name: Subir datos y publicar la web
+        if: steps.cambios.outputs.datos == 'si'
+        run: |
+          PARCHE=$(python -c "import re,json;print(json.loads(re.search(r'window.PARCHE = (\{.*?\});', open('data/builds.js', encoding='utf-8').read()).group(1))['parche'])")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898237+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git commit -m "Datos del parche $PARCHE (automático)"
+          git push
+          gh workflow run web.yml --ref main
+      - name: Avisar de lo que hay que añadir a mano
+        run: |
+          PEND=$(python -c "import re,json;p=json.loads(re.search(r'window.PARCHE = (\{.*?\});', open('data/builds.js', encoding='utf-8').read()).group(1));c=p['pendientes'];print('; '.join(x for x in ['Campeones nuevos: '+', '.join(c['campeones']) if c['campeones'] else '', 'Objetos sin estadísticas: '+', '.join(c['objetos']) if c['objetos'] else ''] if x))")
+          echo "Pendiente: $PEND" >> "$GITHUB_STEP_SUMMARY"
+          TITULO="Pendiente de añadir a mano"
+          N=$(gh issue list --state open --search "\"$TITULO\" in:title" --json number -q '.[0].number')
+          CUERPO=$(printf "La actualización automática no puede añadir esto (las estadísticas y habilidades salen de la wiki, que no permite descargas automáticas):\n\n%s\n\nPídeselo a Claude en el proyecto." "$PEND")
+          if [ -z "$PEND" ]; then
+            if [ -n "$N" ]; then gh issue close "$N" -c "Ya no queda nada pendiente."; fi
+          elif [ -z "$N" ]; then
+            gh issue create --title "$TITULO" --body "$CUERPO"
+          else
+            gh issue edit "$N" --body "$CUERPO"
+          fi
