@@ -152,6 +152,13 @@ window.ESTADISTICAS = {
     thresh: { n: "Thresh", l: "s", melee: false, adapt: "m", rol: "Catcher", ver: "2021-08-13", s: [660,120,10.5,0.81,58,2.65,34,0,30,1.2,0.75,0.625,2.2,450,345], botas: "Plated Steelcaps", objs: ["Warmog's Armor", "Force of Nature", "Thornmail"] },
     yuumi: { n: "Yuumi", l: "s", melee: false, adapt: "m", rol: "Enchanter", ver: "2022-02-12", s: [570,104,10.5,0.68,50,3.6,40,3.9,30,1.2,0.8,0.667,0.7,500,340], botas: "Ionian Boots of Lucidity", objs: ["Ardent Censer", "Harmonic Echo", "Redemption"] },
     zilean: { n: "Zilean", l: "s", melee: false, adapt: "m", rol: "Specialist", ver: "2025-06-13", s: [630,120,6,0.6,54,3,45,4.3,28,1.2,0.75,0.625,2.2,550,360], botas: "Ionian Boots of Lucidity", objs: ["Echoes of Helia", "Ardent Censer", "Harmonic Echo"] },
+    // --- Añadidos 2026-12-05: Aurelion Sol (wiki WR) y Hwei (wiki WR; AD/nivel estimado). Yunara, Sylas y Rek'Sai: la wiki WR
+    //     aún no tiene sus estadísticas -> estimadas desde LoL PC con un ajuste PC->WR hecho con los 139 campeones (aprox.).
+    aurelionsol: { n: "Aurelion Sol", l: "m", melee: false, adapt: "m", rol: "Battlemage", ver: "V6.3c", s: [630,128,7.5,0.68,52,2.65,34,4.5,36,1.2,0.75,0.625,0,500,345], botas: "Boots of Mana", objs: ["Rylai's Crystal Scepter", "Liandry's Torment", "Rabadon's Deathcap"] },
+    hwei: { n: "Hwei", l: "ms", melee: false, adapt: "m", rol: "Artillery", ver: "V7.3b", s: [630,120,8,0.6,54,3.8,34,4.5,36,1.2,0.798,0.658,2.5,550,355], botas: "Boots of Mana", objs: ["Blackfire Torch", "Infinity Orb", "Rabadon's Deathcap"] },
+    yunara: { n: "Yunara", l: "a", melee: false, adapt: "f", rol: "Marksman", ver: "aprox.", s: [630,125,7.5,0.55,55,4,35,4.5,30,1.4,0.8,0.625,2.2,575,335], botas: "Berserker's Greaves", objs: ["Stormrazor", "Yun Tal Wildarrows", "Lord Dominik's Regard"] },
+    sylas: { n: "Sylas", l: "m", melee: true, adapt: "m", rol: "Burst/Skirmisher", ver: "aprox.", s: [635,130,9,0.81,60,3.6,40,4.7,38,2,0.8,0.667,2.2,175,350], botas: "Boots of Mana", objs: ["Lich Bane", "Infinity Orb", "Rabadon's Deathcap"] },
+    reksai: { n: "Rek'Sai", l: "j", melee: true, adapt: "f", rol: "Diver", ver: "aprox.", s: [635,120,7.5,0.8,60,3.65,45,4.5,36,2,0.8,0.667,2.2,175,350], botas: "Gluttonous Greaves", objs: ["Eclipse", "Spear of Shojin", "Death's Dance"] },
   },
   // Estadísticas de objetos (as, crit, lifesteal, armpen, mpen en %). Las pasivas de los objetos principales se simulan en src/motor.js (PASIVAS_OBJ).
   objetos: {
