@@ -1,7 +1,7 @@
 {
-  "name": "WR Picks · Barón",
+  "name": "WR Picks",
   "short_name": "WR Picks",
-  "description": "Qué campeón elegir para ganar la línea del barón en Wild Rift.",
+  "description": "Qué campeón elegir para ganar la línea en Wild Rift (Barón, Mid, ADC).",
   "lang": "es",
   "start_url": "./",
   "scope": "./",
