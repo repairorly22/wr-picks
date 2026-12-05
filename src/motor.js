@@ -18,7 +18,7 @@
 (function () {
   "use strict";
   // ver: súbela cada vez que cambie la lógica del motor (invalida la matriz precalculada)
-  const CFG = { ver: 6, dt: 0.05, tAllIn: 10, tTrade: 3.5, acierto: 0.7, kite: 0.55, critDmg: 1.75 };
+  const CFG = { ver: 7, dt: 0.05, tAllIn: 10, tTrade: 3.5, acierto: 0.7, kite: 0.55, critDmg: 1.75 };
 
   // ---------- utilidades de valores ----------
   function lvVal(x, nivel) {
@@ -58,7 +58,7 @@
       hpB: 0, adB: 0, ap: 0, armB: 0, mrB: 0, ah: 0, leth: 0, arpen: 0, mpenFlat: 0, mpenPct: 0,
       crit: 0, ls: 0, vamp: 0, vampFis: 0, tenac: 0, msFlat: 0, msPct: 0, resPct: 0, armorPct: 0, redFis: 0,
     };
-    const objs = nObjs >= 1 ? [c.botas, c.objs[0]].concat(nObjs >= 2 ? [c.objs[1]] : []) : [];
+    const objs = nObjs >= 1 ? [c.botas].concat(c.objs.slice(0, nObjs)) : [];
     let apItems = 0, hpItems = 0;
     for (const o of objs) {
       const it = window.ESTADISTICAS.objetos[o] || {};
@@ -66,9 +66,10 @@
       st.armB += it.armor || 0; st.mrB += it.mr || 0; st.asBonus += (it.as || 0) / 100; st.ah += it.ah || 0;
       st.leth += it.armpenflat || 0; st.mpenFlat += it.mpenflat || 0; st.crit += (it.crit || 0) / 100;
       st.ls += (it.lifesteal || 0) / 100; st.tenac += (it.tenacity || 0) / 100; st.msFlat += it.msflat || 0;
-      st.msPct += (it.ms || 0) / 100; st.mpenPct += (it.mpen || 0) / 100;
+      st.msPct += (it.ms || 0) / 100; st.mpenPct += (it.mpen || 0) / 100; st.arpenObj = Math.max(st.arpenObj || 0, (it.armpen || 0) / 100);
     }
-    st.hpB = hpItems; st.ap = apItems;
+    st.objs = new Set(objs);
+    st.hpB = hpItems; st.ap = apItems * (st.objs.has("Rabadon's Deathcap") ? 1.35 : 1);
     if (h.esp === "vladimir") { st.hpB = hpItems + 1.5 * apItems; st.ap = apItems + 0.05 * hpItems; }
     const P = h.P || {};
     if (P.stats) {
@@ -286,7 +287,7 @@
     return b;
   }
   function ad(f) { return (f.st.adBase * (1 - debuffSum(f, f.t || 0, "adRed"))) + adBonus(f); }
-  function armadura(f, t) { return (f.st.armor + buffSum(f, t, "armor")) * (1 - debuffSum(f, t, "armorRed")); }
+  function armadura(f, t) { return (f.st.armor + buffSum(f, t, "armor")) * (1 - debuffSum(f, t, "armorRed")) * (1 - 0.05 * ((f.cont && f.cont.bc) || 0)); }
   function resMag(f, t) { return (f.st.mr + buffSum(f, t, "mr")) * (1 - debuffSum(f, t, "mrRed")); }
   function velAtaque(f, e, t) {
     const st = f.st, P = f.h.P || {};
@@ -309,6 +310,99 @@
     return ms;
   }
   function inmune(f, t) { return !!buffTiene(f, t, "inmune") || (f.zombiEstasis && f.zombiEstasis > t); }
+
+  // ---------- pasivas de objetos (las que pesan en un duelo; valores de Wild Rift, aproximados) ----------
+  const tiene = (f, o) => f.st.objs.has(o);
+  const HERIDAS_OBJ = ["Mortal Reminder", "Executioner's Calling", "Morellonomicon", "Chempunk Chainsword", "Bloodletter's Curse"];
+  function objInicio(f) {
+    if (tiene(f, "Edge of Night") || tiene(f, "Banshee's Veil")) f.cont.escHech = true; // bloquea la primera habilidad
+    if (tiene(f, "Frozen Heart")) f.e.debuffs.push({ hasta: 99, asRed: 0.15 });
+  }
+  // ajustes al daño recibido/hecho antes de aplicarlo
+  function objMitigar(sim, src, tgt, tipo, d, origen) {
+    const t = sim.t;
+    if (origen === "aa" && tiene(tgt, "Plated Steelcaps")) d *= 0.88;
+    if (origen === "aa" && tiene(tgt, "Randuin's Omen")) d *= 1 - 0.12 * Math.min(1, src.st.crit);
+    if (tipo === "m" && tiene(tgt, "Force of Nature")) d *= 0.9;
+    if (tipo === "m" && tiene(src, "Infinity Orb") && tgt.hp / tgt.maxHp < 0.35) d *= 1.15;
+    if (tipo === "f" && tiene(tgt, "Death's Dance")) { const x = d * 0.3; d -= x; tgt.cont.dd = (tgt.cont.dd || 0) + x; }
+    return d;
+  }
+  // efectos después de hacer daño
+  function objTrasDano(sim, src, tgt, tipo, d, origen) {
+    const t = sim.t;
+    if (d <= 0 || origen === "obj") return;
+    if (tipo === "f" && tiene(src, "Black Cleaver")) tgt.cont.bc = Math.min(6, (tgt.cont.bc || 0) + 1);
+    for (const o of HERIDAS_OBJ) if (tiene(src, o)) { tgt.cont.gwHasta = t + 3; break; }
+    if (origen === "hab") {
+      if (tiene(src, "Liandry's Torment")) tgt.dots["liandry" + src.id] = { src, hasta: t + 3, cada: 1, sig: t + 1, d: [{ t: "m", thp: 0.012 }], rank: 1 };
+      if (tipo === "m" && tiene(src, "Luden's Echo") && (src.cont.ludT || 0) <= t) { src.cont.ludT = t + 10; danar(sim, src, tgt, "m", 100 + 0.1 * src.st.ap, "obj"); }
+    }
+    if (tiene(src, "Stormsurge") && !src.cont.storm && tgt.hp / tgt.maxHp < 0.7) { src.cont.storm = true; danar(sim, src, tgt, "m", 150 + 0.4 * src.st.ap, "obj"); }
+    if (origen === "aa" && (tiene(tgt, "Thornmail") || tiene(tgt, "Bramble Vest"))) {
+      src.cont.gwHasta = t + 3;
+      danar(sim, tgt, src, "m", 10 + 0.1 * armadura(tgt, t), "obj");
+    }
+    // escudos de emergencia
+    if (!tgt.muerto && tgt.hp / tgt.maxHp < 0.3 && !tgt.cont.escEmerg) {
+      let v = 0;
+      if (tiene(tgt, "Sterak's Gage")) v = 0.6 * tgt.st.hpB;
+      else if (tiene(tgt, "Immortal Shieldbow")) v = lerpN(250, 630, tgt.nivel);
+      else if (tiene(tgt, "Maw of Malmortius") && tipo === "m") v = 200 + 0.6 * adBonus(tgt);
+      if (v > 0) { tgt.cont.escEmerg = true; tgt.escudos.push({ v, hasta: t + 3 }); }
+    }
+  }
+  // al golpear con un básico
+  function objOnhit(sim, f, e) {
+    const t = sim.t;
+    // Hoja encantada (Spellblade): tras una habilidad, el siguiente básico
+    if (f.cont.sb) {
+      f.cont.sb = false; f.cont.sbCd = t + 1.5;
+      const base = f.st.adBase;
+      if (tiene(f, "Divine Sunderer")) { const dd = danar(sim, f, e, "f", (f.st.melee ? 0.06 : 0.03) * e.maxHp, "obj"); curar(f, dd * (f.st.melee ? 0.65 : 0.3)); }
+      else if (tiene(f, "Trinity Force")) danar(sim, f, e, "f", 2 * base, "obj");
+      else if (tiene(f, "Lich Bane")) danar(sim, f, e, "m", 0.75 * base + 0.5 * f.st.ap, "obj");
+      else if (tiene(f, "Iceborn Gauntlet")) { danar(sim, f, e, "f", base, "obj"); aplicarCC(sim, f, e, { t: "slow", v: 0.3, dur: 1.5 }, 1); }
+      else if (tiene(f, "Essence Reaver")) danar(sim, f, e, "f", base + 0.4 * adBonus(f), "obj");
+      else if (tiene(f, "Dusk and Dawn")) danar(sim, f, e, "m", 0.5 * base + 0.3 * f.st.ap, "obj");
+    }
+    if (tiene(f, "Blade of the Ruined King")) danar(sim, f, e, "f", Math.max(15, (f.st.melee ? 0.09 : 0.06) * e.hp), "obj");
+    if (tiene(f, "Wit's End")) danar(sim, f, e, "m", lerpN(15, 80, f.nivel), "obj");
+    if (tiene(f, "Nashor's Tooth")) danar(sim, f, e, "m", 15 + 0.2 * f.st.ap, "obj");
+    if (tiene(f, "Guinsoo's Rageblade")) danar(sim, f, e, "m", 30, "obj");
+    if (tiene(f, "Kraken Slayer")) { f.cont.kr = (f.cont.kr || 0) + 1; if (f.cont.kr >= 3) { f.cont.kr = 0; danar(sim, f, e, "v", 60 + 0.45 * adBonus(f), "obj"); } }
+    if (tiene(f, "Statikk Shiv")) { f.cont.st3 = (f.cont.st3 || 0) + 1; if (f.cont.st3 >= 4) { f.cont.st3 = 0; danar(sim, f, e, "m", 100, "obj"); } }
+    if (tiene(f, "Eclipse") && (f.cont.eclT || 0) <= t) { f.cont.eclT = t + 6; danar(sim, f, e, "f", 0.06 * e.maxHp, "obj"); f.escudos.push({ v: 80 + 0.4 * adBonus(f), hasta: t + 2 }); }
+    if (tiene(f, "Sundered Sky") && (f.cont.sskT || 0) <= t) { f.cont.sskT = t + 8; danar(sim, f, e, "f", 0.75 * ad(f), "obj"); curar(f, 0.06 * (f.maxHp - f.hp) + 0.6 * f.st.adBase); }
+    if (tiene(f, "Heartsteel") && !f.cont.hst) { f.cont.hst = true; danar(sim, f, e, "f", 70 + 0.06 * f.maxHp, "obj"); }
+  }
+  // cada paso: auras, sangrado de Death's Dance, ejecución de The Collector
+  function objTick(sim, f, e, t) {
+    if ((tiene(f, "Sunfire Aegis") || tiene(f, "Hollow Radiance")) && sim.d <= 400 && (f.cont.solT || 0) <= t) {
+      f.cont.solT = t + 1; danar(sim, f, e, "m", lerpN(12, 30, f.nivel) + 0.01 * f.st.hpB, "obj");
+    }
+    if (tiene(f, "Unending Despair") && sim.d <= 450 && (f.cont.udT || 0) <= t) {
+      f.cont.udT = t + 5; const dd = danar(sim, f, e, "m", 25 + 0.03 * f.st.hpB, "obj"); curar(f, dd);
+    }
+    if (f.cont.dd > 0) { const x = Math.min(f.cont.dd, f.cont.dd * CFG.dt / 1.5 + 0.5); f.cont.dd -= x; f.hp -= x; comprobarMuerte(sim, f); }
+    if (tiene(f, "The Collector") && !e.muerto && e.hp / e.maxHp < 0.05 && !buffTiene(e, t, "noMorir")) { e.hp = 0; comprobarMuerte(sim, e); }
+  }
+  // objetos con activa de entrada (se usan una vez para acercarse)
+  function objActivo(sim, f, e, t) {
+    if (f.cont.activoUsado || sim.modo !== "allin") return false;
+    const rng = alcance(f, t);
+    let dash = 0, d = 0, tipo = "m", cc = null;
+    if (tiene(f, "Hextech Rocketbelt")) { dash = 275; d = 125 + 0.15 * f.st.ap; }
+    else if (tiene(f, "Galeforce")) { dash = 425; d = 180 + 0.45 * adBonus(f); }
+    else if (tiene(f, "Stridebreaker")) { dash = 0; d = 0.8 * ad(f); tipo = "f"; cc = { t: "slow", v: 0.4, dur: 2 }; if (sim.d > 350) return false; }
+    else return false;
+    if (dash && (sim.d <= rng || sim.d > rng + dash + 300)) return false;
+    f.cont.activoUsado = true;
+    if (dash) sim.d = Math.max(rng - 50, sim.d - dash);
+    danar(sim, f, e, tipo, d, "obj");
+    if (cc) aplicarCC(sim, f, e, cc, 1);
+    return true;
+  }
 
   // ---------- daño ----------
   function crudo(src, tgt, c, rank) {
@@ -334,7 +428,7 @@
   }
   function mitigar(src, tgt, tipo, v, t) {
     if (tipo === "f") {
-      const arpen = src.st.arpen + buffSum(src, t, "arpen");
+      const arpen = Math.min(0.9, src.st.arpen + buffSum(src, t, "arpen") + (src.st.arpenObj || 0));
       const a = armadura(tgt, t) * (1 - arpen) - src.st.leth;
       v *= a >= 0 ? 100 / (100 + a) : 2 - 100 / (100 - a);
       if (tgt.st.redFis) v = Math.max(v * 0.5, v - tgt.st.redFis);
@@ -352,7 +446,7 @@
     const t = sim.t;
     if (tgt.muerto || v <= 0) return 0;
     if (inmune(tgt, t)) return 0;
-    let d = mitigar(src, tgt, tipo, v, t);
+    let d = objMitigar(sim, src, tgt, tipo, mitigar(src, tgt, tipo, v, t), origen);
     if (tipo === "m" && src.h.P && src.h.P.verdMag) d += v * src.h.P.verdMag;
     d *= multRunas(src, tgt, origen, tipo, t);
     // Placas óseas: reduce los 3 siguientes golpes en 1.5 s
@@ -380,6 +474,7 @@
     if (src.ru.k === "Conqueror" && src.cont.conq >= 6) curaPct += src.st.melee ? 0.09 : 0.05;
     if (curaPct > 0) { if (src.zombi) src.hp = Math.min(src.maxHp, src.hp + d * curaPct); else curar(src, d * curaPct); }
     comprobarMuerte(sim, tgt);
+    objTrasDano(sim, src, tgt, tipo, d, origen);
     return d;
   }
   function curar(f, v) {
@@ -391,6 +486,7 @@
     const t = sim.t;
     if (f.hp > 0 || f.muerto) return;
     if (buffTiene(f, t, "noMorir")) { f.hp = 1; return; }
+    if (tiene(f, "Guardian Angel") && !f.cont.ga) { f.cont.ga = true; f.hp = 0.5 * f.st.hpBase + 0.3 * f.st.hpB; f.lock = Math.max(f.lock, t + 2); f.buffs.push({ hasta: t + 2, inmune: true, rank: 1 }); return; }
     const R = f.h.R;
     if (R && R.usar === "muerte" && f.r.R > 0 && f.cds.R <= 0) { lanzar(sim, f, sim.rival(f), "R"); f.hp = 1; return; }
     if (f.h.esp === "sion" && !f.zombi) {
@@ -493,9 +589,10 @@
       (!f.st.melee && buffTiene(e, t, "bloqueaProy"));
     const aaN = f.aaNext; f.aaNext = null;
     if (fallo) return;
-    const mult = (P.autoMult ? lvVal(P.autoMult, f.nivel) : 1) * (1 + Math.min(1, f.st.crit + buffSum(f, t, "crit")) * (CFG.critDmg - 1));
+    const mult = (P.autoMult ? lvVal(P.autoMult, f.nivel) : 1) * (1 + Math.min(1, f.st.crit + buffSum(f, t, "crit")) * (CFG.critDmg + (tiene(f, "Infinity Edge") ? 0.35 : 0) - 1));
     danar(sim, f, e, "f", ad(f) * mult, "aa");
     efectosOnhit(sim, f, e, aaN);
+    objOnhit(sim, f, e);
     runasOnhit(sim, f, e);
     golpeRuna(sim, f, e, "aa");
     // acumulaciones por básico
@@ -606,6 +703,7 @@
     f.lock = Math.max(f.lock, t + (ab.lanz || 0) + (ab.bloquea || 0));
     if (ab.canal && ab.ticks) f.noAA = Math.max(f.noAA, t + rk(lvVal(ab.ticks.n, n), rank, n) * rk(lvVal(ab.ticks.cada, n), rank, n));
     if (ab.reset) f.atkT = 0;
+    if ((f.cont.sbCd || 0) <= t && ["Divine Sunderer", "Trinity Force", "Lich Bane", "Iceborn Gauntlet", "Essence Reaver", "Dusk and Dawn"].some((o) => tiene(f, o))) f.cont.sb = true;
     if (ab.limpia) { f.cc.slowT = 0; if (k === "R") { f.cc.duro = 0; f.cc.raiz = 0; f.cc.silencio = 0; } }
     if (ab.costoVida) { const c = ab.costoVida; f.hp = Math.max(1, f.hp - (rk(c.b, rank, n) + (c.ad || 0) * ad(f) + (c.cur || 0) * f.hp + (c.mhp || 0) * f.maxHp)); }
     // efectos propios
@@ -663,6 +761,43 @@
     f.buffs.push(o);
   }
 
+  // probabilidad de acertar una habilidad esquivable: combos con CC, ralentizaciones, velocidad,
+  // movilidad disponible del rival y distancia
+  function tieneDashListo(e) {
+    for (const k of ["Q", "W", "E", "R"]) { const ab = e.h[k]; if (ab && ab.dash && e.cds[k] <= 0 && rangoHab(e, k) > 0) return true; }
+    return false;
+  }
+  function acierto(sim, f, e, t) {
+    if (e.cc.duro > t || e.cc.raiz > t || e.cc.aire > t || e.cc.taunt > t) return 1;
+    let p = CFG.acierto;
+    if (e.cc.slowT > t) p += 0.1 + 0.2 * e.cc.slowV;
+    p -= Math.max(0, velMov(e, t) - 340) / 600;
+    if (tieneDashListo(e)) p -= 0.12;
+    if (sim.d > 700) p -= 0.1; else if (sim.d < 300) p += 0.1;
+    return Math.max(0.3, Math.min(1, p));
+  }
+  // huida: con poca vida y en clara desventaja, el campeón usa Destello, desplazamientos y
+  // velocidad para escapar; si se aleja más de 1000 unidades el all-in termina sin muerte
+  function decideHuir(sim, f, e, t) {
+    if (sim.modo !== "allin" || f.zombi || f.huye) return;
+    const pf = f.hp / f.maxHp, pe = e.hp / e.maxHp;
+    if (pf < 0.3 && pe - pf > 0.3) f.huye = true;
+  }
+  function accionHuida(sim, f, e, t) {
+    if (f.ru && f.ru.h.has("Flash") && !f.cont.fla) { f.cont.fla = true; sim.d += 400; return true; }
+    if (f.cc.silencio > t) return false;
+    for (const k of ["Q", "W", "E", "R"]) {
+      const ab = f.h[k];
+      if (!ab || f.cds[k] > 0 || rangoHab(f, k) <= 0) continue;
+      const rank = rangoHab(f, k);
+      if (ab.dash && (!ab.rango || ab.rango <= ab.dash + 100) && !(f.cc.raiz > t)) {
+        f.cds[k] = cdReal(f, ab, rank); sim.d += ab.dash; return true;
+      }
+      if (ab.buff && ab.buff.ms && !ab.d) { f.cds[k] = cdReal(f, ab, rank); ponerBuff(sim, f, ab.buff, rank, k); return true; }
+    }
+    return false;
+  }
+
   function impacto(sim, f, e, ab, k, rank, mult, i) {
     const t = sim.t;
     if (f.muerto && !f.zombi) return;
@@ -674,11 +809,12 @@
       if (!f.st.melee || (ab.rango || 0) > 400) { if (buffTiene(e, t, "bloqueaProy")) return; }
       // acumulador por habilidad: cada una acierta ~70% de forma independiente
       const kk = "ss" + k;
-      f.cont[kk] = (f.cont[kk] == null ? 0.5 : f.cont[kk]) + CFG.acierto;
+      f.cont[kk] = (f.cont[kk] == null ? 0.5 : f.cont[kk]) + acierto(sim, f, e, t);
       if (f.cont[kk] < 1) return;
       f.cont[kk] -= 1;
     }
     if (inmune(e, t)) return;
+    if (e.cont.escHech && (ab.d || ab.cc)) { e.cont.escHech = false; return; }
     if (ab.reinicioMarca && e.marca > t) { f.cds[k] = ab.reinicioMarca; e.marca = 0; }
     let total = 0;
     const sombra = ab.sombraMult && buffTiene(f, t, "sombra") ? ab.sombraMult : 1;
@@ -738,6 +874,7 @@
     const sim = { t: 0, d: Math.max(A.st.rango, B.st.rango) + 75, dmgFuera: 0, registrarFuera: null, log: log || null, modo };
     sim.rival = (f) => (f === A ? B : A);
     A.e = B; B.e = A;
+    objInicio(A); objInicio(B);
     if (modo === "trade") sim.registrarFuera = { f: A };
     const T = modo === "trade" ? CFG.tTrade : CFG.tAllIn;
     const dt = CFG.dt;
@@ -785,6 +922,7 @@
           const v = f.cont.hem * (lvVal({ lv: [3.6, 9.2] }, f.nivel) + 0.08 * adBonus(f));
           danar(sim, f, e, "f", v, "pas");
         }
+        objTick(sim, f, e, t);
         // ejecución de Urgot
         if (f.cont.ejecHasta > t && (f.cont.ejecUmbral && f.cont.ejecUmbral.v ? e.hp < f.cont.ejecUmbral.v : e.hp / e.maxHp < ((f.cont.ejecUmbral && f.cont.ejecUmbral.pct) || 0.25)) && !e.muerto && !buffTiene(e, t, "noMorir")) { e.hp = 0; comprobarMuerte(sim, e); }
         // runas y hechizos de invocador
@@ -798,6 +936,13 @@
         if (f.muerto || e.muerto) continue;
         if (f.lock > t || f.cc.duro > t) continue;
         const rng = alcance(f, t);
+        decideHuir(sim, f, e, t);
+        if (f.huye) {
+          if (accionHuida(sim, f, e, t)) continue;
+          if (!(f.cc.raiz > t)) mov[f === A ? "A" : "B"] = -velMov(f, t) * CFG.dt;
+          continue;
+        }
+        if (objActivo(sim, f, e, t)) continue;
         // habilidades
         let lanzo = false;
         if (!(f.cc.silencio > t) && !(e.cc.aire > t && false)) {
@@ -820,13 +965,14 @@
         }
       }
       sim.d = Math.max(100, sim.d - mov.A - mov.B);
+      if ((A.huye || B.huye) && sim.d > 1000) { sim.escapa = A.huye ? "A" : "B"; break; }
     }
     return {
       t: sim.t,
       aMuere: A.muerto, bMuere: B.muerto, tA: A.tMuerte, tB: B.tMuerte,
       hpA: Math.max(0, A.hp) / A.maxHp, hpB: Math.max(0, B.hp) / B.maxHp,
       dmgA: A.dmgHecho, dmgB: B.dmgHecho, maxA: A.maxHp, maxB: B.maxHp,
-      fueraA: sim.dmgFuera / A.maxHp,
+      fueraA: sim.dmgFuera / A.maxHp, escapa: sim.escapa || null,
     };
   }
 
@@ -841,7 +987,11 @@
     if (r.bMuere && r.aMuere) return r.tB < r.tA ? 0.1 : -0.1;
     if (r.bMuere) return 0.4 + 0.6 * r.hpA;
     if (r.aMuere) return -(0.4 + 0.6 * r.hpB);
-    return Math.max(-0.6, Math.min(0.6, ((1 - r.hpB) - (1 - r.hpA)) * 1.2));
+    const base = Math.max(-0.6, Math.min(0.6, ((1 - r.hpB) - (1 - r.hpA)) * 1.2));
+    // quien huye con poca vida sobrevive, pero pierde la línea (tiene que volver a base)
+    if (r.escapa === "B") return Math.max(0.3, base);
+    if (r.escapa === "A") return Math.min(-0.3, base);
+    return base;
   }
 
   window.MOTOR = { CFG, simular, puntuar, stats, rangos, crear };

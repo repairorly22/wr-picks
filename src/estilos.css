@@ -100,13 +100,13 @@ input[type=search]:focus { border-color: var(--oro2); }
 .tag.EVITAR { background: rgba(120, 120, 120, .2); color: #9ca3af; }
 .conf { font-size: 10px; color: var(--sub); border: 1px solid var(--borde); border-radius: 6px; padding: 0 5px; margin-left: 4px; font-weight: 600; vertical-align: 2px; }
 
-.barras { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 12px 0 3px; }
+.barras { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 12px 0 3px; }
 .barra { height: 28px; background: var(--panel2); border-radius: 5px; position: relative; overflow: hidden; }
 .barra i { position: absolute; left: 0; right: 0; }
 .barra i.g { background: linear-gradient(to top, rgba(52, 211, 153, .5), var(--gana)); bottom: 50%; border-radius: 3px 3px 0 0; }
 .barra i.p { background: linear-gradient(to bottom, rgba(248, 113, 113, .5), var(--pierde)); top: 50%; border-radius: 0 0 3px 3px; }
 .barra::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid #39414f; }
-.etq { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; font-size: 10px; color: var(--sub); text-align: center; }
+.etq { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; font-size: 10px; color: var(--sub); text-align: center; }
 .consejo { margin-top: 8px; font-size: 14px; color: #d5dbe5; }
 .aviso { margin-top: 6px; font-size: 13px; color: #fbbf77; background: rgba(251, 191, 119, .08); border-radius: 8px; padding: 5px 8px; }
 .malos { margin-top: 8px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--sub); flex-wrap: wrap; }
@@ -130,3 +130,30 @@ input[type=search]:focus { border-color: var(--oro2); }
 .btn { padding: 11px 16px; border-radius: 12px; border: 1px solid var(--borde); background: var(--panel2); color: var(--txt); font-weight: 600; }
 #aviso { position: fixed; bottom: calc(var(--nav) + env(safe-area-inset-bottom)); left: 0; right: 0; background: #3b2f12; color: #ffd27a; padding: 9px; font-size: 12px; text-align: center; z-index: 9; }
 .vacio { text-align: center; color: var(--sub); padding: 30px 10px; }
+
+/* objetos recomendados */
+.objs { margin-top: 8px; font-size: 12px; color: #c9d1dd; line-height: 1.45; }
+.objs b { color: var(--oro); font-weight: 700; margin-right: 4px; }
+.obj-sit { margin-top: 3px; font-size: 12px; color: var(--sub); }
+.obj-sit i { font-style: normal; color: #c9d1dd; }
+
+/* draft */
+.equipo h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--sub); margin: 14px 2px 6px; }
+.slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.slot { background: var(--panel); border: 1px dashed var(--borde); border-radius: 12px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--sub); font-size: 10.5px; font-weight: 700; min-height: 78px; justify-content: center; }
+.slot img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; }
+.slot.lleno { border-style: solid; }
+.slot.yo { border: 1px solid var(--oro2); color: var(--oro); background: rgba(232, 176, 75, .07); }
+.slot.riv.lleno { border-color: rgba(248, 113, 113, .45); }
+.slot .vacio-ico { width: 44px; height: 44px; border-radius: 10px; background: var(--panel2); display: grid; place-items: center; font-size: 20px; color: var(--sub); }
+.slot span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.chip { font-size: 11px; font-weight: 600; border-radius: 8px; padding: 2px 7px; }
+.chip.mas { color: var(--gana); background: rgba(52, 211, 153, .1); margin: 0; text-align: left; }
+.chip.menos { color: var(--pierde); background: rgba(248, 113, 113, .1); }
+.filtros.dr { display: flex; justify-content: space-between; align-items: center; }
+.btn-mini { background: var(--panel2); border: 1px solid var(--borde); color: var(--txt); border-radius: 10px; padding: 6px 12px; font-size: 13px; font-weight: 600; }
+.picker { position: fixed; inset: 0; z-index: 30; background: var(--bg); overflow-y: auto; padding: calc(12px + env(safe-area-inset-top)) 14px 30px; }
+.picker-cab { display: flex; gap: 8px; align-items: center; position: sticky; top: 0; background: var(--bg); padding-bottom: 6px; }
+.picker-cab input[type=search] { padding-left: 14px; }
+.picker-tit { color: var(--sub); font-size: 13px; margin: 4px 2px 0; }

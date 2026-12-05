@@ -2,13 +2,15 @@
 (function () {
   "use strict";
   const FASES = [
-    { k: "n1", n: "Nv1", nivel: 1, objs: 0, w: 0.12 },
-    { k: "n2", n: "Nv2", nivel: 2, objs: 0, w: 0.15 },
-    { k: "n3", n: "Nv3", nivel: 3, objs: 0, w: 0.18 },
-    { k: "n5", n: "Nv5", nivel: 5, objs: 0, w: 0.2 },
-    { k: "o1", n: "1 obj", nivel: 7, objs: 1, w: 0.2 },
-    { k: "o2", n: "2 obj", nivel: 10, objs: 2, w: 0.15 },
+    { k: "n1", n: "Nv1", nivel: 1, objs: 0, w: 0.1 },
+    { k: "n2", n: "Nv2", nivel: 2, objs: 0, w: 0.13 },
+    { k: "n3", n: "Nv3", nivel: 3, objs: 0, w: 0.16 },
+    { k: "n5", n: "Nv5", nivel: 5, objs: 0, w: 0.18 },
+    { k: "o1", n: "1 obj", nivel: 7, objs: 1, w: 0.17 },
+    { k: "o2", n: "2 obj", nivel: 10, objs: 2, w: 0.14 },
+    { k: "o3", n: "3 obj", nivel: 13, objs: 3, w: 0.12 },
   ];
+  const BLK = FASES.length + 1; // caracteres por duelo en la matriz: una por fase + castigo
   const BONUS = { dominado: 6, meta: 2, counter: 5 };
   // Counters conocidos de Wild Rift (wildriftfire), de la línea actual: ¿a es counter de b? 1 sí, -1 b es counter de a, 0 nada
   function counterConocido(a, b) {
@@ -58,20 +60,20 @@
   function cubeta(p) { return p < 0.04 ? 1 : p < 0.09 ? 2 : p < 0.15 ? 3 : p < 0.22 ? 4 : 5; }
 
   // ---------- matriz precalculada ----------
-  // MATRIZ.lineas[l] = { ids, d }: d[a] = cadena con, por cada rival (en orden de ids), 7 caracteres: 6 fases + castigo.
+  // MATRIZ.lineas[l] = { ids, d }: d[a] = cadena con, por cada rival (en orden de ids), BLK caracteres: una por fase + castigo.
   function matrizValida() { const m = window.MATRIZ; return m && m.firma === firma() && m.lineas; }
   function desdeMatriz(a, b) {
     const L = window.MATRIZ.lineas[linea];
     if (!L) return null;
     const j = L.ids.indexOf(b), s = L.d[a];
     if (j < 0 || !s) return null;
-    const blk = s.substr(j * 7, 7);
-    return { s: FASES.map((_, i) => dec(blk[i])), castigo: Number(blk[6]) || 1 };
+    const blk = s.substr(j * BLK, BLK);
+    return { s: FASES.map((_, i) => dec(blk[i])), castigo: Number(blk[BLK - 1]) || 1 };
   }
   function filaMatriz(a, lista) {
     let s = "";
     for (const b of lista) {
-      if (a === b) { s += cod(0).repeat(6) + "1"; continue; }
+      if (a === b) { s += cod(0).repeat(FASES.length) + "1"; continue; }
       const r = dueloVivo(a, b);
       s += r.fases.map((f) => cod(f.s)).join("") + String(r.castigo);
     }
@@ -119,7 +121,7 @@
     return { a, b, fs, castigo, total, puntos: Math.round(50 + 50 * total), estilo: estilo(fs, castigo, a, b) };
   }
   function estilo(fs, castigo, a, b) {
-    const temprano = (fs[0] + fs[1] + fs[2] + fs[3]) / 4, tarde = fs[5], medio = fs[4];
+    const temprano = (fs[0] + fs[1] + fs[2] + fs[3]) / 4, tarde = (fs[5] + fs[6]) / 2, medio = fs[4];
     const c = window.ESTADISTICAS.campeones;
     const masAlcance = c[a].s[13] > c[b].s[13] + 50;
     const avisos = [];
@@ -131,7 +133,7 @@
     else if (temprano < -0.1 && (medio > 0.15 || tarde > 0.15)) { tipo = "ESCALAR"; texto = "Aguanta la línea y farmea; ganas a partir de objetos."; }
     else if (Math.abs(temprano) <= 0.1) { tipo = "PAREJO"; texto = "Duelo igualado: juega a sus enfriamientos."; }
     else { tipo = "EVITAR"; texto = "Pierdes los duelos: juega seguro bajo torre."; }
-    if (temprano > 0.15 && tarde < -0.1) avisos.push("Con 2 objetos te gana: cierra la ventaja antes.");
+    if (temprano > 0.15 && tarde < -0.1) avisos.push("Con 2-3 objetos te gana: cierra la ventaja antes.");
     if (castigo >= 4) avisos.push(`Su alcance te castiga mucho (${castigo}/5).`);
     return { tipo, texto, avisos };
   }

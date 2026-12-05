@@ -20,9 +20,10 @@
   // ---------- pestañas ----------
   function irA(v) {
     document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("on", x.dataset.v === v));
-    for (const k of ["linea", "fp", "mios"]) $("#v-" + k).hidden = k !== v;
+    for (const k of ["linea", "fp", "draft", "mios"]) $("#v-" + k).hidden = k !== v;
     if (v === "fp") pintarFP();
     if (v === "mios") pintarMios();
+    if (v === "draft") pintarDraft();
     window.scrollTo(0, 0);
   }
   document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.v)));
@@ -48,6 +49,7 @@
     if (rival) { if (conHistorial) history.back(); else volverARejilla(); } else pintarRejilla();
     if (!$("#v-fp").hidden) pintarFP();
     if (!$("#v-mios").hidden) pintarMios();
+    if (!$("#v-draft").hidden) pintarDraft();
   }));
 
   // ---------- ganar línea ----------
@@ -121,6 +123,7 @@
         </div>
         ${barras(r.fs)}
         <div class="consejo">${r.estilo.texto}</div>
+        ${objHtml(window.EQUIPO.objetos(r.a, rival))}
         ${r.counter > 0 ? `<div class="real si">✔ Counter conocido de ${R.nombre(rival)} en WR</div>` : ""}
         ${r.counter < 0 ? `<div class="real no">✖ ${R.nombre(rival)} es counter conocido suyo en WR</div>` : ""}
         ${r.estilo.avisos.map((a) => `<div class="aviso">⚠ ${a}</div>`).join("")}
@@ -147,6 +150,8 @@
       if (ai.bMuere && !ai.aMuere) res = `<span style="color:var(--gana)">Le matas en ${ai.tB.toFixed(1)} s</span> (te queda ${pct(ai.hpA)})`;
       else if (ai.aMuere && !ai.bMuere) res = `<span style="color:var(--pierde)">Te mata en ${ai.tA.toFixed(1)} s</span> (le queda ${pct(ai.hpB)})`;
       else if (ai.aMuere && ai.bMuere) res = "Mueren los dos";
+      else if (ai.escapa === "B") res = `<span style="color:var(--gana)">Huye con ${pct(ai.hpB)}</span> (te queda ${pct(ai.hpA)})`;
+      else if (ai.escapa === "A") res = `<span style="color:var(--pierde)">Tienes que huir con ${pct(ai.hpA)}</span> (le queda ${pct(ai.hpB)})`;
       else res = `Nadie muere: tú ${pct(ai.hpA)} · él ${pct(ai.hpB)}`;
       return `<tr><td>${R.FASES[i].n}</td><td>${res}</td><td>${pct(1 - tr.hpA)} / ${pct(1 - tr.hpB)}</td></tr>`;
     }).join("");
@@ -157,6 +162,72 @@
     return `<table><tr><th>Fase</th><th>All-in 10 s</th><th>Trade 3.5 s<br><small>vida perdida tú / él</small></th></tr>${filas}</table>
       ${d.castigo > 1 ? `<p>Castigo por alcance: ${d.castigo}/5</p>` : ""}${n1}${n2}`;
   }
+
+  // ---------- objetos recomendados ----------
+  function objHtml(o) {
+    if (!o || !o.core.length) return "";
+    return `<div class="objs"><b>Build</b>${[o.botas].concat(o.core).filter(Boolean).join(" · ")}</div>` +
+      o.cambios.map((c) => `<div class="obj-sit">↺ <i>${c.nuevos.join(" + ")}</i>${c.viejos.length ? " en lugar de " + c.viejos.join(" + ") : ""} · ${c.razon}</div>`).join("");
+  }
+
+  // ---------- draft por equipos ----------
+  const EQ = window.EQUIPO;
+  let draftSt = (() => { try { return JSON.parse(localStorage.getItem("wr-draft") || "null"); } catch (e) { return null; } })() || { ali: {}, riv: {} };
+  const guardarDraft = () => { try { localStorage.setItem("wr-draft", JSON.stringify(draftSt)); } catch (e) {} };
+  let slotSel = null; // { lado: "ali"|"riv", l }
+  function slotHtml(lado, l) {
+    const yo = lado === "ali" && l === R.getLinea();
+    const id = yo ? null : draftSt[lado][l];
+    const cls = "slot" + (yo ? " yo" : "") + (id ? " lleno" : "") + (lado === "riv" ? " riv" : "");
+    const cont = yo ? '<div class="vacio-ico">★</div><span>TÚ</span>' : id ? `${img(id)}<span>${R.nombre(id)}</span>` : '<div class="vacio-ico">+</div>';
+    return `<button class="${cls}" data-lado="${lado}" data-l="${l}"${yo ? " disabled" : ""}>${cont}<span>${R.LINEAS[l]}</span></button>`;
+  }
+  function pintarDraft() {
+    $("#dr-linea").textContent = R.LINEAS[R.getLinea()];
+    $("#dr-ali").innerHTML = EQ.LIN.map((l) => slotHtml("ali", l)).join("");
+    $("#dr-riv").innerHTML = EQ.LIN.map((l) => slotHtml("riv", l)).join("");
+    const ali = Object.assign({}, draftSt.ali); delete ali[R.getLinea()];
+    const recs = EQ.draft(ali, draftSt.riv, { soloMios: $("#dr-mios").checked });
+    const rv = draftSt.riv[R.getLinea()];
+    if (!recs.length) { $("#dr-lista").innerHTML = '<p class="vacio">Marca tus campeones en "Mis campeones".</p>'; return; }
+    $("#dr-lista").innerHTML = recs.slice(0, 10).map((r, i) => `
+      <li class="card${claseTop(i)}">
+        <div class="fila">
+          <div class="ico">${img(r.a)}<span class="pos">${i + 1}</span></div>
+          <div class="nom"><b>${R.nombre(r.a)}${confTxt(r.a)}</b>
+            <span class="sub">${r.conRival ? "Duelo vs " + R.nombre(rv) : "Nota a ciegas"}: ${r.base} · ${window.ESTADISTICAS.campeones[r.a].rol}</span></div>
+          ${circulo(r.final, r.bonus)}
+        </div>
+        ${r.mot.length ? `<div class="chips">${r.mot.map((m) => `<span class="chip ${m[0] === "+" ? "mas" : "menos"}">${m[0]} ${m[1]}</span>`).join("")}</div>` : ""}
+        ${objHtml(r.obj)}
+      </li>`).join("");
+  }
+  function abrirPicker(lado, l) {
+    slotSel = { lado, l };
+    $("#dr-picker-tit").textContent = `${lado === "ali" ? "Aliado" : "Rival"} · ${R.LINEAS[l]}`;
+    $("#dr-quitar").hidden = !draftSt[lado][l];
+    $("#dr-buscar").value = "";
+    pintarPicker();
+    $("#dr-picker").hidden = false;
+  }
+  function pintarPicker() {
+    const q = sinAcentos($("#dr-buscar").value.trim());
+    const tomados = new Set(Object.values(draftSt.ali).concat(Object.values(draftSt.riv)));
+    const base = q ? R.todosIds() : R.ids(slotSel.l);
+    const ids = ordenar(base.filter((id) => !tomados.has(id) && (!q || sinAcentos(R.nombre(id)).includes(q) || id.includes(q))));
+    $("#dr-rejilla").innerHTML = ids.map((id) => tile(id)).join("") || '<p class="vacio">Nada con ese nombre.</p>';
+  }
+  function cerrarPicker() { $("#dr-picker").hidden = true; slotSel = null; }
+  for (const s of ["#dr-ali", "#dr-riv"]) $(s).addEventListener("click", (ev) => { const b = ev.target.closest(".slot"); if (b && !b.disabled) abrirPicker(b.dataset.lado, b.dataset.l); });
+  $("#dr-buscar").addEventListener("input", pintarPicker);
+  $("#dr-rejilla").addEventListener("click", (ev) => {
+    const b = ev.target.closest(".campeon"); if (!b || !slotSel) return;
+    draftSt[slotSel.lado][slotSel.l] = b.dataset.id; guardarDraft(); cerrarPicker(); pintarDraft();
+  });
+  $("#dr-quitar").addEventListener("click", () => { if (slotSel) { delete draftSt[slotSel.lado][slotSel.l]; guardarDraft(); } cerrarPicker(); pintarDraft(); });
+  $("#dr-cerrar").addEventListener("click", cerrarPicker);
+  $("#dr-limpiar").addEventListener("click", () => { draftSt = { ali: {}, riv: {} }; guardarDraft(); pintarDraft(); });
+  $("#dr-mios").addEventListener("change", pintarDraft);
 
   // ---------- first pick ----------
   $("#fp-mios").addEventListener("change", pintarFP);
