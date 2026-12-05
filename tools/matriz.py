@@ -26,7 +26,7 @@ def main():
     datos = htmlmod.unescape(html[i + 13:j])  # --dump-dom escapa < > & dentro del texto
     ms = html[j + 10:].split("<")[0]
     cab = "// Duelos precalculados por línea (tools/matriz.py). Si cambian datos, runas o motor, la firma no coincide y la app recalcula en vivo.\n"
-    (RAIZ / "data" / "matriz.js").write_text(cab + "window.MATRIZ = " + datos + ";\n", encoding="utf-8")
+    (RAIZ / "data" / "matriz.js").write_text(cab + "window.MATRIZ = " + datos + ";\n", encoding="utf-8", newline="\n")
     print(f"OK -> data/matriz.js ({len(datos) // 1024} KB, {ms} ms)")
 
 main()

@@ -113,7 +113,7 @@ def main():
         "// sit = [situación, objetos que se cambian, objetos recomendados], sin = sinergias [campeón, línea].\n"
         "// PARCHE: parche de las guías, fecha en que se detectó y lo que falta por añadir a mano.\n"
         "window.PARCHE = " + json.dumps(info, ensure_ascii=False) + ";\n"
-        "window.BUILDS = " + json.dumps(builds, ensure_ascii=False, separators=(",", ":")) + ";\n", encoding="utf-8")
+        "window.BUILDS = " + json.dumps(builds, ensure_ascii=False, separators=(",", ":")) + ";\n", encoding="utf-8", newline="\n")
 
     # 2) runas.js: runas/hechizos por campeón y counters por línea
     rp = RAIZ / "data" / "runas.js"
@@ -146,7 +146,7 @@ def main():
         partes.append(f"    {l}: {{ // {nom}\n" + "".join("      " + x + "\n" for x in lineas) + "    },")
     ru = ru[:i] + "\n" + "\n".join(partes) + "\n  " + ru[j:]
     ru = re.sub(r'fuente: "wildriftfire\.com \([^)]*\)', f'fuente: "wildriftfire.com ({parche})', ru)
-    rp.write_text(ru, encoding="utf-8")
+    rp.write_text(ru, encoding="utf-8", newline="\n")
 
     # 3) estadisticas.js: botas y 3 objetos que simula el motor
     cambios = 0
@@ -161,7 +161,7 @@ def main():
         if txt != m.group(0): cambios += 1
         return txt
     est = re.sub(r'(?m)^(    ([a-z]+): \{ n: [^\n]*?)botas: "([^"]+)", objs: \[[^\]]*\]', objs, est)
-    est_p.write_text(est, encoding="utf-8")
+    est_p.write_text(est, encoding="utf-8", newline="\n")
     print(f"Parche {parche}: {len(datos)} guías, fallos {fallos}")
     print(f"Objetos del motor cambiados: {cambios}")
     print(f"Pendientes: campeones nuevos {nuevos_camp}; objetos sin estadísticas {sin_stats}")
