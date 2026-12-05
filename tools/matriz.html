@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Precalcular duelos</title></head>
+<body>
+<!-- Lo usa tools/matriz.ps1 (Chrome sin ventana). Calcula todos los duelos de las 3 líneas y los vuelca en #out. -->
+<pre id="out"></pre>
+<script src="../data/estadisticas.js"></script>
+<script src="../data/habilidades1.js"></script>
+<script src="../data/habilidades2.js"></script>
+<script src="../data/habilidades3.js"></script>
+<script src="../data/habilidades4.js"></script>
+<script src="../data/habilidades5.js"></script>
+<script src="../data/habilidades6.js"></script>
+<script src="../data/habilidades7.js"></script>
+<script src="../data/habilidades8.js"></script>
+<script src="../data/runas.js"></script>
+<script src="../src/motor.js"></script>
+<script src="../src/recomendador.js"></script>
+<script>
+  try {
+    const t0 = Date.now();
+    const m = window.RECO.calcularMatriz();
+    document.getElementById("out").textContent = "MATRIZ_INICIO" + JSON.stringify(m) + "MATRIZ_FIN" + (Date.now() - t0);
+  } catch (e) {
+    document.getElementById("out").textContent = "ERROR " + e.stack;
+  }
+</script>
+</body></html>

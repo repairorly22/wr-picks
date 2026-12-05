@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0e13">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="WR Picks">
+  <title>WR Picks</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/app-192.png">
+  <link rel="apple-touch-icon" href="icons/app-192.png">
+  <link rel="stylesheet" href="src/estilos.css">
+</head>
+<body>
+  <header id="cab">
+    <div class="marca"><span class="logo">WR</span> Picks</div>
+    <div id="lineas" class="lineas">
+      <button data-l="b" class="on">Barón</button><button data-l="m">Mid</button><button data-l="a">ADC</button>
+    </div>
+    <button id="instalar" class="btn-inst" hidden>Instalar</button>
+  </header>
+
+  <main>
+    <!-- GANAR LÍNEA -->
+    <section id="v-linea">
+      <div id="elegir">
+        <div class="buscador">
+          <svg viewBox="0 0 24 24"><path d="M10 3a7 7 0 015.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1110 3zm0 2a5 5 0 100 10 5 5 0 000-10z"/></svg>
+          <input id="buscar" type="search" placeholder="¿Contra quién vas?" autocomplete="off" enterkeyhint="go">
+        </div>
+        <div id="rejilla" class="rejilla"></div>
+      </div>
+      <div id="duelo" hidden>
+        <div id="rival-sel" class="rival"></div>
+        <div class="filtros">
+          <label class="sw"><input type="checkbox" id="solo-mios"><span></span> Solo mis campeones</label>
+        </div>
+        <ol id="resultados" class="lista"></ol>
+      </div>
+    </section>
+
+    <!-- FIRST PICK -->
+    <section id="v-fp" hidden>
+      <div class="intro">
+        <h1>First pick</h1>
+        <p id="fp-texto">Los más seguros a ciegas: media contra todos los de tu línea y cuánto sufren en sus peores duelos.</p>
+      </div>
+      <div class="filtros">
+        <label class="sw"><input type="checkbox" id="fp-mios"><span></span> Solo mis campeones</label>
+      </div>
+      <ol id="fp-lista" class="lista"></ol>
+    </section>
+
+    <!-- MIS CAMPEONES -->
+    <section id="v-mios" hidden>
+      <div class="intro">
+        <h1>Mis campeones</h1>
+        <p>Toca para marcar. Los que dominas suman <b>+6</b>; los del meta suman <b>+2</b> y pesan más en el first pick.</p>
+      </div>
+      <div class="seg" id="seg-mios">
+        <button data-c="dominados" class="on">Domino ★</button>
+        <button data-c="meta">Meta 🔥</button>
+      </div>
+      <div id="mios-rejilla" class="rejilla"></div>
+      <div class="info">
+        <p id="info-datos"></p>
+        <button id="recalcular" class="btn">Recalcular todos los duelos</button>
+        <p id="progreso"></p>
+      </div>
+    </section>
+  </main>
+
+  <nav id="tabs">
+    <button data-v="linea" class="on">
+      <svg viewBox="0 0 24 24"><path d="M4 3l12 12M20 3L8 15M13 18l5 0 0-5M11 18l-5 0 0-5M16 16l4 4M8 16l-4 4"/></svg>
+      Ganar línea
+    </button>
+    <button data-v="fp">
+      <svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/></svg>
+      First pick
+    </button>
+    <button data-v="mios">
+      <svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 100-10 5 5 0 000 10zm0 2c-4.4 0-8 2.2-8 5v3h16v-3c0-2.8-3.6-5-8-5z"/></svg>
+      Mis campeones
+    </button>
+  </nav>
+  <div id="aviso" hidden></div>
+
+  <script src="data/estadisticas.js"></script>
+  <script src="data/habilidades1.js"></script>
+  <script src="data/habilidades2.js"></script>
+  <script src="data/habilidades3.js"></script>
+  <script src="data/habilidades4.js"></script>
+  <script src="data/habilidades5.js"></script>
+  <script src="data/habilidades6.js"></script>
+  <script src="data/habilidades7.js"></script>
+  <script src="data/habilidades8.js"></script>
+  <script src="data/runas.js"></script>
+  <script src="src/motor.js"></script>
+  <script src="src/recomendador.js"></script>
+  <script src="data/matriz.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>

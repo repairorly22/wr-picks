@@ -1,0 +1,226 @@
+// Interfaz: selección de rival, resultados, first pick y preferencias.
+(function () {
+  "use strict";
+  const R = window.RECO;
+  const $ = (s) => document.querySelector(s);
+  const ordenar = (l) => l.sort((a, b) => R.nombre(a).localeCompare(R.nombre(b)));
+  if (R.prefs().linea) R.setLinea(R.prefs().linea);
+  let lista = ordenar(R.ids());
+  const VISIBLES = 12;
+  let rival = null;
+  let verTodos = false;
+  let campoMios = "dominados";
+
+  R.cargarMatrizGuardada();
+
+  // Icono: incrustado (versión de un solo archivo) o archivo (versión instalable)
+  const icono = (id) => (window.ICONOS && window.ICONOS[id]) || `icons/campeones/${id}.jpg`;
+  const img = (id, extra) => `<img src="${icono(id)}" alt="" loading="lazy" ${extra || ""}>`;
+
+  // ---------- pestañas ----------
+  function irA(v) {
+    document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("on", x.dataset.v === v));
+    for (const k of ["linea", "fp", "mios"]) $("#v-" + k).hidden = k !== v;
+    if (v === "fp") pintarFP();
+    if (v === "mios") pintarMios();
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.v)));
+
+  // ---------- línea (Barón / Mid / ADC) ----------
+  function pintarLinea() {
+    const l = R.getLinea();
+    document.querySelectorAll("#lineas button").forEach((x) => x.classList.toggle("on", x.dataset.l === l));
+    $("#fp-texto").textContent = `Los más seguros a ciegas: media contra todos los de ${R.LINEAS[l]} y cuánto sufren en sus peores duelos.`;
+  }
+  document.querySelectorAll("#lineas button").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.l === R.getLinea()) return;
+    R.setLinea(b.dataset.l);
+    const p = R.prefs(); p.linea = b.dataset.l; R.guardarPrefs(p);
+    lista = ordenar(R.ids());
+    pintarLinea();
+    if (rival) { if (conHistorial) history.back(); else volverARejilla(); } else pintarRejilla();
+    if (!$("#v-fp").hidden) pintarFP();
+    if (!$("#v-mios").hidden) pintarMios();
+  }));
+
+  // ---------- ganar línea ----------
+  const sinAcentos = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  function filtrados() {
+    const q = sinAcentos($("#buscar").value.trim());
+    return lista.filter((id) => !q || sinAcentos(R.nombre(id)).includes(q) || id.includes(q));
+  }
+  function tile(id, clase, marca) {
+    return `<button class="campeon${clase ? " " + clase : ""}" data-id="${id}">${img(id)}<span>${R.nombre(id)}</span>${marca || ""}</button>`;
+  }
+  function pintarRejilla() {
+    const dom = new Set(R.prefs().dominados || []);
+    const ids = filtrados();
+    $("#rejilla").innerHTML = ids.map((id) => tile(id, "", dom.has(id) ? '<i class="marca-dom">★</i>' : "")).join("")
+      || `<p class="vacio">Ningún campeón de ${R.LINEAS[R.getLinea()]} con ese nombre.</p>`;
+  }
+  $("#buscar").addEventListener("input", pintarRejilla);
+  $("#buscar").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { const p = filtrados()[0]; if (p) elegir(p); }
+  });
+  $("#rejilla").addEventListener("click", (ev) => { const b = ev.target.closest(".campeon"); if (b) elegir(b.dataset.id); });
+  $("#solo-mios").addEventListener("change", () => rival && pintarResultados());
+
+  let conHistorial = false; // en algunos visores (marcos aislados) pushState no está permitido
+  function elegir(id, sinHistorial) {
+    rival = id; verTodos = false;
+    $("#buscar").blur();
+    $("#elegir").hidden = true; $("#duelo").hidden = false;
+    $("#rival-sel").innerHTML = `${img(id)}<div class="t"><div class="vs">Tu rival</div><div class="n">${R.nombre(id)}</div></div><button id="cambiar">Cambiar</button>`;
+    $("#cambiar").onclick = () => { if (conHistorial) history.back(); else volverARejilla(); };
+    if (!sinHistorial) { try { history.pushState({ rival: id }, ""); conHistorial = true; } catch (e) { conHistorial = false; } }
+    pintarResultados();
+    window.scrollTo(0, 0);
+  }
+  function volverARejilla() {
+    rival = null;
+    $("#duelo").hidden = true; $("#elegir").hidden = false;
+    $("#buscar").value = ""; pintarRejilla();
+  }
+  // El botón "atrás" del móvil vuelve a la lista de rivales en vez de cerrar la app
+  window.addEventListener("popstate", (ev) => {
+    if (ev.state && ev.state.rival) elegir(ev.state.rival, true); else volverARejilla();
+  });
+
+  function clasePts(p) { return p >= 58 ? "g" : p <= 45 ? "p" : "n"; }
+  function circulo(p, bonus) {
+    const b = bonus ? `<span class="bonus${bonus < 0 ? " neg" : ""}">${bonus > 0 ? "+" : ""}${bonus}</span>` : "";
+    return `<div class="pts ${clasePts(p)}" style="--p:${Math.max(0, Math.min(100, p))}"><span>${p}</span>${b}</div>`;
+  }
+  function barras(fs) {
+    return `<div class="barras">${fs.map((s) => {
+      const h = Math.min(50, Math.abs(s) * 50);
+      return `<div class="barra"><i class="${s >= 0 ? "g" : "p"}" style="height:${h}%"></i></div>`;
+    }).join("")}</div><div class="etq">${R.FASES.map((F) => `<span>${F.n}</span>`).join("")}</div>`;
+  }
+  function confTxt(id) { return window.HAB[id].conf === "bajo" ? '<span class="conf">aprox.</span>' : ""; }
+  const claseTop = (i) => (i < 3 ? ` top${i + 1}` : "");
+
+  function pintarResultados() {
+    const recs = R.recomendar(rival, { soloMios: $("#solo-mios").checked });
+    if (!recs.length) { $("#resultados").innerHTML = '<p class="vacio">Marca tus campeones en "Mis campeones".</p>'; return; }
+    const ver = verTodos ? recs : recs.slice(0, VISIBLES);
+    $("#resultados").innerHTML = ver.map((r, i) => `
+      <li class="card${claseTop(i)}" data-id="${r.a}">
+        <div class="fila">
+          <div class="ico">${img(r.a)}<span class="pos">${i + 1}</span></div>
+          <div class="nom"><b>${R.nombre(r.a)}${r.dominado ? " ★" : ""}${confTxt(r.a)}</b>
+            <span class="sub"><span class="tag ${r.estilo.tipo}">${r.estilo.tipo}</span>${window.ESTADISTICAS.campeones[r.a].rol}</span></div>
+          ${circulo(r.puntos, r.bonus)}
+        </div>
+        ${barras(r.fs)}
+        <div class="consejo">${r.estilo.texto}</div>
+        ${r.counter > 0 ? `<div class="real si">✔ Counter conocido de ${R.nombre(rival)} en WR</div>` : ""}
+        ${r.counter < 0 ? `<div class="real no">✖ ${R.nombre(rival)} es counter conocido suyo en WR</div>` : ""}
+        ${r.estilo.avisos.map((a) => `<div class="aviso">⚠ ${a}</div>`).join("")}
+        <div class="detalle" hidden></div>
+      </li>`).join("") +
+      (!verTodos && recs.length > VISIBLES ? `<button class="btn" id="ver-todos" style="width:100%">Ver los ${recs.length}</button>` : "");
+    const vt = $("#ver-todos");
+    if (vt) vt.onclick = () => { verTodos = true; pintarResultados(); };
+  }
+  $("#resultados").addEventListener("click", (ev) => {
+    const li = ev.target.closest(".card"); if (!li) return;
+    const det = li.querySelector(".detalle");
+    if (!det.hidden) { det.hidden = true; return; }
+    det.innerHTML = detalle(li.dataset.id, rival); det.hidden = false;
+  });
+
+  function pct(x) { return Math.round(x * 100) + "%"; }
+  function detalle(a, b) {
+    const d = R.dueloVivo(a, b);
+    const na = R.nombre(a), nb = R.nombre(b);
+    const filas = d.fases.map((f, i) => {
+      const ai = f.ai, tr = f.tr;
+      let res;
+      if (ai.bMuere && !ai.aMuere) res = `<span style="color:var(--gana)">Le matas en ${ai.tB.toFixed(1)} s</span> (te queda ${pct(ai.hpA)})`;
+      else if (ai.aMuere && !ai.bMuere) res = `<span style="color:var(--pierde)">Te mata en ${ai.tA.toFixed(1)} s</span> (le queda ${pct(ai.hpB)})`;
+      else if (ai.aMuere && ai.bMuere) res = "Mueren los dos";
+      else res = `Nadie muere: tú ${pct(ai.hpA)} · él ${pct(ai.hpB)}`;
+      return `<tr><td>${R.FASES[i].n}</td><td>${res}</td><td>${pct(1 - tr.hpA)} / ${pct(1 - tr.hpB)}</td></tr>`;
+    }).join("");
+    const ru = (id) => { const x = window.RUNAS && window.RUNAS.campeones[id]; return x ? `${x.r[0]} + ${x.h.filter((h) => h !== "Flash").join(", ")}` : "sin runas"; };
+    const runas = `<p>Runas simuladas: <b>${na}</b> ${ru(a)} · <b>${nb}</b> ${ru(b)}</p>`;
+    const n1 = runas + (window.HAB[a].notas ? `<p>${na}: ${window.HAB[a].notas}</p>` : "");
+    const n2 = window.HAB[b].notas ? `<p>${nb}: ${window.HAB[b].notas}</p>` : "";
+    return `<table><tr><th>Fase</th><th>All-in 10 s</th><th>Trade 3.5 s<br><small>vida perdida tú / él</small></th></tr>${filas}</table>
+      ${d.castigo > 1 ? `<p>Castigo por alcance: ${d.castigo}/5</p>` : ""}${n1}${n2}`;
+  }
+
+  // ---------- first pick ----------
+  $("#fp-mios").addEventListener("change", pintarFP);
+  function pintarFP() {
+    if (!R.matrizValida()) { $("#fp-lista").innerHTML = '<p class="vacio">Hace falta calcular todos los duelos (pestaña "Mis campeones" → Recalcular).</p>'; return; }
+    const fp = R.firstPick({ soloMios: $("#fp-mios").checked });
+    $("#fp-lista").innerHTML = fp.map((r, i) => `
+      <li class="card${claseTop(i)}">
+        <div class="fila">
+          <div class="ico">${img(r.a)}<span class="pos">${i + 1}</span></div>
+          <div class="nom"><b>${R.nombre(r.a)}${r.dominado ? " ★" : ""}${confTxt(r.a)}</b>
+            <span class="sub">Media ${r.media} · gana claro a ${r.ganaA} · peores ${r.peor5}</span></div>
+          ${circulo(r.nota, r.final - r.nota)}
+        </div>
+        <div class="malos">Cuidado con ${r.peores.map((id) => `<span class="malo">${img(id)}${R.nombre(id)}</span>`).join("")}</div>
+      </li>`).join("") || '<p class="vacio">Marca tus campeones en "Mis campeones".</p>';
+  }
+
+  // ---------- mis campeones ----------
+  document.querySelectorAll("#seg-mios button").forEach((b) => b.addEventListener("click", () => {
+    campoMios = b.dataset.c;
+    document.querySelectorAll("#seg-mios button").forEach((x) => x.classList.toggle("on", x === b));
+    pintarMios();
+  }));
+  function pintarMios() {
+    const sel = new Set(R.prefs()[campoMios] || []);
+    $("#mios-rejilla").innerHTML = lista.map((id) => tile(id, sel.has(id) ? "on" : "")).join("");
+    const m = window.MATRIZ;
+    $("#info-datos").textContent = `Datos Wild Rift: ${window.ESTADISTICAS.fuente} (${window.ESTADISTICAS.fecha}). ${lista.length} campeones en ${R.LINEAS[R.getLinea()]}. ` +
+      (R.matrizValida() ? `Duelos calculados el ${m.fecha}.` : "Los duelos no están calculados para estos datos.");
+  }
+  $("#mios-rejilla").addEventListener("click", (ev) => {
+    const b = ev.target.closest(".campeon"); if (!b) return;
+    const p = R.prefs(), s = new Set(p[campoMios] || []);
+    s.has(b.dataset.id) ? s.delete(b.dataset.id) : s.add(b.dataset.id);
+    p[campoMios] = [...s]; R.guardarPrefs(p); b.classList.toggle("on");
+    pintarRejilla();
+  });
+  $("#recalcular").addEventListener("click", async () => {
+    $("#recalcular").disabled = true;
+    await R.generarMatriz((x) => { $("#progreso").textContent = `Calculando… ${Math.round(x * 100)}%`; });
+    $("#progreso").textContent = "Listo."; $("#recalcular").disabled = false; $("#aviso").hidden = true; pintarMios();
+  });
+
+  if (!R.matrizValida()) {
+    const av = $("#aviso");
+    av.hidden = false;
+    av.textContent = "Los duelos guardados no coinciden con los datos: se calculan al momento (más lento). Recalcula en \"Mis campeones\".";
+  }
+
+  // ---------- instalar (PWA) ----------
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener("load", () => { try { navigator.serviceWorker.register("sw.js").then((r) => r.update()).catch(() => {}); } catch (e) {} });
+    // Si llega una versión nueva (sw.js distinto), recarga una vez para mostrarla.
+    try {
+      const habiaControl = !!navigator.serviceWorker.controller;
+      let recargado = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => { if (habiaControl && !recargado) { recargado = true; location.reload(); } });
+    } catch (e) {}
+  }
+  let promptInstalar = null;
+  window.addEventListener("beforeinstallprompt", (ev) => { ev.preventDefault(); promptInstalar = ev; $("#instalar").hidden = false; });
+  $("#instalar").addEventListener("click", async () => {
+    if (!promptInstalar) return;
+    promptInstalar.prompt();
+    await promptInstalar.userChoice.catch(() => {});
+    promptInstalar = null; $("#instalar").hidden = true;
+  });
+  window.addEventListener("appinstalled", () => { $("#instalar").hidden = true; });
+
+  pintarLinea();
+  pintarRejilla();
+})();

@@ -1,0 +1,26 @@
+// App Android mínima: una WebView que abre la web publicada en GitHub Pages.
+// La URL y la versión las pasa el workflow (.github/workflows/publicar.yml).
+plugins { id "com.android.application" }
+
+def appUrl = project.findProperty("appUrl") ?: "https://example.github.io/wr-picks/"
+def codigo = (project.findProperty("versionCode") ?: "1").toInteger()
+
+android {
+    namespace "com.wrpicks.app"
+    compileSdk 35
+    defaultConfig {
+        applicationId "com.wrpicks.app"
+        minSdk 24
+        targetSdk 35
+        versionCode codigo
+        versionName "1." + codigo
+        resValue "string", "app_url", appUrl
+    }
+    buildTypes {
+        release { minifyEnabled false }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

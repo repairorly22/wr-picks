@@ -1,0 +1,72 @@
+"""Empaqueta la app. Uso: python tools/construir.py
+
+Genera dos versiones:
+  dist/wr-picks.html  -> un solo archivo con todo (iconos incluidos). Se abre sin servidor.
+  dist/sitio/         -> versión instalable (PWA). Sube esta carpeta a un hosting con HTTPS
+                         (GitHub Pages, Netlify, Cloudflare Pages...) y el móvil ofrecerá "Instalar".
+"""
+import base64
+import hashlib
+import json
+import re
+import shutil
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+DIST = RAIZ / "dist"
+SITIO = DIST / "sitio"
+
+
+def html_en_linea():
+    html = (RAIZ / "index.html").read_text(encoding="utf-8")
+    css = (RAIZ / "src" / "estilos.css").read_text(encoding="utf-8")
+    html = html.replace('<link rel="stylesheet" href="src/estilos.css">', "<style>\n" + css + "\n</style>")
+
+    def incrustar(m):
+        codigo = (RAIZ / m.group(1)).read_text(encoding="utf-8").replace("</script>", "<\\/script>")
+        return "<script>\n" + codigo + "\n</script>"
+
+    return re.sub(r'<script src="([^"]+)"></script>', incrustar, html)
+
+
+iconos = sorted((RAIZ / "icons" / "campeones").glob("*.jpg"))
+base = html_en_linea()
+
+# 1) Archivo único: iconos en base64 y sin manifest/service worker (no aplican fuera de un servidor)
+datos = {p.stem: "data:image/jpeg;base64," + base64.b64encode(p.read_bytes()).decode() for p in iconos}
+app_icono = "data:image/png;base64," + base64.b64encode((RAIZ / "icons" / "app-192.png").read_bytes()).decode()
+unico = base.replace('<link rel="manifest" href="manifest.webmanifest">\n', "")
+unico = unico.replace('href="icons/app-192.png"', f'href="{app_icono}"')
+unico = unico.replace("<script>\n// Interfaz", "<script>window.ICONOS = " + json.dumps(datos) + ";</script>\n<script>\n// Interfaz", 1)
+DIST.mkdir(exist_ok=True)
+(DIST / "wr-picks.html").write_text(unico, encoding="utf-8")
+print(f"OK -> dist/wr-picks.html ({len(unico) // 1024} KB)")
+
+# 2) Sitio instalable
+if SITIO.exists():
+    shutil.rmtree(SITIO)
+(SITIO / "icons" / "campeones").mkdir(parents=True)
+(SITIO / "index.html").write_text(base, encoding="utf-8")
+shutil.copy(RAIZ / "manifest.webmanifest", SITIO)
+for p in (RAIZ / "icons").glob("app-*.png"):
+    shutil.copy(p, SITIO / "icons")
+for p in iconos:
+    shutil.copy(p, SITIO / "icons" / "campeones")
+archivos = ["./", "index.html", "manifest.webmanifest"] + [
+    p.relative_to(SITIO).as_posix() for p in sorted((SITIO / "icons").rglob("*.*"))]
+h = hashlib.sha1()
+for a in archivos[1:]:
+    h.update((SITIO / a).read_bytes())
+sw = (RAIZ / "sw.js").read_text(encoding="utf-8")
+sw = sw.replace("__VERSION__", "wr-" + h.hexdigest()[:10]).replace("__ARCHIVOS__", json.dumps(archivos))
+(SITIO / "sw.js").write_text(sw, encoding="utf-8")
+total = sum(p.stat().st_size for p in SITIO.rglob("*") if p.is_file())
+print(f"OK -> dist/sitio/ ({len(archivos)} archivos en caché, {total // 1024} KB)")
+
+# 3) Zip del sitio (rutas con "/"), listo para subir a Netlify Drop u otro hosting
+import zipfile
+with zipfile.ZipFile(DIST / "wr-picks-instalable.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    for p in sorted(SITIO.rglob("*")):
+        if p.is_file():
+            z.write(p, p.relative_to(SITIO).as_posix())
+print("OK -> dist/wr-picks-instalable.zip")
