@@ -59,10 +59,10 @@
     <section id="v-draft" hidden>
       <div class="intro">
         <h1>Draft</h1>
-        <p>Coloca a tu equipo y a los rivales por línea. Tú juegas <b id="dr-linea"></b> (cámbiala arriba). Se puntúa tu duelo de línea, el equilibrio del equipo, counters y sinergias.</p>
+        <p>Coloca a tu equipo por línea. Los rivales añádelos según los vayas viendo: la app deduce a qué línea va cada uno. Tú juegas <b id="dr-linea"></b> (cámbiala arriba).</p>
       </div>
       <div class="equipo"><h2>Tu equipo</h2><div id="dr-ali" class="slots"></div></div>
-      <div class="equipo"><h2>Rivales</h2><div id="dr-riv" class="slots"></div></div>
+      <div class="equipo"><h2>Rivales <small>· línea deducida, toca para corregir</small></h2><div id="dr-riv" class="slots"></div></div>
       <div class="filtros dr">
         <label class="sw"><input type="checkbox" id="dr-mios"><span></span> Solo mis campeones</label>
         <button id="dr-limpiar" class="btn-mini">Vaciar</button>
@@ -71,6 +71,7 @@
       <div id="dr-picker" class="picker" hidden>
         <div class="picker-cab"><input id="dr-buscar" type="search" placeholder="Buscar campeón" autocomplete="off"><button id="dr-quitar" class="btn-mini">Quitar</button><button id="dr-cerrar" class="btn-mini">✕</button></div>
         <p id="dr-picker-tit" class="picker-tit"></p>
+        <div id="dr-fijar" class="fijar" hidden></div>
         <div id="dr-rejilla" class="rejilla"></div>
       </div>
     </section>

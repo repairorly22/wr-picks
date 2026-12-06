@@ -103,6 +103,50 @@
     const B = window.BUILDS || {};
     return ((B[a] && B[a].sin) || []).some((s) => s[0] === b) || ((B[b] && B[b].sin) || []).some((s) => s[0] === a);
   }
+  // ---------- deducir la línea de los rivales ----------
+  // Popularidad por línea: cuántas veces aparece cada campeón en esa línea en counters y sinergias de wildriftfire.
+  let frec = null;
+  function frecuencias() {
+    if (frec) return frec;
+    frec = {};
+    const add = (c, l) => { (frec[c] = frec[c] || {})[l] = (frec[c][l] || 0) + 1; };
+    const cs = (window.RUNAS && window.RUNAS.counters) || {};
+    for (const l of LIN) for (const c in cs[l] || {}) { add(c, l); for (const o of cs[l][c]) add(o, l); }
+    for (const b of Object.values(window.BUILDS || {})) for (const s of b.sin || []) add(s[0], s[1]);
+    return frec;
+  }
+  function afinidad(id, l) {
+    const ls = (window.ESTADISTICAS.campeones[id] || {}).l || "b";
+    if (!ls.includes(l)) return -6; // posible, pero muy raro
+    const f = frecuencias()[id] || {};
+    let tot = 0; for (const x of ls) tot += f[x] || 0;
+    return 2 + (tot ? 4 * (f[l] || 0) / tot : 4 / ls.length);
+  }
+  // picks: [{ id, l? }] (l = línea fijada a mano). Devuelve [{ id, l, fija, duda }] y por línea { b: id, ... }.
+  function asignarLineas(picks) {
+    picks = picks.slice(0, 5);
+    const n = picks.length, aff = picks.map((p) => Object.fromEntries(LIN.map((l) => [l, p.l ? (p.l === l ? 100 : -1e6) : afinidad(p.id, l)])));
+    // mejor[i][l] = mejor total con el pick i en la línea l
+    let best = -Infinity, bestAsig = null;
+    const mejor = picks.map(() => ({}));
+    const usado = new Set(), asig = [];
+    (function rec(i, s) {
+      if (i === n) {
+        if (s > best) { best = s; bestAsig = asig.slice(); }
+        asig.forEach((l, k) => { if (!(mejor[k][l] >= s)) mejor[k][l] = s; });
+        return;
+      }
+      for (const l of LIN) if (!usado.has(l)) { usado.add(l); asig.push(l); rec(i + 1, s + aff[i][l]); asig.pop(); usado.delete(l); }
+    })(0, 0);
+    const res = picks.map((p, i) => {
+      const l = bestAsig ? bestAsig[i] : null;
+      const otra = Math.max(...LIN.filter((x) => x !== l).map((x) => mejor[i][x] ?? -Infinity));
+      return { id: p.id, l, fija: !!p.l, duda: !p.l && best - otra < 1 };
+    });
+    const porLinea = {}; for (const r of res) if (r.l) porLinea[r.l] = r.id;
+    return { picks: res, porLinea };
+  }
+
   // aliados / rivales: { b: id|null, j: ..., ... } ; la línea propia se toma de R.getLinea()
   function draft(aliados, rivales, opciones) {
     const l = R.getLinea();
@@ -141,5 +185,5 @@
     }).sort((x, y) => y.final - x.final);
   }
 
-  window.EQUIPO = { perfil, perfilEquipo, objetos, draft, LIN };
+  window.EQUIPO = { perfil, perfilEquipo, objetos, draft, asignarLineas, LIN };
 })();
