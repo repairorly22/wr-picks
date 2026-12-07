@@ -76,8 +76,59 @@
       </div>
     </section>
 
+    <!-- AJUSTES -->
+    <section id="v-ajustes" hidden>
+      <div class="intro"><h1>Ajustes</h1></div>
+      <div class="menu-aj">
+        <button data-ir="sim"><b>Simulador</b><span>Enfrenta dos campeones con el nivel y los objetos que quieras y mira el duelo</span></button>
+        <button data-ir="mios"><b>Mis campeones</b><span>Los que dominas y los del meta</span></button>
+      </div>
+      <p id="aj-version" class="nota"></p>
+    </section>
+
+    <!-- SIMULADOR -->
+    <section id="v-sim" hidden>
+      <button class="volver" data-ir="ajustes">‹ Ajustes</button>
+      <div class="intro">
+        <h1>Simulador</h1>
+        <p>Elige los dos campeones, su nivel y sus objetos. La simulación usa el mismo motor que las recomendaciones.</p>
+      </div>
+      <div class="sim-lados">
+        <div class="sim-lado" id="sim-A"></div>
+        <div class="sim-lado" id="sim-B"></div>
+      </div>
+      <div class="seg" id="sim-modo">
+        <button data-m="allin" class="on">All-in (10 s)</button>
+        <button data-m="trade">Intercambio (3.5 s)</button>
+      </div>
+      <button id="sim-ir" class="btn btn-oro">Simular</button>
+      <div id="sim-res" hidden>
+        <div id="sim-resumen" class="sim-resumen"></div>
+        <div class="rep">
+          <div class="rep-vida"><span class="n" id="rep-nA"></span><div class="bar"><i id="rep-hA"></i></div><span id="rep-pA"></span></div>
+          <div class="rep-vida riv"><span class="n" id="rep-nB"></span><div class="bar"><i id="rep-hB"></i></div><span id="rep-pB"></span></div>
+          <div class="rep-pista" id="rep-pista">
+            <div class="rep-linea"></div>
+            <div class="rep-camp" id="rep-cA"></div>
+            <div class="rep-camp riv" id="rep-cB"></div>
+          </div>
+          <div class="rep-cds"><div id="rep-cdA"></div><div id="rep-cdB"></div></div>
+          <div class="rep-info"><span>Distancia <b id="rep-d"></b></span><span><b id="rep-t"></b> s</span></div>
+          <input type="range" id="rep-barra" min="0" max="100" value="0" step="1">
+          <div class="rep-ctrl"><button id="rep-play" class="btn-mini">▶ Reproducir</button><button id="rep-vel" class="btn-mini">x1</button></div>
+          <ol id="rep-log" class="rep-log"></ol>
+        </div>
+        <div id="sim-stats" class="sim-stats"></div>
+      </div>
+      <div id="sim-picker" class="picker" hidden>
+        <div class="picker-cab"><input id="sim-buscar" type="search" placeholder="Buscar campeón" autocomplete="off"><button id="sim-cerrar" class="btn-mini">✕</button></div>
+        <div id="sim-rejilla" class="filas"></div>
+      </div>
+    </section>
+
     <!-- MIS CAMPEONES -->
     <section id="v-mios" hidden>
+      <button class="volver" data-ir="ajustes">‹ Ajustes</button>
       <div class="intro">
         <h1>Mis campeones</h1>
         <p>Toca para marcar. Los que dominas suman <b>+6</b>; los del meta suman <b>+2</b> y pesan más en el first pick.</p>
@@ -108,9 +159,9 @@
       <svg viewBox="0 0 24 24"><path d="M7 11a3 3 0 100-6 3 3 0 000 6zM17 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 2.2-5 5-5s5 2 5 5M12 20c0-3 2.2-5 5-5s5 2 5 5"/></svg>
       Draft
     </button>
-    <button data-v="mios">
-      <svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 100-10 5 5 0 000 10zm0 2c-4.4 0-8 2.2-8 5v3h16v-3c0-2.8-3.6-5-8-5z"/></svg>
-      Mis campeones
+    <button data-v="ajustes">
+      <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+      Ajustes
     </button>
   </nav>
   <div id="aviso" hidden></div>
@@ -136,5 +187,6 @@
   <script src="src/equipo.js"></script>
   <script src="data/matriz.js"></script>
   <script src="src/app.js"></script>
+  <script src="src/simulador.js"></script>
 </body>
 </html>

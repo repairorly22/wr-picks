@@ -18,6 +18,8 @@
 (function () {
   "use strict";
   // ver: súbela cada vez que cambie la lógica del motor (invalida la matriz precalculada)
+  const BOTAS = new Set(["Plated Steelcaps", "Mercury's Treads", "Boots of Mana", "Ionian Boots of Lucidity", "Gluttonous Greaves",
+    "Berserker's Greaves", "Boots of Dynamism", "Boots of Swiftness"]);
   const CFG = { ver: 7, dt: 0.05, tAllIn: 10, tTrade: 3.5, acierto: 0.7, kite: 0.55, critDmg: 1.75 };
 
   // ---------- utilidades de valores ----------
@@ -47,7 +49,8 @@
   }
 
   // ---------- estadísticas ----------
-  function stats(id, nivel, nObjs) {
+  // lista (opcional): objetos elegidos a mano (botas incluidas) en lugar de la build del campeón
+  function stats(id, nivel, nObjs, lista) {
     const c = window.ESTADISTICAS.campeones[id];
     const s = c.s, h = window.HAB[id] || {};
     const L = nivel - 1;
@@ -58,7 +61,7 @@
       hpB: 0, adB: 0, ap: 0, armB: 0, mrB: 0, ah: 0, leth: 0, arpen: 0, mpenFlat: 0, mpenPct: 0,
       crit: 0, ls: 0, vamp: 0, vampFis: 0, tenac: 0, msFlat: 0, msPct: 0, resPct: 0, armorPct: 0, redFis: 0,
     };
-    const objs = nObjs >= 1 ? [c.botas].concat(c.objs.slice(0, nObjs)) : [];
+    const objs = lista ? lista.filter(Boolean) : nObjs >= 1 ? [c.botas].concat(c.objs.slice(0, nObjs)) : [];
     let apItems = 0, hpItems = 0;
     for (const o of objs) {
       const it = window.ESTADISTICAS.objetos[o] || {};
@@ -106,9 +109,9 @@
   }
 
   // ---------- luchador ----------
-  function crear(id, nivel, nObjs) {
+  function crear(id, nivel, nObjs, lista) {
     const h = window.HAB[id];
-    const st = stats(id, nivel, nObjs);
+    const st = stats(id, nivel, nObjs, lista);
     const f = {
       id, h, st, r: st.rangos, nivel, hp: st.hp, maxHp: st.hp, muerto: false, tMuerte: 0,
       cds: { Q: 0, W: 0, E: 0, R: 0 }, atkT: 0, ultimoAtq: -9, lock: 0, noAA: 0,
@@ -461,7 +464,7 @@
     for (const e of tgt.escudos) { if (e.hasta <= t || e.v <= 0) continue; const a = Math.min(e.v, resto); e.v -= a; resto -= a; if (resto <= 0) break; }
     tgt.hp -= resto;
     src.dmgHecho += d; tgt.dmgRecibido += d;
-    if (sim.log) sim.log.push([+t.toFixed(2), src.id, origen + ":" + (sim.etiqueta || ""), tipo, Math.round(d), Math.round(tgt.hp)]);
+    if (sim.log) sim.log.push([+t.toFixed(2), src.id, origen + ":" + (sim.etiqueta || ""), tipo, Math.round(d), Math.round(tgt.hp), src === sim.A ? "A" : "B"]);
     if (sim.registrarFuera && tgt === sim.registrarFuera.f && sim.d > alcance(tgt, t) + 10) sim.dmgFuera += d;
     if (tgt.h.esp === "sett") tgt.grit.push({ v: d, t });
     for (const b of src.buffs) if (b.hasta > t && b.eco) b.ecoAcum = (b.ecoAcum || 0) + d;
@@ -698,7 +701,7 @@
 
   function lanzar(sim, f, e, k) {
     const ab = f.h[k], t = sim.t, rank = rangoHab(f, k), n = f.nivel;
-    if (sim.log) sim.log.push([+t.toFixed(2), f.id, "CAST " + k, "", 0, Math.round(sim.d)]);
+    if (sim.log) sim.log.push([+t.toFixed(2), f.id, "CAST " + k, "", 0, Math.round(sim.d), f === sim.A ? "A" : "B"]);
     f.cds[k] = cdReal(f, ab, rank);
     f.lock = Math.max(f.lock, t + (ab.lanz || 0) + (ab.bloquea || 0));
     if (ab.canal && ab.ticks) f.noAA = Math.max(f.noAA, t + rk(lvVal(ab.ticks.n, n), rank, n) * rk(lvVal(ab.ticks.cada, n), rank, n));
@@ -784,16 +787,17 @@
     if (pf < 0.3 && pe - pf > 0.3) f.huye = true;
   }
   function accionHuida(sim, f, e, t) {
-    if (f.ru && f.ru.h.has("Flash") && !f.cont.fla) { f.cont.fla = true; sim.d += 400; return true; }
+    const anota = (txt) => { if (sim.log) sim.log.push([+t.toFixed(2), f.id, txt, "", 0, Math.round(sim.d), f === sim.A ? "A" : "B"]); };
+    if (f.ru && f.ru.h.has("Flash") && !f.cont.fla) { f.cont.fla = true; sim.d += 400; anota("HUYE Destello"); return true; }
     if (f.cc.silencio > t) return false;
     for (const k of ["Q", "W", "E", "R"]) {
       const ab = f.h[k];
       if (!ab || f.cds[k] > 0 || rangoHab(f, k) <= 0) continue;
       const rank = rangoHab(f, k);
       if (ab.dash && (!ab.rango || ab.rango <= ab.dash + 100) && !(f.cc.raiz > t)) {
-        f.cds[k] = cdReal(f, ab, rank); sim.d += ab.dash; return true;
+        f.cds[k] = cdReal(f, ab, rank); sim.d += ab.dash; anota("HUYE " + k); return true;
       }
-      if (ab.buff && ab.buff.ms && !ab.d) { f.cds[k] = cdReal(f, ab, rank); ponerBuff(sim, f, ab.buff, rank, k); return true; }
+      if (ab.buff && ab.buff.ms && !ab.d) { f.cds[k] = cdReal(f, ab, rank); ponerBuff(sim, f, ab.buff, rank, k); anota("HUYE " + k); return true; }
     }
     return false;
   }
@@ -869,10 +873,21 @@
   }
 
   // ---------- simulación ----------
-  function simular(idA, idB, nivel, nObjs, modo, log) {
-    const A = crear(idA, nivel, nObjs), B = crear(idB, nivel, nObjs);
+  // opc (opcional, simulador): { A: { nivel, objs }, B: { nivel, objs }, frames: [] }
+  //   objs = lista de objetos elegida a mano; frames recibe una foto cada 0.1 s para la repetición visual.
+  function simular(idA, idB, nivel, nObjs, modo, log, opc) {
+    opc = opc || {};
+    const cfg = (o) => { if (!o) return [nivel, nObjs, null]; const l = o.objs ? o.objs.filter(Boolean) : null; return [o.nivel || nivel, l ? l.filter((x) => !BOTAS.has(x)).length : nObjs, l]; };
+    const [nA, oA, lA] = cfg(opc.A), [nB, oB, lB] = cfg(opc.B);
+    const A = crear(idA, nA, oA, lA), B = crear(idB, nB, oB, lB);
     const sim = { t: 0, d: Math.max(A.st.rango, B.st.rango) + 75, dmgFuera: 0, registrarFuera: null, log: log || null, modo };
+    const frames = opc.frames || null;
+    const foto = () => frames.push({ t: +sim.t.toFixed(2), d: Math.round(sim.d), hpA: Math.max(0, A.hp), hpB: Math.max(0, B.hp), mA: A.maxHp, mB: B.maxHp,
+      cdA: Object.assign({}, A.cds), cdB: Object.assign({}, B.cds), huyeA: !!A.huye, huyeB: !!B.huye, ccA: A.cc.duro > sim.t, ccB: B.cc.duro > sim.t,
+      fA: !!A.cont.fla, fB: !!B.cont.fla });
+    if (frames) foto();
     sim.rival = (f) => (f === A ? B : A);
+    sim.A = A;
     A.e = B; B.e = A;
     objInicio(A); objInicio(B);
     if (modo === "trade") sim.registrarFuera = { f: A };
@@ -965,8 +980,10 @@
         }
       }
       sim.d = Math.max(100, sim.d - mov.A - mov.B);
+      if (frames && paso % 2 === 0) foto();
       if ((A.huye || B.huye) && sim.d > 1000) { sim.escapa = A.huye ? "A" : "B"; break; }
     }
+    if (frames) foto();
     return {
       t: sim.t,
       aMuere: A.muerto, bMuere: B.muerto, tA: A.tMuerte, tB: B.tMuerte,
@@ -994,5 +1011,5 @@
     return base;
   }
 
-  window.MOTOR = { CFG, simular, puntuar, stats, rangos, crear };
+  window.MOTOR = { CFG, BOTAS, simular, puntuar, stats, rangos, crear };
 })();

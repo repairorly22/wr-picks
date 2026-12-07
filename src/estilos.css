@@ -175,6 +175,71 @@ input[type=search]:focus { border-color: var(--oro2); }
 .plan-si { margin-top: 3px; }
 .plan-p b { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .6px; color: var(--sub); }
 
+/* ajustes */
+.menu-aj { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.menu-aj button { text-align: left; background: var(--panel); border: 1px solid var(--borde); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.menu-aj button b { font-size: 15px; }
+.menu-aj button span { font-size: 12.5px; color: var(--sub); }
+.volver { background: none; border: 0; color: var(--oro); font-weight: 700; padding: 4px 0; font-size: 14px; }
+
+/* simulador */
+.sim-lados { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.sim-lado { background: var(--panel); border: 1px solid var(--borde); border-radius: 14px; padding: 8px; min-width: 0; }
+.sim-cab { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sim-cab > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sim-cab b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sim-cab span { font-size: 10.5px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sim-camp { background: none; border: 0; padding: 0; }
+.sim-camp img { width: 44px; height: 44px; border-radius: 10px; border: 2px solid var(--gana); display: block; }
+.sim-cab.riv .sim-camp img { border-color: var(--pierde); }
+.sim-nivel { font-size: 12px; color: var(--sub); width: 100%; display: flex; align-items: center; gap: 6px; }
+select { background: var(--panel2); color: var(--txt); border: 1px solid var(--borde); border-radius: 8px; padding: 5px 4px; font: inherit; font-size: 12px; max-width: 100%; }
+.sim-nivel select { flex: 1; }
+.sim-objs { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.sim-objs select { width: 100%; }
+.sim-acc { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.sim-acc .btn-mini { font-size: 11px; padding: 4px 7px; }
+.btn-oro { width: 100%; margin-top: 10px; background: var(--oro); color: #1a1205; border: 0; font-weight: 800; font-size: 15px; }
+.sim-resumen { margin-top: 12px; border-radius: 12px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--borde); display: flex; flex-direction: column; gap: 3px; }
+.sim-resumen b { font-size: 14px; }
+.sim-resumen span { font-size: 12px; color: var(--sub); }
+.sim-resumen.g { border-color: rgba(52, 211, 153, .5); } .sim-resumen.p { border-color: rgba(248, 113, 113, .5); }
+.rep { margin-top: 10px; background: var(--panel); border: 1px solid var(--borde); border-radius: 14px; padding: 10px; }
+.rep-vida { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 4px; }
+.rep-vida .n { width: 70px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--gana); font-weight: 700; }
+.rep-vida.riv .n { color: var(--pierde); }
+.rep-vida > span:last-child { width: 38px; text-align: right; color: var(--sub); }
+.rep-vida .bar { flex: 1; height: 9px; background: var(--panel2); border-radius: 5px; overflow: hidden; }
+.rep-vida .bar i { display: block; height: 100%; background: var(--gana); transition: width .1s; }
+.rep-vida.riv .bar i { background: var(--pierde); }
+.rep-pista { position: relative; height: 70px; margin: 10px 0 6px; background: var(--panel2); border-radius: 10px; overflow: hidden; }
+.rep-linea { position: absolute; left: 8px; right: 8px; top: 35px; border-top: 1px dashed #39414f; }
+.rep-camp { position: absolute; top: 15px; transition: left .1s linear; }
+.rep-camp img { width: 40px; height: 40px; border-radius: 10px; border: 2px solid var(--gana); display: block; }
+.rep-camp.riv img { border-color: var(--pierde); }
+.rep-camp.cc img { filter: grayscale(1) brightness(.7); }
+.rep-pop { position: absolute; top: 2px; font-size: 12px; font-weight: 800; pointer-events: none; animation: sube .9s ease-out forwards; }
+.rep-pop.lanza { color: var(--oro); top: 52px; }
+@keyframes sube { from { transform: translateY(6px); opacity: 1; } to { transform: translateY(-6px); opacity: 0; } }
+.t-f { color: #fb923c; } .t-m { color: #a78bfa; } .t-v { color: #f8fafc; }
+.rep-cds { display: flex; justify-content: space-between; gap: 6px; }
+.rep-cds > div { display: flex; gap: 3px; }
+.cd { min-width: 24px; height: 24px; border-radius: 6px; background: var(--oro); color: #1a1205; font-size: 11px; font-weight: 800; display: inline-grid; place-items: center; position: relative; padding: 0 3px; }
+.cd.usado { background: var(--panel2); color: var(--sub); }
+.cd.usado i { position: absolute; bottom: -2px; right: -2px; font-style: normal; font-size: 9px; background: var(--bg); border-radius: 4px; padding: 0 2px; color: var(--txt); }
+.cd.no { background: none; border: 1px dashed var(--borde); color: var(--borde); }
+.rep-info { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); margin: 8px 0 4px; }
+.rep-info b { color: var(--txt); }
+input[type=range] { width: 100%; accent-color: var(--oro); }
+.rep-ctrl { display: flex; gap: 6px; margin-top: 4px; }
+.rep-log { list-style: none; padding: 0; margin: 8px 0 0; max-height: 180px; overflow-y: auto; font-size: 12px; }
+.rep-log li { padding: 2px 0; border-bottom: 1px solid #1a2030; color: #d5dbe5; }
+.rep-log li span { color: var(--sub); display: inline-block; width: 42px; }
+.rep-log li.a { border-left: 2px solid var(--gana); padding-left: 5px; } .rep-log li.b { border-left: 2px solid var(--pierde); padding-left: 5px; }
+.sim-stats table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+.sim-stats td, .sim-stats th { padding: 4px; border-bottom: 1px solid var(--borde); text-align: right; }
+.sim-stats td:first-child, .sim-stats th:first-child { text-align: left; color: var(--sub); }
+
 /* filas por letra: letra a la izquierda, campeones deslizables a la derecha */
 .filas { margin-top: 8px; }
 .fila-l { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid #1a2030; }

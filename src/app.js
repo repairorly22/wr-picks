@@ -18,15 +18,20 @@
   const img = (id, extra) => `<img src="${icono(id)}" alt="" loading="lazy" ${extra || ""}>`;
 
   // ---------- pestañas ----------
+  // Vistas; "sim" y "mios" viven dentro de Ajustes
+  const PADRE = { sim: "ajustes", mios: "ajustes" };
   function irA(v) {
-    document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("on", x.dataset.v === v));
-    for (const k of ["linea", "fp", "draft", "mios"]) $("#v-" + k).hidden = k !== v;
+    const tab = PADRE[v] || v;
+    document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("on", x.dataset.v === tab));
+    for (const k of ["linea", "fp", "draft", "ajustes", "sim", "mios"]) $("#v-" + k).hidden = k !== v;
     if (v === "fp") pintarFP();
     if (v === "mios") pintarMios();
     if (v === "draft") pintarDraft();
+    if (v === "sim" && window.SIMULADOR) window.SIMULADOR.abrir();
     window.scrollTo(0, 0);
   }
   document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.v)));
+  document.querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => irA(b.dataset.ir)));
   // Explicaciones ocultas tras un botón ⓘ para dejar más espacio
   document.querySelectorAll(".intro h1").forEach((h) => {
     const b = document.createElement("button"); b.className = "info-btn"; b.textContent = "ⓘ"; b.setAttribute("aria-label", "Ver explicación");
@@ -123,7 +128,7 @@
 
   function pintarResultados() {
     const recs = R.recomendar(rival, { soloMios: $("#solo-mios").checked });
-    if (!recs.length) { $("#resultados").innerHTML = '<p class="vacio">Marca tus campeones en "Mis campeones".</p>'; return; }
+    if (!recs.length) { $("#resultados").innerHTML = '<p class="vacio">Marca tus campeones en Ajustes → Mis campeones.</p>'; return; }
     const ver = verTodos ? recs : recs.slice(0, VISIBLES);
     $("#resultados").innerHTML = ver.map((r, i) => `
       <li class="card${claseTop(i)}" data-id="${r.a}">
@@ -146,6 +151,8 @@
     if (vt) vt.onclick = () => { verTodos = true; pintarResultados(); };
   }
   $("#resultados").addEventListener("click", (ev) => {
+    const vd = ev.target.closest(".ver-duelo");
+    if (vd) { if (window.SIMULADOR) window.SIMULADOR.preparar(vd.dataset.a, vd.dataset.b); irA("sim"); return; }
     const li = ev.target.closest(".card"); if (!li) return;
     const det = li.querySelector(".detalle");
     if (!det.hidden) { det.hidden = true; return; }
@@ -171,7 +178,8 @@
     const runas = `<p>Runas simuladas: <b>${na}</b> ${ru(a)} · <b>${nb}</b> ${ru(b)}</p>`;
     const n1 = runas + (window.HAB[a].notas ? `<p>${na}: ${window.HAB[a].notas}</p>` : "");
     const n2 = window.HAB[b].notas ? `<p>${nb}: ${window.HAB[b].notas}</p>` : "";
-    return `<table><tr><th>Fase</th><th>All-in 10 s</th><th>Trade 3.5 s<br><small>vida perdida tú / él</small></th></tr>${filas}</table>
+    return `<button class="btn-mini ver-duelo" data-a="${a}" data-b="${b}">▶ Ver el duelo en el simulador</button>
+      <table><tr><th>Fase</th><th>All-in 10 s</th><th>Trade 3.5 s<br><small>vida perdida tú / él</small></th></tr>${filas}</table>
       ${d.castigo > 1 ? `<p>Castigo por alcance: ${d.castigo}/5</p>` : ""}${n1}${n2}`;
   }
 
@@ -220,7 +228,7 @@
     const recs = EQ.draft(ali, asig.porLinea, { soloMios: $("#dr-mios").checked, candidatos: cands });
     const rv = asig.porLinea[R.getLinea()];
     const vsTxt = cands ? "vs " + cands.map((c) => R.nombre(c.id)).join(" o ") : "Duelo vs " + (rv ? R.nombre(rv) : "");
-    if (!recs.length) { $("#dr-lista").innerHTML = '<p class="vacio">Marca tus campeones en "Mis campeones".</p>'; return; }
+    if (!recs.length) { $("#dr-lista").innerHTML = '<p class="vacio">Marca tus campeones en Ajustes → Mis campeones.</p>'; return; }
     $("#dr-lista").innerHTML = recs.slice(0, 10).map((r, i) => `
       <li class="card${claseTop(i)}" data-id="${r.a}">
         <div class="fila">
@@ -295,28 +303,7 @@
   // ---------- first pick ----------
   $("#fp-mios").addEventListener("change", pintarFP);
   function pintarFP() {
-    // ---------- parche ----------
-  function textoParche() {
-    const P = window.PARCHE; if (!P) return "";
-    const nom = (id) => id.charAt(0).toUpperCase() + id.slice(1);
-    const pc = (P.pendientes && P.pendientes.campeones) || [];
-    return ` Builds, runas y counters: parche ${P.parche} (detectado el ${P.fecha}); se revisa solo dos veces por semana.` +
-      (pc.length ? ` Aún sin simular: ${pc.map(nom).join(", ")}.` : "");
-  }
-  (function avisoParche() {
-    const P = window.PARCHE; if (!P || !R.matrizValida()) return;
-    const p = R.prefs();
-    if (p.parcheVisto === P.parche) return;
-    const primera = !p.parcheVisto;
-    p.parcheVisto = P.parche; R.guardarPrefs(p);
-    if (primera) return; // primera vez que se abre: no hay nada "nuevo" que anunciar
-    const av = $("#aviso");
-    av.textContent = `Actualizado al parche ${P.parche}: builds, runas, counters y duelos recalculados.`;
-    av.hidden = false;
-    setTimeout(() => { av.hidden = true; }, 7000);
-  })();
-
-  if (!R.matrizValida()) { $("#fp-lista").innerHTML = '<p class="vacio">Hace falta calcular todos los duelos (pestaña "Mis campeones" → Recalcular).</p>'; return; }
+    if (!R.matrizValida()) { $("#fp-lista").innerHTML = '<p class="vacio">Hace falta calcular todos los duelos (Ajustes → Mis campeones → Recalcular).</p>'; return; }
     const fp = R.firstPick({ soloMios: $("#fp-mios").checked });
     $("#fp-lista").innerHTML = fp.map((r, i) => `
       <li class="card${claseTop(i)}">
@@ -327,7 +314,7 @@
           ${circulo(r.nota, r.final - r.nota)}
         </div>
         <div class="malos">Cuidado con ${r.peores.map((id) => `<span class="malo">${img(id)}${R.nombre(id)}</span>`).join("")}</div>
-      </li>`).join("") || '<p class="vacio">Marca tus campeones en "Mis campeones".</p>';
+      </li>`).join("") || '<p class="vacio">Marca tus campeones en Ajustes → Mis campeones.</p>';
   }
 
   // ---------- mis campeones ----------
@@ -380,7 +367,7 @@
   if (!R.matrizValida()) {
     const av = $("#aviso");
     av.hidden = false;
-    av.textContent = "Los duelos guardados no coinciden con los datos: se calculan al momento (más lento). Recalcula en \"Mis campeones\".";
+    av.textContent = "Los duelos guardados no coinciden con los datos: se calculan al momento (más lento). Recalcula en Ajustes → Mis campeones.";
   }
 
   // ---------- instalar (PWA) ----------
@@ -402,6 +389,9 @@
     promptInstalar = null; $("#instalar").hidden = true;
   });
   window.addEventListener("appinstalled", () => { $("#instalar").hidden = true; });
+
+  // utilidades compartidas con el simulador (src/simulador.js)
+  window.UI = { img, tile, filasLetra, objN, sinAcentos, ordenar, irA };
 
   pintarLinea();
   pintarRejilla();
