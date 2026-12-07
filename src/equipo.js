@@ -185,5 +185,58 @@
     }).sort((x, y) => y.final - x.final);
   }
 
-  window.EQUIPO = { perfil, perfilEquipo, objetos, draft, asignarLineas, LIN };
+  // ---------- plan de juego para un pick del draft ----------
+  // aliados: { línea: id } sin la tuya; rivales: { línea: id } (líneas deducidas). Devuelve [[título, texto], ...]
+  function plan(a, aliados, rivales) {
+    const l = R.getLinea(), nom = R.nombre, out = [];
+    const rv = rivales[l];
+    if (rv) {
+      const e = R.resumen(a, rv).estilo;
+      out.push(["En línea", `<span class="tag ${e.tipo}">${e.tipo}</span> vs ${nom(rv)}: ${e.texto}` + e.avisos.map((x) => " ⚠ " + x).join("")]);
+    } else {
+      const c = R.curva(a, l);
+      if (c) out.push(["En línea", "Aún no se sabe tu rival. " + (c.temprano > 0.1 ? "Eres fuerte en los primeros niveles: busca ventaja antes del nivel 5."
+        : c.tarde > c.temprano + 0.1 ? "Escalas con objetos: farmea seguro y pelea a partir del segundo objeto."
+        : "Rindes parecido en todas las fases: pelea cuando el rival gaste sus habilidades.")]);
+    }
+    const jg = rivales.j;
+    if (jg && l !== "j") {
+      const c = R.curva(jg, "j");
+      out.push(["Jungla rival", c && c.temprano > 0.05
+        ? `${nom(jg)} presiona temprano: ten visión en el río y no te adelantes sin saber dónde está.`
+        : `${nom(jg)} prefiere farmear al inicio: aprovecha para presionar tu línea pronto.`]);
+    }
+    const ritmo = (m) => {
+      const v = Object.keys(m).map((x) => R.curva(m[x], x)).filter(Boolean);
+      return v.length ? v.reduce((s, c) => s + c.temprano - c.tarde, 0) / v.length : null;
+    };
+    const nRiv = Object.keys(rivales).length;
+    const rMio = ritmo(Object.assign({}, aliados, { [l]: a })), rSuyo = ritmo(rivales);
+    if (nRiv >= 2 && rMio != null && rSuyo != null) {
+      const d = rMio - rSuyo;
+      out.push(["Ritmo de partida", d > 0.05 ? "Tu equipo pega más fuerte al inicio: pelea dragones y Heraldo pronto y cierra antes de que escalen."
+        : d < -0.05 ? "Ellos son más fuertes al inicio: no regales peleas tempranas; tu equipo gana con 3 objetos."
+        : "Ritmo parecido: gana quien saque ventaja en las líneas."]);
+    }
+    const p = perfil(a), carry = rivales.a || rivales.m;
+    const tir = Object.values(aliados).find((x) => perfil(x).tirador);
+    out.push(["En peleas", p.tanque ? `Entra primero y protege a ${tir ? nom(tir) : "tus tiradores"}; aguanta el daño mientras tu equipo pega.`
+      : p.burst ? `Entra por el flanco y elimina a ${carry ? nom(carry) : "su tirador o mago"} antes de que pegue.`
+      : p.tirador ? "Quédate detrás de tu primera línea y pega al más cercano sin exponerte."
+      : l === "b" ? "Si ganas la línea, presiona la línea lateral (split) y obliga a que vayan por ti; únete al equipo para el Barón."
+      : l === "s" ? "Acompaña a tu tirador, protege con tus habilidades y controla la visión del dragón."
+      : l === "j" ? "Gankea la línea que esté ganando y asegura dragones y Heraldo."
+      : "Empuja tu línea y rota a dragón con tu jungla."]);
+    if (nRiv >= 2) {
+      const pE = perfilEquipo(Object.values(rivales)), cuid = [];
+      if (pE.cc >= 3) cuid.push("tienen mucho control: guarda Destello para escapar");
+      if (pE.burst) cuid.push("tienen daño explosivo: no vayas solo sin visión");
+      if (pE.cura) cuid.push("se curan mucho: compra pronto heridas graves");
+      if (pE.tanque) cuid.push("tienen tanques: la pelea será larga, no gastes todo al inicio");
+      if (cuid.length) out.push(["Cuidado", cuid.join("; ").replace(/^./, (x) => x.toUpperCase()) + "."]);
+    }
+    return out;
+  }
+
+  window.EQUIPO = { perfil, plan, perfilEquipo, objetos, draft, asignarLineas, LIN };
 })();

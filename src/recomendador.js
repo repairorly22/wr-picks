@@ -70,6 +70,19 @@
     const blk = s.substr(j * BLK, BLK);
     return { s: FASES.map((_, i) => dec(blk[i])), castigo: Number(blk[BLK - 1]) || 1 };
   }
+  // Curva de poder de a en la línea l: media de cada fase contra todos los de esa línea (null si no hay matriz)
+  const curvaCache = {};
+  function curva(a, l) {
+    if (!matrizValida()) return null;
+    const k = a + ":" + l + ":" + window.MATRIZ.fecha;
+    if (curvaCache[k]) return curvaCache[k];
+    const L = window.MATRIZ.lineas[l], s = L && L.d[a];
+    if (!s) return null;
+    const sum = FASES.map(() => 0); let n = 0;
+    L.ids.forEach((b, j) => { if (b === a) return; FASES.forEach((_, i) => { sum[i] += dec(s[j * BLK + i]); }); n++; });
+    const fs = sum.map((x) => x / Math.max(1, n));
+    return (curvaCache[k] = { fs, temprano: (fs[0] + fs[1] + fs[2] + fs[3]) / 4, tarde: (fs[5] + fs[6]) / 2 });
+  }
   function filaMatriz(a, lista) {
     let s = "";
     for (const b of lista) {
@@ -175,5 +188,5 @@
     }).sort((x, y) => y.final - x.final);
   }
 
-  window.RECO = { FASES, BONUS, LINEAS, setLinea, getLinea, todosIds, calcularMatriz, ids, nombre, firma, dueloVivo, resumen, recomendar, firstPick, generarMatriz, matrizValida, cargarMatrizGuardada, prefs, guardarPrefs };
+  window.RECO = { FASES, BONUS, LINEAS, setLinea, getLinea, todosIds, calcularMatriz, curva, ids, nombre, firma, dueloVivo, resumen, recomendar, firstPick, generarMatriz, matrizValida, cargarMatrizGuardada, prefs, guardarPrefs };
 })();

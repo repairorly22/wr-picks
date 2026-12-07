@@ -176,10 +176,11 @@
   }
 
   // ---------- objetos recomendados ----------
+  const objN = (n) => (window.OBJ_ES && window.OBJ_ES[n]) || n; // nombre en español latino
   function objHtml(o) {
     if (!o || !o.core.length) return "";
-    return `<div class="objs"><b>Build</b>${[o.botas].concat(o.core).filter(Boolean).join(" · ")}</div>` +
-      o.cambios.map((c) => `<div class="obj-sit">↺ <i>${c.nuevos.join(" + ")}</i>${c.viejos.length ? " en lugar de " + c.viejos.join(" + ") : ""} · ${c.razon}</div>`).join("");
+    return `<div class="objs"><b>Build</b>${[o.botas].concat(o.core).filter(Boolean).map(objN).join(" · ")}</div>` +
+      o.cambios.map((c) => `<div class="obj-sit">↺ <i>${c.nuevos.map(objN).join(" + ")}</i>${c.viejos.length ? " en lugar de " + c.viejos.map(objN).join(" + ") : ""} · ${c.razon}</div>`).join("");
   }
 
   // ---------- draft por equipos ----------
@@ -218,7 +219,7 @@
     const rv = asig.porLinea[R.getLinea()];
     if (!recs.length) { $("#dr-lista").innerHTML = '<p class="vacio">Marca tus campeones en "Mis campeones".</p>'; return; }
     $("#dr-lista").innerHTML = recs.slice(0, 10).map((r, i) => `
-      <li class="card${claseTop(i)}">
+      <li class="card${claseTop(i)}" data-id="${r.a}">
         <div class="fila">
           <div class="ico">${img(r.a)}<span class="pos">${i + 1}</span></div>
           <div class="nom"><b>${R.nombre(r.a)}${confTxt(r.a)}</b>
@@ -227,7 +228,15 @@
         </div>
         ${r.mot.length ? `<div class="chips">${r.mot.map((m) => `<span class="chip ${m[0] === "+" ? "mas" : "menos"}">${m[0]} ${m[1]}</span>`).join("")}</div>` : ""}
         ${objHtml(r.obj)}
+        ${planHtml(r.a, ali, i === 0)}
       </li>`).join("");
+  }
+  // Plan de juego: abierto en el primero; en los demás, se despliega al tocar
+  function planHtml(a, ali, abierto) {
+    const p = EQ.plan(a, ali, asig.porLinea);
+    if (!p.length) return "";
+    return `<details class="plan"${abierto ? " open" : ""}><summary>Plan de juego</summary>` +
+      p.map(([t, x]) => `<div class="plan-p"><b>${t}</b>${x}</div>`).join("") + "</details>";
   }
   function abrirPicker(lado, x) {
     const riv = lado === "riv";

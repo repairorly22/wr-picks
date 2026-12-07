@@ -165,6 +165,12 @@ def main():
     print(f"Parche {parche}: {len(datos)} guías, fallos {fallos}")
     print(f"Objetos del motor cambiados: {cambios}")
     print(f"Pendientes: campeones nuevos {nuevos_camp}; objetos sin estadísticas {sin_stats}")
+    # 4) nombres de objetos en español latino (si Data Dragon falla, se queda la tabla anterior)
+    try:
+        import objetos_es
+        objetos_es.main()
+    except Exception as e:
+        print("No se pudieron actualizar los nombres en español:", e)
 
 if __name__ == "__main__":
     main()
