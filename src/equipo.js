@@ -120,8 +120,12 @@
     if (!ls.includes(l)) return -6; // posible, pero muy raro
     const f = frecuencias()[id] || {};
     let tot = 0; for (const x of ls) tot += f[x] || 0;
-    return 2 + (tot ? 4 * (f[l] || 0) / tot : 4 / ls.length);
+    // la tier list de Wild Rift dice en qué líneas se juega de verdad (y cuánto destaca en cada una)
+    const TV = { "S+": 2, S: 1, A: 0, B: -1, C: -2, D: -2.5 };
+    const t = R.tierDe(id, l);
+    return 2 + (tot ? 4 * (f[l] || 0) / tot : 4 / ls.length) + (t ? 2.5 + 0.5 * TV[t] : 0);
   }
+  let DUDA = 2.2; // diferencia de afinidad por debajo de la cual una línea se considera dudosa
   // picks: [{ id, l? }] (l = línea fijada a mano). Devuelve [{ id, l, fija, duda }] y por línea { b: id, ... }.
   function asignarLineas(picks) {
     picks = picks.slice(0, 5);
@@ -141,10 +145,18 @@
     const res = picks.map((p, i) => {
       const l = bestAsig ? bestAsig[i] : null;
       const otra = Math.max(...LIN.filter((x) => x !== l).map((x) => mejor[i][x] ?? -Infinity));
-      return { id: p.id, l, fija: !!p.l, duda: !p.l && best - otra < 1 };
+      return { id: p.id, l, fija: !!p.l, duda: !p.l && best - otra < DUDA, margen: best - otra };
     });
     const porLinea = {}; for (const r of res) if (r.l) porLinea[r.l] = r.id;
-    return { picks: res, porLinea };
+    // candidatos por línea: rivales que también podrían ir ahí (casi igual de probable), con su peso
+    const candidatos = {};
+    for (const l of LIN) {
+      const c = picks.map((p, i) => ({ id: p.id, g: best - (mejor[i][l] ?? -Infinity) })).filter((x) => x.g < DUDA);
+      if (c.length < 2) continue;
+      const tot = c.reduce((s, x) => s + Math.exp(-x.g / 2), 0);
+      candidatos[l] = c.map((x) => ({ id: x.id, w: Math.exp(-x.g / 2) / tot })).sort((x, y) => y.w - x.w);
+    }
+    return { picks: res, porLinea, candidatos };
   }
 
   // aliados / rivales: { b: id|null, j: ..., ... } ; la línea propia se toma de R.getLinea()
@@ -154,6 +166,8 @@
     const misAli = LIN.filter((x) => x !== l && aliados[x]).map((x) => aliados[x]);
     const enem = LIN.filter((x) => rivales[x]).map((x) => rivales[x]);
     const rivalLinea = rivales[l] || null;
+    // si no está claro quién va en tu línea, se puntúa contra todos los posibles, según lo probable que sea cada uno
+    const cands = (opciones && opciones.candidatos) || (rivalLinea ? [{ id: rivalLinea, w: 1 }] : []);
     const pref = R.prefs(), dom = new Set(pref.dominados || []);
     const pAli = misAli.map(perfil);
     const apAli = pAli.filter((p) => p.dano === "m").length, adAli = pAli.length - apAli;
@@ -164,8 +178,11 @@
     return lista.map((a) => {
       const p = perfil(a), mot = [];
       let base, bonus = 0;
-      if (rivalLinea) base = R.resumen(a, rivalLinea).puntos;
-      else base = notaCiega(a, l);
+      let vsCada = null;
+      if (cands.length) {
+        vsCada = cands.map((c) => ({ id: c.id, w: c.w, p: R.resumen(a, c.id).puntos }));
+        base = Math.round(vsCada.reduce((s, x) => s + x.w * x.p, 0));
+      } else base = notaCiega(a, l);
       if (misAli.length >= 2) {
         if (p.dano === "m" && apAli === 0) { bonus += 5; mot.push(["+", "Aporta daño mágico"]); }
         else if (p.dano === "f" && adAli === 0) { bonus += 5; mot.push(["+", "Aporta daño físico"]); }
@@ -181,18 +198,21 @@
       }
       for (const x of misAli) if (sinergia(a, x)) { bonus += 3; mot.push(["+", "Sinergia con " + R.nombre(x)]); }
       if (dom.has(a)) { bonus += R.BONUS.dominado; mot.push(["+", "Lo dominas"]); }
-      return { a, base, bonus, final: base + bonus, mot, conRival: !!rivalLinea, obj: objetos(a, rivalLinea || pEnem) };
+      const objVs = cands.length > 1 ? perfilEquipo(cands.map((c) => c.id)) : rivalLinea || pEnem;
+      return { a, base, bonus, final: base + bonus, mot, conRival: cands.length > 0, vsCada, obj: objetos(a, objVs) };
     }).sort((x, y) => y.final - x.final);
   }
 
   // ---------- plan de juego para un pick del draft ----------
   // aliados: { línea: id } sin la tuya; rivales: { línea: id } (líneas deducidas). Devuelve [[título, texto], ...]
-  function plan(a, aliados, rivales) {
+  function plan(a, aliados, rivales, cands) {
     const l = R.getLinea(), nom = R.nombre, out = [];
     const rv = rivales[l];
-    if (rv) {
-      const e = R.resumen(a, rv).estilo;
-      out.push(["En línea", `<span class="tag ${e.tipo}">${e.tipo}</span> vs ${nom(rv)}: ${e.texto}` + e.avisos.map((x) => " ⚠ " + x).join("")]);
+    const linEst = (b) => { const e = R.resumen(a, b).estilo; return `<span class="tag ${e.tipo}">${e.tipo}</span> vs ${nom(b)}: ${e.texto}` + e.avisos.map((x) => " ⚠ " + x).join(""); };
+    if (cands && cands.length > 1) {
+      out.push(["En línea (no está claro quién va)", cands.map((c) => `<div class="plan-si">Si es ${nom(c.id)} (${Math.round(c.w * 100)}%): ${linEst(c.id)}</div>`).join("")]);
+    } else if (rv) {
+      out.push(["En línea", linEst(rv)]);
     } else {
       const c = R.curva(a, l);
       if (c) out.push(["En línea", "Aún no se sabe tu rival. " + (c.temprano > 0.1 ? "Eres fuerte en los primeros niveles: busca ventaja antes del nivel 5."
@@ -238,5 +258,5 @@
     return out;
   }
 
-  window.EQUIPO = { perfil, plan, perfilEquipo, objetos, draft, asignarLineas, LIN };
+  window.EQUIPO = { perfil, plan, perfilEquipo, objetos, draft, asignarLineas, LIN, setDuda: (x) => { DUDA = x; } };
 })();

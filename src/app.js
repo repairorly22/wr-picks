@@ -204,7 +204,8 @@
   function rivHtml(i) {
     const p = porSlot[i];
     if (!p) return `<button class="slot riv" data-lado="riv" data-i="${i}"><div class="vacio-ico">+</div><span>Rival</span></button>`;
-    const mio = p.l === R.getLinea();
+    const cs = asig.candidatos[R.getLinea()];
+    const mio = p.l === R.getLinea() || (cs && cs.some((c) => c.id === p.id));
     const lin = (p.fija ? "📌 " : "") + R.LINEAS[p.l] + (p.duda ? "?" : "");
     return `<button class="slot riv lleno${mio ? " contra" : ""}${p.duda ? " duda" : ""}" data-lado="riv" data-i="${i}">${img(p.id)}<span>${R.nombre(p.id)}</span><span class="lin">${lin}</span></button>`;
   }
@@ -215,25 +216,27 @@
     $("#dr-ali").innerHTML = EQ.LIN.map((l) => slotHtml("ali", l)).join("");
     $("#dr-riv").innerHTML = [0, 1, 2, 3, 4].map(rivHtml).join("");
     const ali = Object.assign({}, draftSt.ali); delete ali[R.getLinea()];
-    const recs = EQ.draft(ali, asig.porLinea, { soloMios: $("#dr-mios").checked });
+    const cands = asig.candidatos[R.getLinea()] || null;
+    const recs = EQ.draft(ali, asig.porLinea, { soloMios: $("#dr-mios").checked, candidatos: cands });
     const rv = asig.porLinea[R.getLinea()];
+    const vsTxt = cands ? "vs " + cands.map((c) => R.nombre(c.id)).join(" o ") : "Duelo vs " + (rv ? R.nombre(rv) : "");
     if (!recs.length) { $("#dr-lista").innerHTML = '<p class="vacio">Marca tus campeones en "Mis campeones".</p>'; return; }
     $("#dr-lista").innerHTML = recs.slice(0, 10).map((r, i) => `
       <li class="card${claseTop(i)}" data-id="${r.a}">
         <div class="fila">
           <div class="ico">${img(r.a)}<span class="pos">${i + 1}</span></div>
           <div class="nom"><b>${R.nombre(r.a)}${confTxt(r.a)}</b>
-            <span class="sub">${r.conRival ? "Duelo vs " + R.nombre(rv) : "Nota a ciegas"}: ${r.base} · ${window.ESTADISTICAS.campeones[r.a].rol}</span></div>
+            <span class="sub">${r.conRival ? vsTxt : "Nota a ciegas"}: ${r.vsCada && r.vsCada.length > 1 ? r.vsCada.map((x) => x.p).join(" / ") + " → " : ""}${r.base} · ${window.ESTADISTICAS.campeones[r.a].rol}</span></div>
           ${circulo(r.final, r.bonus)}
         </div>
         ${r.mot.length ? `<div class="chips">${r.mot.map((m) => `<span class="chip ${m[0] === "+" ? "mas" : "menos"}">${m[0]} ${m[1]}</span>`).join("")}</div>` : ""}
         ${objHtml(r.obj)}
-        ${planHtml(r.a, ali, i === 0)}
+        ${planHtml(r.a, ali, i === 0, cands)}
       </li>`).join("");
   }
   // Plan de juego: abierto en el primero; en los demás, se despliega al tocar
-  function planHtml(a, ali, abierto) {
-    const p = EQ.plan(a, ali, asig.porLinea);
+  function planHtml(a, ali, abierto, cands) {
+    const p = EQ.plan(a, ali, asig.porLinea, cands);
     if (!p.length) return "";
     return `<details class="plan"${abierto ? " open" : ""}><summary>Plan de juego</summary>` +
       p.map(([t, x]) => `<div class="plan-p"><b>${t}</b>${x}</div>`).join("") + "</details>";

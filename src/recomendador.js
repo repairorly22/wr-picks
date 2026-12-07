@@ -125,13 +125,34 @@
   }
 
   // ---------- análisis ----------
+  // ---------- calibración con la tier list real ----------
+  // El simulador sobrevalora a algunos campeones en todos sus duelos (p. ej. Fiora) e infravalora a otros.
+  // sesgo = su media simulada en la línea - la media que le corresponde por su nivel en la tier list de Wild Rift.
+  // Se corrige una parte (CAL) del sesgo de cada uno; así manda el enfrentamiento concreto y no el campeón en sí.
+  const TV = { "S+": 2, S: 1, A: 0, B: -1, C: -2, D: -2.5 };
+  const CAL = 0.8, PASO = 5, FUERA = -1.5; // FUERA: campeón que la tier list no pone en esa línea
+  const sesgoCache = {};
+  function sesgo(a, l) {
+    if (!window.TIERS || !matrizValida()) return 0;
+    const k = a + ":" + l + ":" + window.MATRIZ.fecha;
+    if (sesgoCache[k] != null) return sesgoCache[k];
+    const c = curva(a, l);
+    if (!c) return (sesgoCache[k] = 0);
+    const media = 50 + 50 * FASES.reduce((s, F, i) => s + F.w * c.fs[i], 0);
+    const t = (window.TIERS[l] || {})[a];
+    return (sesgoCache[k] = media - (50 + PASO * (t ? TV[t] : FUERA)));
+  }
+  const tierDe = (a, l) => ((window.TIERS || {})[l || linea] || {})[a] || null;
+
   function resumen(a, b) {
     const r = matrizValida() ? desdeMatriz(a, b) : null;
     const vivo = r ? null : dueloVivo(a, b);
     const fs = r ? r.s : vivo.fases.map((f) => f.s);
     const castigo = r ? r.castigo : vivo.castigo;
     const total = FASES.reduce((acc, F, i) => acc + F.w * fs[i], 0);
-    return { a, b, fs, castigo, total, puntos: Math.round(50 + 50 * total), estilo: estilo(fs, castigo, a, b) };
+    const bruto = 50 + 50 * total;
+    const puntos = Math.round(Math.max(0, Math.min(100, bruto - CAL * (sesgo(a, linea) - sesgo(b, linea)))));
+    return { a, b, fs, castigo, total, bruto: Math.round(bruto), puntos, estilo: estilo(fs, castigo, a, b) };
   }
   function estilo(fs, castigo, a, b) {
     const temprano = (fs[0] + fs[1] + fs[2] + fs[3]) / 4, tarde = (fs[5] + fs[6]) / 2, medio = fs[4];
@@ -188,5 +209,5 @@
     }).sort((x, y) => y.final - x.final);
   }
 
-  window.RECO = { FASES, BONUS, LINEAS, setLinea, getLinea, todosIds, calcularMatriz, curva, ids, nombre, firma, dueloVivo, resumen, recomendar, firstPick, generarMatriz, matrizValida, cargarMatrizGuardada, prefs, guardarPrefs };
+  window.RECO = { FASES, BONUS, LINEAS, setLinea, getLinea, todosIds, calcularMatriz, curva, sesgo, tierDe, ids, nombre, firma, dueloVivo, resumen, recomendar, firstPick, generarMatriz, matrizValida, cargarMatrizGuardada, prefs, guardarPrefs };
 })();

@@ -165,7 +165,15 @@ def main():
     print(f"Parche {parche}: {len(datos)} guías, fallos {fallos}")
     print(f"Objetos del motor cambiados: {cambios}")
     print(f"Pendientes: campeones nuevos {nuevos_camp}; objetos sin estadísticas {sin_stats}")
-    # 4) nombres de objetos en español latino (si Data Dragon falla, se queda la tabla anterior)
+    # 4) tier list por línea (calibración) y líneas nuevas de cada campeón
+    try:
+        import tiers
+        tiers.main()
+    except SystemExit as e:
+        print(e)
+    except Exception as e:
+        print("No se pudo leer la tier list:", e)
+    # 5) nombres de objetos en español latino (si Data Dragon falla, se queda la tabla anterior)
     try:
         import objetos_es
         objetos_es.main()
