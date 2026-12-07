@@ -164,3 +164,65 @@ input[type=search]:focus { border-color: var(--oro2); }
 .picker-cab { display: flex; gap: 8px; align-items: center; position: sticky; top: 0; background: var(--bg); padding-bottom: 6px; }
 .picker-cab input[type=search] { padding-left: 14px; }
 .picker-tit { color: var(--sub); font-size: 13px; margin: 4px 2px 0; }
+
+/* filas por letra: letra a la izquierda, campeones deslizables a la derecha */
+.filas { margin-top: 8px; }
+.fila-l { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid #1a2030; }
+.letra { flex: none; width: 26px; text-align: center; font-size: 19px; font-weight: 900; color: var(--oro); }
+.carril { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.carril::-webkit-scrollbar { display: none; }
+.carril .campeon { flex: none; width: 60px; scroll-snap-align: start; }
+.carril .campeon img { width: 50px; height: 50px; border-radius: 12px; }
+.carril .campeon span { max-width: 58px; font-size: 10.5px; }
+.campeon.tomado { opacity: .28; pointer-events: none; }
+
+/* explicaciones plegadas */
+.intro h1 { display: flex; align-items: center; gap: 6px; }
+.intro p { display: none; }
+.intro.abierta p { display: block; }
+.info-btn { background: none; border: 0; color: var(--sub); font-size: 17px; padding: 0 4px; line-height: 1; }
+
+/* cabecera en una sola fila: logo + líneas */
+.marca { font-size: 0; gap: 0; }
+.marca .logo { font-size: 12px; width: 28px; height: 28px; }
+#cab { flex-wrap: nowrap; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; }
+.lineas { order: 0; flex: 1; width: auto; margin-top: 0; }
+.lineas button { padding: 6px 2px; font-size: 12.5px; }
+.equipo h2 { margin: 10px 2px 5px; }
+
+/* ventana emergente o pantalla baja: todo más compacto */
+@media (max-height: 640px), (max-width: 340px) {
+  :root { --nav: 44px; }
+  #cab { padding: calc(3px + env(safe-area-inset-top)) 6px 3px; }
+  .marca { display: none; }
+  .lineas { padding: 2px; border-radius: 9px; }
+  .lineas button { padding: 4px 1px; font-size: 11.5px; border-radius: 7px; }
+  #tabs button { font-size: 9px; gap: 1px; }
+  #tabs svg { width: 18px; height: 18px; }
+  main { padding: 6px 6px 12px; }
+  .intro h1 { font-size: 16px; margin: 0; }
+  .nota-linea, .equipo h2 small { display: none; }
+  input[type=search] { padding: 8px 10px 8px 36px; font-size: 15px; border-radius: 10px; }
+  .buscador svg { width: 17px; height: 17px; left: 11px; }
+  .equipo h2 { font-size: 11px; margin: 6px 2px 3px; }
+  .slot { min-height: 56px; padding: 3px 1px; font-size: 9.5px; gap: 1px; border-radius: 9px; }
+  .slot img, .slot .vacio-ico { width: 34px; height: 34px; border-radius: 8px; }
+  .filtros { margin: 6px 2px; }
+  .sw { font-size: 12.5px; }
+  .card { padding: 8px; margin-bottom: 6px; border-radius: 12px; }
+  .card .ico img { width: 38px; height: 38px; }
+  .pts { width: 42px; height: 42px; font-size: 15px; }
+  .rival { padding: 6px 8px; }
+  .rival img { width: 40px; height: 40px; }
+  .rival .n { font-size: 16px; }
+  .picker { padding: calc(6px + env(safe-area-inset-top)) 6px 16px; }
+  .picker-cab input[type=search] { padding-left: 10px; }
+  .picker-tit { font-size: 11.5px; margin-top: 2px; }
+  .fijar { margin: 4px 0 2px; gap: 4px; }
+  .fijar button { padding: 4px 8px; font-size: 12px; }
+  .fila-l { padding: 2px 0; }
+  .letra { width: 20px; font-size: 16px; }
+  .carril .campeon { width: 50px; }
+  .carril .campeon img { width: 42px; height: 42px; border-radius: 10px; }
+  .carril .campeon span { font-size: 9.5px; max-width: 48px; }
+}

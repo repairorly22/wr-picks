@@ -27,6 +27,12 @@
     window.scrollTo(0, 0);
   }
   document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.v)));
+  // Explicaciones ocultas tras un botón ⓘ para dejar más espacio
+  document.querySelectorAll(".intro h1").forEach((h) => {
+    const b = document.createElement("button"); b.className = "info-btn"; b.textContent = "ⓘ"; b.setAttribute("aria-label", "Ver explicación");
+    b.addEventListener("click", () => h.parentNode.classList.toggle("abierta"));
+    h.appendChild(b);
+  });
 
   // ---------- línea (Barón / Mid / ADC) ----------
   function pintarLinea() {
@@ -61,10 +67,16 @@
   function tile(id, clase, marca) {
     return `<button class="campeon${clase ? " " + clase : ""}" data-id="${id}">${img(id)}<span>${R.nombre(id)}</span>${marca || ""}</button>`;
   }
+  // Filas por letra inicial: la letra a la izquierda y sus campeones deslizables en horizontal
+  function filasLetra(ids, fn) {
+    const g = {};
+    for (const id of ids) { const L = sinAcentos(R.nombre(id)).charAt(0).toUpperCase(); (g[L] = g[L] || []).push(id); }
+    return Object.keys(g).sort().map((L) => `<div class="fila-l"><b class="letra">${L}</b><div class="carril">${g[L].map(fn).join("")}</div></div>`).join("");
+  }
   function pintarRejilla() {
     const dom = new Set(R.prefs().dominados || []);
     const ids = filtrados();
-    $("#rejilla").innerHTML = ids.map((id) => tile(id, "", dom.has(id) ? '<i class="marca-dom">★</i>' : "")).join("")
+    $("#rejilla").innerHTML = filasLetra(ids, (id) => tile(id, "", dom.has(id) ? '<i class="marca-dom">★</i>' : ""))
       || `<p class="vacio">Ningún campeón de ${R.LINEAS[R.getLinea()]} con ese nombre.</p>`;
   }
   $("#buscar").addEventListener("input", pintarRejilla);
@@ -172,13 +184,15 @@
 
   // ---------- draft por equipos ----------
   const EQ = window.EQUIPO;
-  // ali: { línea: id } ; rivs: [{ id, l? }] en orden de pick (l solo si se fijó a mano)
+  // ali: { línea: id } ; rivs: 5 casillas [{ id, l? } | null] (l solo si se fijó a mano)
   let draftSt = (() => { try { return JSON.parse(localStorage.getItem("wr-draft") || "null"); } catch (e) { return null; } })() || { ali: {} };
   if (!Array.isArray(draftSt.rivs)) draftSt.rivs = Object.entries(draftSt.riv || {}).map(([l, id]) => ({ id, l }));
   delete draftSt.riv;
+  draftSt.rivs = [0, 1, 2, 3, 4].map((i) => draftSt.rivs[i] || null);
+  const rivsLlenos = () => draftSt.rivs.filter(Boolean);
   const guardarDraft = () => { try { localStorage.setItem("wr-draft", JSON.stringify(draftSt)); } catch (e) {} };
   let slotSel = null; // { lado: "ali", l } | { lado: "riv", i }
-  let asig = { picks: [], porLinea: {} };
+  let asig = { picks: [], porLinea: {} }, porSlot = [];
   function slotHtml(lado, l) {
     const yo = l === R.getLinea();
     const id = yo ? null : draftSt.ali[l];
@@ -187,15 +201,16 @@
     return `<button class="${cls}" data-lado="${lado}" data-l="${l}"${yo ? " disabled" : ""}>${cont}<span>${R.LINEAS[l]}</span></button>`;
   }
   function rivHtml(i) {
-    const p = asig.picks[i];
-    if (!p) return `<button class="slot riv" data-lado="riv" data-i="${i}"${i > asig.picks.length ? " disabled" : ""}><div class="vacio-ico">+</div><span>${i === asig.picks.length ? "Añadir" : ""}</span></button>`;
+    const p = porSlot[i];
+    if (!p) return `<button class="slot riv" data-lado="riv" data-i="${i}"><div class="vacio-ico">+</div><span>Rival</span></button>`;
     const mio = p.l === R.getLinea();
     const lin = (p.fija ? "📌 " : "") + R.LINEAS[p.l] + (p.duda ? "?" : "");
     return `<button class="slot riv lleno${mio ? " contra" : ""}${p.duda ? " duda" : ""}" data-lado="riv" data-i="${i}">${img(p.id)}<span>${R.nombre(p.id)}</span><span class="lin">${lin}</span></button>`;
   }
   function pintarDraft() {
     $("#dr-linea").textContent = R.LINEAS[R.getLinea()];
-    asig = EQ.asignarLineas(draftSt.rivs);
+    asig = EQ.asignarLineas(rivsLlenos());
+    let k = 0; porSlot = draftSt.rivs.map((r) => (r ? asig.picks[k++] : null));
     $("#dr-ali").innerHTML = EQ.LIN.map((l) => slotHtml("ali", l)).join("");
     $("#dr-riv").innerHTML = [0, 1, 2, 3, 4].map(rivHtml).join("");
     const ali = Object.assign({}, draftSt.ali); delete ali[R.getLinea()];
@@ -217,9 +232,9 @@
   function abrirPicker(lado, x) {
     const riv = lado === "riv";
     slotSel = riv ? { lado, i: +x } : { lado, l: x };
-    const p = riv ? asig.picks[slotSel.i] : null;
+    const p = riv ? porSlot[slotSel.i] : null;
     $("#dr-picker-tit").textContent = riv
-      ? (p ? `Rival: ${R.nombre(p.id)} · elige su línea o cámbialo por otro` : "Rival · el que acaba de elegir el otro equipo")
+      ? (p ? `Rival: ${R.nombre(p.id)} · elige su línea o cámbialo por otro` : "Elige el rival · desliza cada fila a la derecha")
       : `Aliado · ${R.LINEAS[x]}`;
     $("#dr-quitar").hidden = riv ? !p : !draftSt.ali[x];
     const fj = $("#dr-fijar");
@@ -229,22 +244,22 @@
     $("#dr-buscar").value = "";
     pintarPicker();
     $("#dr-picker").hidden = false;
+    $("#dr-picker").scrollTop = 0;
   }
   function pintarPicker() {
     const q = sinAcentos($("#dr-buscar").value.trim());
-    const tomados = new Set(Object.values(draftSt.ali).concat(draftSt.rivs.map((r) => r.id)));
+    const tomados = new Set(Object.values(draftSt.ali).concat(rivsLlenos().map((r) => r.id)));
     const base = q || slotSel.lado === "riv" ? R.todosIds() : R.ids(slotSel.l);
-    const ids = ordenar(base.filter((id) => !tomados.has(id) && (!q || sinAcentos(R.nombre(id)).includes(q) || id.includes(q))));
-    $("#dr-rejilla").innerHTML = ids.map((id) => tile(id)).join("") || '<p class="vacio">Nada con ese nombre.</p>';
+    const ids = ordenar(base.filter((id) => !q || sinAcentos(R.nombre(id)).includes(q) || id.includes(q)));
+    $("#dr-rejilla").innerHTML = filasLetra(ids, (id) => tile(id, tomados.has(id) ? "tomado" : "")) || '<p class="vacio">Nada con ese nombre.</p>';
   }
   function cerrarPicker() { $("#dr-picker").hidden = true; slotSel = null; }
   for (const s of ["#dr-ali", "#dr-riv"]) $(s).addEventListener("click", (ev) => { const b = ev.target.closest(".slot"); if (b && !b.disabled) abrirPicker(b.dataset.lado, b.dataset.lado === "riv" ? b.dataset.i : b.dataset.l); });
   $("#dr-buscar").addEventListener("input", pintarPicker);
   $("#dr-rejilla").addEventListener("click", (ev) => {
-    const b = ev.target.closest(".campeon"); if (!b || !slotSel) return;
-    if (slotSel.lado === "riv") {
-      if (draftSt.rivs[slotSel.i]) draftSt.rivs[slotSel.i] = { id: b.dataset.id }; else draftSt.rivs.push({ id: b.dataset.id });
-    } else draftSt.ali[slotSel.l] = b.dataset.id;
+    const b = ev.target.closest(".campeon"); if (!b || !slotSel || b.classList.contains("tomado")) return;
+    if (slotSel.lado === "riv") draftSt.rivs[slotSel.i] = { id: b.dataset.id };
+    else draftSt.ali[slotSel.l] = b.dataset.id;
     guardarDraft(); cerrarPicker(); pintarDraft();
   });
   $("#dr-fijar").addEventListener("click", (ev) => {
@@ -252,17 +267,17 @@
     const r = draftSt.rivs[slotSel.i]; if (!r) return;
     if (b.dataset.l) {
       // la línea pasa a este rival; si otro la tenía fijada, se le quita
-      for (const o of draftSt.rivs) if (o !== r && o.l === b.dataset.l) delete o.l;
+      for (const o of rivsLlenos()) if (o !== r && o.l === b.dataset.l) delete o.l;
       r.l = b.dataset.l;
     } else delete r.l;
     guardarDraft(); cerrarPicker(); pintarDraft();
   });
   $("#dr-quitar").addEventListener("click", () => {
-    if (slotSel) { if (slotSel.lado === "riv") draftSt.rivs.splice(slotSel.i, 1); else delete draftSt.ali[slotSel.l]; guardarDraft(); }
+    if (slotSel) { if (slotSel.lado === "riv") draftSt.rivs[slotSel.i] = null; else delete draftSt.ali[slotSel.l]; guardarDraft(); }
     cerrarPicker(); pintarDraft();
   });
   $("#dr-cerrar").addEventListener("click", cerrarPicker);
-  $("#dr-limpiar").addEventListener("click", () => { draftSt = { ali: {}, rivs: [] }; guardarDraft(); pintarDraft(); });
+  $("#dr-limpiar").addEventListener("click", () => { draftSt = { ali: {}, rivs: [null, null, null, null, null] }; guardarDraft(); pintarDraft(); });
   $("#dr-mios").addEventListener("change", pintarDraft);
 
   // ---------- first pick ----------
