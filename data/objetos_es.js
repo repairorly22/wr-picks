@@ -52,7 +52,6 @@ window.OBJ_ES = {
 "Infinity Edge": "Filo del Infinito",
 "Infinity Orb": "Orbe del Infinito",
 "Ionian Boots of Lucidity": "Botas Jonias de la Lucidez",
-"Kaenic Rookern": "Rukerno Kaénico",
 "Knight's Vow": "Promesa del Caballero",
 "Kraken Slayer": "Matakrakens",
 "Liandry's Torment": "El Tormento de Liandry",
