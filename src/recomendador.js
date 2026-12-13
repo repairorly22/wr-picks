@@ -38,7 +38,9 @@
   let firmaCache = null;
   function firma() { // cambia si cambian los datos -> invalida la matriz (se calcula una sola vez)
     if (firmaCache) return firmaCache;
-    const s = JSON.stringify(window.HAB) + JSON.stringify(window.ESTADISTICAS.campeones) + JSON.stringify(window.MOTOR.CFG) + JSON.stringify(window.RUNAS || null);
+    // con campeones editados, la firma es la de los datos oficiales (los editados se recalculan aparte)
+    const B = window.MODS_BASE;
+    const s = (B ? B.hab : JSON.stringify(window.HAB)) + (B ? B.est : JSON.stringify(window.ESTADISTICAS.campeones)) + JSON.stringify(window.MOTOR.CFG) + (B ? B.runas : JSON.stringify(window.RUNAS || null));
     let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
     return (firmaCache = (h >>> 0).toString(36));
   }
@@ -122,6 +124,76 @@
   }
   function cargarMatrizGuardada() {
     try { const m = JSON.parse(localStorage.getItem("wr-matriz") || "null"); if (m && m.firma === firma() && m.lineas) window.MATRIZ = m; } catch (e) {}
+    if (matrizValida()) { window.MATRIZ_BASE = window.MATRIZ; aplicarParches(); }
+  }
+
+  // ---------- campeones editados (Ajustes): recálculo parcial ----------
+  // Por cada campeón editado se guarda su fila (él contra todos) y su columna (todos contra él) en cada línea.
+  // La matriz en uso = la oficial + estos parches. Solo se recalcula lo que cambió desde el último cálculo.
+  const PCLAVE = "wr-parches";
+  let parches = (() => { try { return JSON.parse(localStorage.getItem(PCLAVE) || "null"); } catch (e) { return null; } })();
+  const bloque = (r) => r.fases.map((f) => cod(f.s)).join("") + String(r.castigo);
+  const vacioBlk = () => cod(0).repeat(FASES.length) + "1";
+  const marcaMods = (id) => (window.MODS ? window.MODS.datos().t[id] || 0 : 0);
+  function aplicarParches() {
+    const base = window.MATRIZ_BASE;
+    if (!base || base.firma !== firma()) return [];
+    if (!parches || parches.firma !== firma()) parches = { firma: firma(), p: {} };
+    const editados = window.MODS ? window.MODS.editados().filter((id) => window.HAB[id]) : [];
+    if (!editados.length && !Object.keys(parches.p).length) { window.MATRIZ = base; return []; }
+    const M = JSON.parse(JSON.stringify(base));
+    for (const l of Object.keys(LINEAS)) {
+      const L = M.lineas[l]; if (!L) continue;
+      const extra = ids(l).filter((id) => !L.ids.includes(id)).sort();
+      for (const a of Object.keys(L.d)) L.d[a] += vacioBlk().repeat(extra.length);
+      L.ids = L.ids.concat(extra);
+      for (const x of extra) L.d[x] = vacioBlk().repeat(L.ids.length);
+    }
+    const pendientes = [];
+    for (const id of editados) {
+      const p = parches.p[id];
+      if (!p || p.t !== marcaMods(id)) { pendientes.push(id); continue; }
+      for (const l of Object.keys(p.lineas)) {
+        const L = M.lineas[l], q = p.lineas[l];
+        if (!L || q.ids !== L.ids.join()) { pendientes.push(id); break; }
+        const j = L.ids.indexOf(id);
+        L.d[id] = q.fila;
+        for (const b of Object.keys(q.col)) if (L.d[b]) L.d[b] = L.d[b].slice(0, j * BLK) + q.col[b] + L.d[b].slice((j + 1) * BLK);
+      }
+    }
+    for (const id of Object.keys(parches.p)) if (!editados.includes(id)) delete parches.p[id];
+    M.fecha = base.fecha + "~" + editados.map(marcaMods).join(".");
+    window.MATRIZ = M;
+    return [...new Set(pendientes)];
+  }
+  async function recalcularEditados(progreso) {
+    const pend = aplicarParches();
+    if (!pend.length) return 0;
+    const antes = linea;
+    const tareas = [];
+    for (const id of pend) for (const l of Object.keys(LINEAS)) if (window.MATRIZ.lineas[l] && window.MATRIZ.lineas[l].ids.includes(id)) tareas.push([id, l]);
+    let hechos = 0;
+    const total = tareas.reduce((s, [, l]) => s + window.MATRIZ.lineas[l].ids.length, 0) || 1;
+    const nuevos = {};
+    for (const [id, l] of tareas) {
+      setLinea(l);
+      const lista = window.MATRIZ.lineas[l].ids;
+      let fila = ""; const col = {};
+      for (const b of lista) {
+        if (b === id) fila += vacioBlk();
+        else { fila += bloque(dueloVivo(id, b)); col[b] = bloque(dueloVivo(b, id)); }
+        hechos++;
+        if (hechos % 3 === 0) { if (progreso) progreso(hechos / total, id); await new Promise((ok) => setTimeout(ok, 0)); }
+      }
+      (nuevos[id] = nuevos[id] || { t: marcaMods(id), lineas: {} }).lineas[l] = { ids: lista.join(), fila, col };
+    }
+    setLinea(antes);
+    Object.assign(parches.p, nuevos);
+    try { localStorage.setItem(PCLAVE, JSON.stringify(parches)); } catch (e) {}
+    aplicarParches();
+    for (const k of Object.keys(curvaCache)) delete curvaCache[k];
+    for (const k of Object.keys(sesgoCache)) delete sesgoCache[k];
+    return pend.length;
   }
 
   // ---------- análisis ----------
@@ -209,5 +281,5 @@
     }).sort((x, y) => y.final - x.final);
   }
 
-  window.RECO = { FASES, BONUS, LINEAS, setLinea, getLinea, todosIds, calcularMatriz, curva, sesgo, tierDe, ids, nombre, firma, dueloVivo, resumen, recomendar, firstPick, generarMatriz, matrizValida, cargarMatrizGuardada, prefs, guardarPrefs };
+  window.RECO = { FASES, BONUS, LINEAS, setLinea, getLinea, todosIds, calcularMatriz, curva, sesgo, tierDe, ids, nombre, firma, dueloVivo, resumen, recomendar, firstPick, generarMatriz, matrizValida, cargarMatrizGuardada, aplicarParches, recalcularEditados, prefs, guardarPrefs };
 })();

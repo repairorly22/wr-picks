@@ -26,11 +26,13 @@ jobs:
         with:
           python-version: "3.12"
       - name: Bajar guías del parche
-        run: python tools/actualizar.py
+        run: |
+          pip install --quiet pillow
+          python tools/actualizar.py
       - name: ¿Ha cambiado algo?
         id: cambios
         run: |
-          if git diff --quiet -- data/; then echo "datos=no" >> "$GITHUB_OUTPUT"; else echo "datos=si" >> "$GITHUB_OUTPUT"; fi
+          if git diff --quiet -- data/ && [ -z "$(git status --porcelain icons/)" ]; then echo "datos=no" >> "$GITHUB_OUTPUT"; else echo "datos=si" >> "$GITHUB_OUTPUT"; fi
           if git diff --quiet -- data/estadisticas.js data/runas.js; then echo "motor=no" >> "$GITHUB_OUTPUT"; else echo "motor=si" >> "$GITHUB_OUTPUT"; fi
       - name: Recalcular duelos
         if: steps.cambios.outputs.motor == 'si'
@@ -41,7 +43,7 @@ jobs:
           PARCHE=$(python -c "import re,json;print(json.loads(re.search(r'window.PARCHE = (\{.*?\});', open('data/builds.js', encoding='utf-8').read()).group(1))['parche'])")
           git config user.name "github-actions[bot]"
           git config user.email "41898237+github-actions[bot]@users.noreply.github.com"
-          git add data
+          git add data icons
           git commit -m "Datos del parche $PARCHE (automático)"
           git push
           gh workflow run web.yml --ref main

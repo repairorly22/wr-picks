@@ -82,8 +82,40 @@
       <div class="menu-aj">
         <button data-ir="sim"><b>Simulador</b><span>Enfrenta dos campeones con el nivel y los objetos que quieras y mira el duelo</span></button>
         <button data-ir="mios"><b>Mis campeones</b><span>Los que dominas y los del meta</span></button>
+        <button data-ir="builds"><b>Mis builds</b><span>Tus objetos para cada campeón: se usan en los duelos cuando tú lo juegas</span></button>
+        <button data-ir="editor"><b>Editor de campeones</b><span>Cambia estadísticas, habilidades, hechizos y estilo, o crea un campeón propio</span></button>
+        <button data-ir="copia"><b>Copia de seguridad</b><span>Exporta o importa todos tus cambios en un archivo</span></button>
       </div>
+      <p id="aj-recalc" class="nota" hidden></p>
       <p id="aj-version" class="nota"></p>
+    </section>
+
+    <!-- MIS BUILDS -->
+    <section id="v-builds" hidden>
+      <button class="volver" data-ir="ajustes">‹ Ajustes</button>
+      <div class="intro"><h1>Mis builds</h1><p>Elige un campeón y ponle tus botas y objetos (en orden de compra). Cuando juegues ese campeón, los duelos y la simulación de línea usan tu build.</p></div>
+      <div id="mb-edit"></div>
+      <div class="buscador"><input id="mb-buscar" type="search" placeholder="Buscar campeón" autocomplete="off"></div>
+      <div id="mb-rejilla" class="filas"></div>
+    </section>
+
+    <!-- EDITOR DE CAMPEONES -->
+    <section id="v-editor" hidden>
+      <button class="volver" data-ir="ajustes">‹ Ajustes</button>
+      <div class="intro"><h1>Editor de campeones</h1><p>Los cambios se guardan solo en este móvil y las actualizaciones no los pisan. Al guardar se recalculan solo los duelos de ese campeón.</p></div>
+      <div id="ed-form"></div>
+      <div class="buscador"><input id="ed-buscar" type="search" placeholder="Buscar campeón para editar" autocomplete="off"></div>
+      <div id="ed-rejilla" class="filas"></div>
+    </section>
+
+    <!-- COPIA DE SEGURIDAD -->
+    <section id="v-copia" hidden>
+      <button class="volver" data-ir="ajustes">‹ Ajustes</button>
+      <div class="intro"><h1>Copia de seguridad</h1><p>Guarda en un archivo tus campeones editados, los creados y tus builds, o cárgalos en otro móvil.</p></div>
+      <p id="cp-resumen" class="nota"></p>
+      <button id="cp-exportar" class="btn btn-oro">Exportar a un archivo</button>
+      <label class="btn" style="margin-top:10px">Importar desde un archivo<input id="cp-importar" type="file" accept=".json,application/json" hidden></label>
+      <p id="cp-msg" class="nota"></p>
     </section>
 
     <!-- SIMULADOR -->
@@ -186,11 +218,14 @@
   <script src="data/builds.js"></script>
   <script src="data/objetos_es.js"></script>
   <script src="data/tiers.js"></script>
+  <script src="src/mods.js"></script>
   <script src="src/motor.js"></script>
   <script src="src/recomendador.js"></script>
   <script src="src/equipo.js"></script>
   <script src="data/matriz.js"></script>
   <script src="src/app.js"></script>
+  <script src="src/objetos.js"></script>
   <script src="src/simulador.js"></script>
+  <script src="src/editor.js"></script>
 </body>
 </html>

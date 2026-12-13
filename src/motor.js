@@ -937,7 +937,8 @@
   function simular(idA, idB, nivel, nObjs, modo, log, opc) {
     opc = opc || {};
     const cfg = (o) => { if (!o) return [nivel, nObjs, null]; const l = o.objs ? o.objs.filter(Boolean) : null; return [o.nivel || nivel, l ? l.filter((x) => !BOTAS.has(x)).length : nObjs, l]; };
-    const [nA, oA, lA] = cfg(opc.A), [nB, oB, lB] = cfg(opc.B);
+    // con "Mis builds", el campeón que juego (A) usa mi build en vez de la recomendada
+    const [nA, oA, lA] = cfg(opc.A || (miBuild(idA, nObjs) && { nivel, objs: miBuild(idA, nObjs) })), [nB, oB, lB] = cfg(opc.B);
     const A = crear(idA, nA, oA, lA), B = crear(idB, nB, oB, lB);
     const sim = { t: 0, d: Math.max(A.st.rango, B.st.rango) + 75, dmgFuera: 0, registrarFuera: null, log: log || null, modo };
     const frames = opc.frames || null;
@@ -1097,6 +1098,15 @@
     return resto.slice(0, 1).concat(botas.slice(0, 1), resto.slice(1));
   }
 
+  // mi build para una fase con nObjs objetos (botas + los nObjs primeros), o null si no tengo build propia
+  function miBuild(id, nObjs) {
+    const b = window.MOTOR && window.MOTOR.misBuilds && window.MOTOR.misBuilds[id];
+    if (!b) return null;
+    if (!nObjs) return [];
+    const botas = b.filter((o) => o && BOTAS.has(o)), resto = b.filter((o) => o && !BOTAS.has(o));
+    return botas.slice(0, 1).concat(resto.slice(0, nObjs));
+  }
+
   function simularLinea(idA, idB, opc) {
     opc = opc || {};
     const L = CFGL.L, dur = opc.dur || CFGL.dur, dt = opc.dt || CFG.dt;
@@ -1110,7 +1120,7 @@
       o = o || {};
       const estilo = ESTILOS[o.estilo] ? o.estilo : estiloDefecto(id);
       return { k, id, estilo, E: ESTILOS[estilo], nivel: 1, xp: 0, oro: 0, oroTot: 0, cs: 0, kills: 0, muertes: 0, flashes: 0,
-        build: buildLinea(id, o.objs), comprados: [], sum: {}, modo: "farm", desde: 0, ausente: 0, x: 0, f: null,
+        build: buildLinea(id, o.objs || (k === "A" && window.MOTOR.misBuilds[id]) || null), comprados: [], sum: {}, modo: "farm", desde: 0, ausente: 0, x: 0, f: null,
         ultTrade: -9, atras: 0, aggro: 0, torreN: 0, torreT: -9, k0: 1, mk: 0, lanzos: 0, aas: 0, hpIni: 0, tSalida: 0 };
     };
     const A = jug("A", idA, opc.A), B = jug("B", idB, opc.B);
@@ -1475,5 +1485,5 @@
     return base;
   }
 
-  window.MOTOR = { CFG, CFGL, BOTAS, SUMCD, ESTILOS, simular, simularLinea, estiloDefecto, puntuar, stats, rangos, crear };
+  window.MOTOR = { misBuilds: (window.MODS && window.MODS.datos().builds) || {}, CFG, CFGL, BOTAS, SUMCD, ESTILOS, simular, simularLinea, estiloDefecto, puntuar, stats, rangos, crear };
 })();

@@ -16,12 +16,16 @@
   // ---------- estado (se guarda en el móvil) ----------
   function porDefecto(id, nivel, estilo) {
     const c = E().campeones[id], B = (window.BUILDS || {})[id];
-    const objs = (c.objs || []).slice();
+    let objs = (c.objs || []).slice();
     for (const o of (B && B.final) || []) if (objs.length < 5 && E().objetos[o] && !M.BOTAS.has(o) && !objs.includes(o)) objs.push(o);
+    // con "Mis builds" se parte de mi build
+    const mia = window.MODS && window.MODS.build(id);
+    let botas = c.botas;
+    if (mia) { botas = mia.find((o) => o && M.BOTAS.has(o)) || null; objs = mia.filter((o) => o && !M.BOTAS.has(o)); }
     nivel = nivel || 9;
     // objetos típicos según el nivel: 1 hacia el nivel 5-6, 2 hacia el 9, 3 hacia el 12...
     const n = nivel < 4 ? 0 : nivel < 7 ? 1 : nivel < 10 ? 2 : nivel < 13 ? 3 : nivel < 15 ? 4 : 5;
-    return { id, nivel, objs: n ? [c.botas].concat(objs.slice(0, n)) : [], todos: [c.botas].concat(objs), estilo: estilo || "" };
+    return { id, nivel, objs: n ? [botas].concat(objs.slice(0, n)) : [], todos: [botas].concat(objs), estilo: estilo || "" };
   }
   let st = (() => { try { return JSON.parse(localStorage.getItem("wr-sim") || "null"); } catch (e) { return null; } })();
   if (!st || !E().campeones[st.A && st.A.id] || !E().campeones[st.B && st.B.id]) st = { A: porDefecto("gnar"), B: porDefecto("darius"), modo: "linea" };
@@ -32,13 +36,15 @@
   // en la línea los objetos son el orden de compra: botas + hasta 5 objetos
   const objsDe = (s) => (linea() ? s.todos : s.objs);
 
-  // ---------- objetos disponibles (los que tienen estadísticas en el motor) ----------
-  const porNombre = (a, b) => UI.objN(a).localeCompare(UI.objN(b));
-  const todos = () => Object.keys(E().objetos);
-  const botas = () => todos().filter((o) => M.BOTAS.has(o)).sort(porNombre);
-  const objetos = () => todos().filter((o) => !M.BOTAS.has(o)).sort(porNombre);
-  const opciones = (lista, sel, vacio) => `<option value="">${vacio}</option>` + lista.map((o) => `<option value="${o.replace(/"/g, "&quot;")}"${o === sel ? " selected" : ""}>${UI.objN(o)}</option>`).join("");
-
+  // 6 casillas con iconos: botas + 5 objetos; al tocar se abre el selector por categorías
+  function ranuras(k, objs) {
+    const c = [0, 1, 2, 3, 4, 5].map((i) => {
+      const n = objs[i];
+      return `<button class="ranura${n ? " llena" : ""}${i === 0 ? " botas" : ""}" data-k="${k}" data-acc="obj" data-i="${i}" title="${n ? UI.objN(n) : ""}">${n ? window.SELOBJ.imgObj(n) : i === 0 ? "👢" : "+"}</button>`;
+    }).join("");
+    const nombres = objs.filter(Boolean).map(UI.objN).join(" · ");
+    return `<div class="ranuras">${c}</div><div class="ranuras-nom">${nombres || "Sin objetos"}</div>`;
+  }
   function lado(k) {
     const s = st[k], c = E().campeones[s.id], objs = objsDe(s);
     const niveles = Array.from({ length: 15 }, (_, i) => `<option${i + 1 === s.nivel ? " selected" : ""}>${i + 1}</option>`).join("");
@@ -51,10 +57,7 @@
         <label class="sim-nivel">Nv <select data-k="${k}" data-campo="nivel">${niveles}</select></label>
       </div>
       <label class="sim-estilo">Estilo <select data-k="${k}" data-campo="estilo">${estilos}</select></label>
-      <div class="sim-objs">
-        <select data-k="${k}" data-campo="0">${opciones(botas(), objs[0], "Sin botas")}</select>
-        ${[1, 2, 3, 4, 5].map((i) => `<select data-k="${k}" data-campo="${i}">${opciones(objetos(), objs[i], "— Objeto " + i + " —")}</select>`).join("")}
-      </div>
+      ${ranuras(k, objs)}
       <div class="sim-acc"><button class="btn-mini" data-k="${k}" data-acc="rec">Build recomendada</button><button class="btn-mini" data-k="${k}" data-acc="nada">Sin objetos</button></div>`;
   }
   function pintar() {
@@ -72,13 +75,17 @@
       const el = ev.target, k = el.dataset.k; if (!k) return;
       if (el.dataset.campo === "nivel") st[k].nivel = +el.value;
       else if (el.dataset.campo === "estilo") st[k].estilo = el.value;
-      else objsDe(st[k])[+el.dataset.campo] = el.value || null;
       guardar();
     });
     $(s).addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-acc]"); if (!b) return;
       const k = b.dataset.k;
       if (b.dataset.acc === "elegir") return abrirPicker(k);
+      if (b.dataset.acc === "obj") {
+        const i = +b.dataset.i, lista = objsDe(st[k]);
+        return window.SELOBJ.abrir({ titulo: (i === 0 ? "Botas" : "Objeto " + i) + " de " + R.nombre(st[k].id) + " · toca para ver qué da, otra vez para elegir",
+          sel: lista[i], botas: i === 0, alElegir: (n) => { lista[i] = n; guardar(); pintar(); } });
+      }
       if (b.dataset.acc === "rec") st[k] = porDefecto(st[k].id, st[k].nivel, st[k].estilo);
       if (b.dataset.acc === "nada") { if (linea()) st[k].todos = []; else st[k].objs = []; }
       guardar(); pintar();

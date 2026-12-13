@@ -14,20 +14,22 @@
   R.cargarMatrizGuardada();
 
   // Icono: incrustado (versión de un solo archivo) o archivo (versión instalable)
-  const icono = (id) => (window.ICONOS && window.ICONOS[id]) || `icons/campeones/${id}.jpg`;
+  // los campeones creados por el usuario usan el icono del campeón del que copiaron el kit
+  const icono = (id) => { id = window.MODS ? window.MODS.origen(id) : id; return (window.ICONOS && window.ICONOS[id]) || `icons/campeones/${id}.jpg`; };
   const img = (id, extra) => `<img src="${icono(id)}" alt="" loading="lazy" ${extra || ""}>`;
 
   // ---------- pestañas ----------
   // Vistas; "sim" y "mios" viven dentro de Ajustes
-  const PADRE = { sim: "ajustes", mios: "ajustes" };
+  const PADRE = { sim: "ajustes", mios: "ajustes", builds: "ajustes", editor: "ajustes", copia: "ajustes" };
   function irA(v) {
     const tab = PADRE[v] || v;
     document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("on", x.dataset.v === tab));
-    for (const k of ["linea", "fp", "draft", "ajustes", "sim", "mios"]) $("#v-" + k).hidden = k !== v;
+    for (const k of ["linea", "fp", "draft", "ajustes", "sim", "mios", "builds", "editor", "copia"]) $("#v-" + k).hidden = k !== v;
     if (v === "fp") pintarFP();
     if (v === "mios") pintarMios();
     if (v === "draft") pintarDraft();
     if (v === "sim" && window.SIMULADOR) window.SIMULADOR.abrir();
+    if (window.EDITOR && ["builds", "editor", "copia", "ajustes"].includes(v)) window.EDITOR.abrir(v);
     window.scrollTo(0, 0);
   }
   document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.v)));
@@ -416,7 +418,9 @@
   window.addEventListener("appinstalled", () => { $("#instalar").hidden = true; });
 
   // utilidades compartidas con el simulador (src/simulador.js)
-  window.UI = { img, tile, filasLetra, objN, sinAcentos, ordenar, irA };
+  // tras crear/editar campeones o recalcular sus duelos
+  function refrescar() { lista = ordenar(R.ids()); if (rival) pintarResultados(); else pintarRejilla(); }
+  window.UI = { img, tile, filasLetra, objN, sinAcentos, ordenar, irA, refrescar };
 
   pintarLinea();
   pintarRejilla();

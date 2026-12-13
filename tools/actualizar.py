@@ -179,6 +179,12 @@ def main():
         objetos_es.main()
     except Exception as e:
         print("No se pudieron actualizar los nombres en español:", e)
+    # 6) iconos de objetos nuevos (necesita Pillow)
+    try:
+        import iconos_obj
+        iconos_obj.main()
+    except Exception as e:
+        print("No se pudieron bajar los iconos de objetos:", e)
 
 if __name__ == "__main__":
     main()
