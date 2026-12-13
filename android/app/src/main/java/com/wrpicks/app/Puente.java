@@ -32,6 +32,7 @@ import java.util.Locale;
  */
 public class Puente {
     public interface Aviso { void aviso(String texto); }
+    public interface Globo { void globo(String texto, String[] opciones); }
 
     private final Context ctx;
     private final WebView web;
@@ -42,6 +43,7 @@ public class Puente {
     private boolean ttsListo = false;
     private String ttsPendiente = null;
     public Aviso alAvisar;
+    public Globo alGlobo;
 
     public Puente(Context ctx, WebView web, Activity act) {
         this.ctx = ctx;
@@ -170,6 +172,16 @@ public class Puente {
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i); else ctx.startService(i);
             js("window.ASISTENTE && window.ASISTENTE.avisoNativo && window.ASISTENTE.avisoNativo('Burbuja activada: abre Wild Rift y toca la burbuja dorada. Mantenla presionada para hablar.')");
         });
+    }
+
+    /** Mensaje (y opciones de respuesta) en el globo junto a la burbuja. Solo hace algo dentro de la burbuja. */
+    @JavascriptInterface
+    public void globo(final String texto, final String opcionesJson) {
+        if (alGlobo == null) return;
+        String[] op = new String[0];
+        try { JSONArray a = new JSONArray(opcionesJson); op = new String[a.length()]; for (int k = 0; k < a.length(); k++) op[k] = a.getString(k); } catch (Exception e) { }
+        final String[] ops = op;
+        main.post(() -> alGlobo.globo(texto, ops));
     }
 
     @JavascriptInterface

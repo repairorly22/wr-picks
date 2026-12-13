@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -41,6 +42,8 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        // sin esto, confirm() y alert() de la web no hacen nada dentro de la app
+        web.setWebChromeClient(new WebChromeClient());
         setContentView(web);
         if (estado != null) web.restoreState(estado);
         else web.loadUrl(base);

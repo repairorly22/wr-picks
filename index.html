@@ -102,7 +102,7 @@
         <h3>Ajustes del asistente</h3>
         <label class="ed-c"><span>Clave de API de Claude (se guarda solo en este teléfono)</span><input id="pt-key" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
         <label class="ed-c"><span>Modelo</span><select id="pt-modelo"><option value="claude-opus-5-5">Claude Opus 5.5 (mejor)</option><option value="claude-haiku-5-5">Claude Haiku 5.5 (más rápido y barato)</option></select></label>
-        <label class="ed-chk"><input type="checkbox" id="pt-siempre"> <span>Pasar todo lo que digo por Claude (si no, solo lo que el intérprete local no entiende)</span></label>
+        <label class="ed-chk"><input type="checkbox" id="pt-siempre"> <span>Claude principal: interpreta todo lo que digo y toma las decisiones (recomendado las primeras partidas, mientras la app aprende)</span></label>
         <label class="ed-chk"><input type="checkbox" id="pt-hablar"> <span>Responder en voz alta</span></label>
         <label class="ed-chk"><input type="checkbox" id="pt-hechizos"> <span>Llevar los hechizos (Flash…) de los rivales</span></label>
         <label class="ed-chk"><input type="checkbox" id="pt-avisos"> <span>Avisos y preguntas automáticas</span></label>
@@ -115,6 +115,7 @@
           <button id="pt-registro" class="btn-mini">Exportar registro de partidas</button>
           <button id="pt-cerrar-cfg" class="btn-mini">Cerrar</button>
         </div>
+        <p id="pt-aprende" class="nota"></p>
         <p id="pt-cfg-msg" class="nota"></p>
       </div>
     </section>

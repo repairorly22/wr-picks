@@ -172,7 +172,7 @@
     if (tiene(/^(empieza|empezo|empezamos|arranca|arranco|inicia|inicio|comienza|comenzo|start)\b|\b(empieza|empezo) la partida\b/)) acciones.push(A("inicio"));
     const tt = tiempo(cl);
     if (tt != null && tiene(/\bminuto\b|\d\s*[:.]\s*\d\d|\bva en\b|\bvamos en\b|\breloj\b/)) acciones.push(A("reloj", { valor: tt }));
-    if (tiene(/\b(nueva partida|otra partida|reinicia|borra todo|empezar de nuevo)\b/)) acciones.push(A("nueva"));
+    if (tiene(/\b(nueva partida|otra partida|reinicia|borra todo|empezar de nuevo|remake|rimeik|rimeic|remeik|rehacer)\b/)) acciones.push(A("nueva", { texto: tiene(/\b(remake|rimeik|rimeic|remeik|rehacer)\b/) ? "remake" : null }));
     if (tiene(/\b(gane|ganamos|victoria)\b/) && tiene(/\b(partida|juego|gg)\b|^gane|^ganamos|^victoria/)) acciones.push(A("fin", { texto: "gane" }));
     else if (tiene(/\b(perdi|perdimos|derrota)\b/) && tiene(/\b(partida|juego|gg)\b|^perdi|^perdimos|^derrota/)) acciones.push(A("fin", { texto: "perdi" }));
 
