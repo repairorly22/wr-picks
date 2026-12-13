@@ -1,0 +1,182 @@
+package com.wrpicks.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Locale;
+
+/**
+ * Puente entre la web y Android (window.AndroidWR): reconocimiento de voz, voz hablada,
+ * vibración y la burbuja flotante. No lee la pantalla ni el juego: solo el micrófono cuando tocas.
+ */
+public class Puente {
+    public interface Aviso { void aviso(String texto); }
+
+    private final Context ctx;
+    private final WebView web;
+    private final Activity act; // null en la burbuja
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private SpeechRecognizer rec;
+    private TextToSpeech tts;
+    private boolean ttsListo = false;
+    private String ttsPendiente = null;
+    public Aviso alAvisar;
+
+    public Puente(Context ctx, WebView web, Activity act) {
+        this.ctx = ctx;
+        this.web = web;
+        this.act = act;
+    }
+
+    private void js(final String codigo) {
+        main.post(() -> { try { web.evaluateJavascript(codigo, null); } catch (Exception e) { } });
+    }
+    private void error(String m) { js("window.VOZ_ANDROID && window.VOZ_ANDROID.error(" + JSONObject.quote(m) + ")"); }
+
+    private boolean tieneMic() {
+        return Build.VERSION.SDK_INT < 23 || ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @JavascriptInterface
+    public void escuchar(final String idioma) {
+        if (!tieneMic()) {
+            if (act != null && Build.VERSION.SDK_INT >= 23) {
+                main.post(() -> act.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 7));
+                error("Permite el micrófono y vuelve a tocar.");
+            } else error("Falta el permiso de micrófono: abre WR Picks y toca el micrófono una vez.");
+            return;
+        }
+        main.post(() -> {
+            try {
+                if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { error("Este teléfono no tiene reconocimiento de voz (instala o actualiza la app de Google)."); return; }
+                if (rec != null) { rec.destroy(); rec = null; }
+                rec = SpeechRecognizer.createSpeechRecognizer(ctx);
+                rec.setRecognitionListener(new RecognitionListener() {
+                    boolean fin = false;
+                    public void onReadyForSpeech(Bundle b) { }
+                    public void onBeginningOfSpeech() { }
+                    public void onRmsChanged(float v) { }
+                    public void onBufferReceived(byte[] b) { }
+                    public void onEndOfSpeech() { }
+                    public void onEvent(int t, Bundle b) { }
+                    public void onError(int codigo) {
+                        if (fin) return; fin = true;
+                        String m = codigo == SpeechRecognizer.ERROR_NO_MATCH || codigo == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "No te escuché. Toca el micrófono y vuelve a intentar."
+                            : codigo == SpeechRecognizer.ERROR_NETWORK || codigo == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "Sin conexión para reconocer la voz."
+                            : codigo == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? "Falta el permiso de micrófono."
+                            : "Error de voz (" + codigo + ").";
+                        error(m);
+                    }
+                    public void onResults(Bundle b) {
+                        if (fin) return; fin = true;
+                        ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        JSONArray a = new JSONArray();
+                        if (l != null) for (String s : l) a.put(s);
+                        js("window.VOZ_ANDROID && window.VOZ_ANDROID.resultado(" + JSONObject.quote(a.toString()) + ")");
+                    }
+                    public void onPartialResults(Bundle b) {
+                        ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        if (l != null && !l.isEmpty()) js("window.VOZ_ANDROID && window.VOZ_ANDROID.parcial(" + JSONObject.quote(l.get(0)) + ")");
+                    }
+                });
+                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, idioma == null || idioma.isEmpty() ? "es-MX" : idioma);
+                i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+                i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
+                rec.startListening(i);
+            } catch (Exception e) { error("Error de voz: " + e.getMessage()); }
+        });
+    }
+
+    @JavascriptInterface
+    public void detener() {
+        main.post(() -> { try { if (rec != null) rec.stopListening(); } catch (Exception e) { } });
+    }
+
+    @JavascriptInterface
+    public void hablar(final String texto) {
+        main.post(() -> {
+            if (tts == null) {
+                ttsPendiente = texto;
+                tts = new TextToSpeech(ctx, st -> {
+                    ttsListo = st == TextToSpeech.SUCCESS;
+                    if (ttsListo) {
+                        tts.setLanguage(new Locale("es", "MX"));
+                        tts.setSpeechRate(1.1f);
+                        if (ttsPendiente != null) tts.speak(ttsPendiente, TextToSpeech.QUEUE_FLUSH, null, "wr");
+                        ttsPendiente = null;
+                    }
+                });
+            } else if (ttsListo) tts.speak(texto, TextToSpeech.QUEUE_FLUSH, null, "wr");
+        });
+    }
+
+    @JavascriptInterface
+    public void aviso(final String texto) {
+        main.post(() -> {
+            try {
+                Vibrator v = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+                if (v != null) {
+                    if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE));
+                    else v.vibrate(80);
+                }
+            } catch (Exception e) { }
+            if (alAvisar != null) alAvisar.aviso(texto);
+        });
+    }
+
+    /** Activa o quita la burbuja flotante (pide los permisos que falten). */
+    @JavascriptInterface
+    public void burbuja(final boolean on) {
+        main.post(() -> {
+            if (!on) { ctx.stopService(new Intent(ctx, BurbujaService.class)); return; }
+            if (act == null) return;
+            if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(ctx)) {
+                try { act.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.getPackageName()))); } catch (Exception e) { }
+                js("window.ASISTENTE && window.ASISTENTE.avisoNativo && window.ASISTENTE.avisoNativo('Activa \"Mostrar sobre otras apps\" para WR Picks y vuelve a tocar el botón.')");
+                return;
+            }
+            ArrayList<String> faltan = new ArrayList<>();
+            if (!tieneMic()) faltan.add(Manifest.permission.RECORD_AUDIO);
+            if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) faltan.add(Manifest.permission.POST_NOTIFICATIONS);
+            if (!faltan.isEmpty() && Build.VERSION.SDK_INT >= 23) {
+                act.requestPermissions(faltan.toArray(new String[0]), 8);
+                if (!tieneMic()) { js("window.ASISTENTE && window.ASISTENTE.avisoNativo && window.ASISTENTE.avisoNativo('Permite el micrófono y vuelve a tocar el botón.')"); return; }
+            }
+            Intent i = new Intent(ctx, BurbujaService.class);
+            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i); else ctx.startService(i);
+            js("window.ASISTENTE && window.ASISTENTE.avisoNativo && window.ASISTENTE.avisoNativo('Burbuja activada: abre Wild Rift y toca la burbuja dorada. Mantenla presionada para hablar.')");
+        });
+    }
+
+    @JavascriptInterface
+    public boolean burbujaActiva() { return BurbujaService.activa; }
+
+    public void cerrar() {
+        try { if (rec != null) rec.destroy(); } catch (Exception e) { }
+        try { if (tts != null) tts.shutdown(); } catch (Exception e) { }
+    }
+}

@@ -562,7 +562,8 @@
       return (o !== "anciano" ? `<label class="ed-c"><span>${TN[o]}: aparece</span><input data-o="${o}" data-i="0" value="${mmss(a)}" inputmode="numeric"></label>` : "") +
         (o !== "heraldo" ? `<label class="ed-c"><span>${TN[o]}: reaparece tras</span><input data-o="${o}" data-i="1" value="${mmss(b)}" inputmode="numeric"></label>` : "");
     }).join("");
-    $("#pt-burbuja").hidden = !(window.AndroidWR && window.AndroidWR.burbuja);
+    $("#pt-burbuja").hidden = !(window.AndroidWR && window.AndroidWR.burbuja) || MINI;
+    if (!$("#pt-burbuja").hidden) $("#pt-burbuja").textContent = window.AndroidWR.burbujaActiva && window.AndroidWR.burbujaActiva() ? "Quitar burbuja flotante" : "Activar burbuja flotante";
   }
   $("#pt-cfg").addEventListener("click", () => { pintarAjustes(); $("#pt-ajustes").hidden = !$("#pt-ajustes").hidden; });
   $("#pt-cerrar-cfg").addEventListener("click", () => { $("#pt-ajustes").hidden = true; });
@@ -582,7 +583,9 @@
     try { const t0 = performance.now(); await C.probar(); $("#pt-cfg-msg").textContent = `Claude responde bien (${((performance.now() - t0) / 1000).toFixed(1)} s).`; }
     catch (e) { $("#pt-cfg-msg").textContent = e.message; }
   });
-  $("#pt-burbuja").addEventListener("click", () => { try { window.AndroidWR.burbuja(true); } catch (e) {} });
+  $("#pt-burbuja").addEventListener("click", () => {
+    try { const on = !(window.AndroidWR.burbujaActiva && window.AndroidWR.burbujaActiva()); window.AndroidWR.burbuja(on); if (!on) $("#pt-cfg-msg").textContent = "Burbuja quitada."; setTimeout(pintarAjustes, 800); } catch (e) {}
+  });
   $("#pt-registro").addEventListener("click", () => {
     const txt = JSON.stringify({ registro: leer("wr-registro", []), actual: S, apodos: leer("wr-apodos", {}) }, null, 1);
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "application/json" }));
@@ -595,6 +598,7 @@
   setInterval(tick, 1000);
   window.ASISTENTE = {
     abrir() { sincronizar(); pintar(); },
+    avisoNativo(t) { decir(t, { callado: true }); $("#pt-cfg-msg").textContent = t; guardar(); pintar(); },
     escuchar, procesar,
     estado: () => S,
     _test: { aplicar, pelea, compra, objetivo, queHago, plan, finDraft, nuevo: () => { S = nuevo(); guardar(); } },
