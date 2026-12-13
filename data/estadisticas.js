@@ -157,7 +157,7 @@ window.ESTADISTICAS = {
     aurelionsol: { n: "Aurelion Sol", l: "m", melee: false, adapt: "m", rol: "Battlemage", ver: "V6.3c", s: [630,128,7.5,0.68,52,2.65,34,4.5,36,1.2,0.75,0.625,0,500,345], botas: "Boots of Mana", objs: ["Rylai's Crystal Scepter", "Liandry's Torment", "Rabadon's Deathcap"] },
     hwei: { n: "Hwei", l: "ms", melee: false, adapt: "m", rol: "Artillery", ver: "V7.3b", s: [630,120,8,0.6,54,3.8,34,4.5,36,1.2,0.798,0.658,2.5,550,355], botas: "Boots of Mana", objs: ["Blackfire Torch", "Infinity Orb", "Rabadon's Deathcap"] },
     yunara: { n: "Yunara", l: "a", melee: false, adapt: "f", rol: "Marksman", ver: "aprox.", s: [630,125,7.5,0.55,55,4,35,4.5,30,1.4,0.8,0.625,2.2,575,335], botas: "Berserker's Greaves", objs: ["Stormrazor", "Yun Tal Wildarrows", "Lord Dominik's Regard"] },
-    sylas: { n: "Sylas", l: "m", melee: true, adapt: "m", rol: "Burst/Skirmisher", ver: "aprox.", s: [635,130,9,0.81,60,3.6,40,4.7,38,2,0.8,0.667,2.2,175,350], botas: "Boots of Mana", objs: ["Lich Bane", "Infinity Orb", "Rabadon's Deathcap"] },
+    sylas: { n: "Sylas", l: "jm", melee: true, adapt: "m", rol: "Burst/Skirmisher", ver: "aprox.", s: [635,130,9,0.81,60,3.6,40,4.7,38,2,0.8,0.667,2.2,175,350], botas: "Boots of Mana", objs: ["Lich Bane", "Infinity Orb", "Rabadon's Deathcap"] },
     reksai: { n: "Rek'Sai", l: "j", melee: true, adapt: "f", rol: "Diver", ver: "aprox.", s: [635,120,7.5,0.8,60,3.65,45,4.5,36,2,0.8,0.667,2.2,175,350], botas: "Gluttonous Greaves", objs: ["Eclipse", "Spear of Shojin", "Sterak's Gage"] },
   },
   // Estadísticas de objetos (as, crit, lifesteal, armpen, mpen en %). Las pasivas de los objetos principales se simulan en src/motor.js (PASIVAS_OBJ).
