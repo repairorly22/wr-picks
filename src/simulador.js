@@ -162,14 +162,15 @@
 
   function pintarStats(rl) {
     const fila = (s, x0) => {
-      const lista = x0 ? x0.objetos : s.objs.filter(Boolean), nivel = x0 ? x0.nivel : s.nivel;
-      const x = M.stats(s.id, nivel, lista.filter((o) => !M.BOTAS.has(o)).length, lista);
+      // al final de la línea: objetos completos + componentes del siguiente (85 % de sus estadísticas proporcionales)
+      const lista = x0 ? x0.objetos.concat(x0.parcial ? [{ n: x0.parcial.n, f: (M.CFGL.compEf * x0.parcial.pct) / 100 }] : []) : s.objs.filter(Boolean), nivel = x0 ? x0.nivel : s.nivel;
+      const x = M.stats(s.id, nivel, lista.filter((o) => typeof o === "string" && !M.BOTAS.has(o)).length, lista);
       const as = Math.min(2.5, x.asBase + x.asRatio * x.asBonus);
       return [Math.round(x.hp), Math.round(x.ad), Math.round(x.ap), Math.round(x.armor), Math.round(x.mr), as.toFixed(2), Math.round(x.rango), Math.round(x.ms)];
     };
     const a = fila(st.A, rl && rl.A), b = fila(st.B, rl && rl.B);
     const nombres = ["Vida", "Daño de ataque", "Poder de habilidad", "Armadura", "Resistencia mágica", "Vel. de ataque", "Alcance", "Vel. de movimiento"];
-    const obj = (x) => (x.objetos.length ? x.objetos.map(UI.objN).join(", ") : "ninguno");
+    const obj = (x) => [x.objetos.map(UI.objN).join(", "), x.parcial ? `componentes de ${UI.objN(x.parcial.n)} (${x.parcial.pct} %)` : ""].filter(Boolean).join(" y ") || "ninguno";
     $("#sim-stats").innerHTML = `<table><tr><th></th><th>${R.nombre(st.A.id)}</th><th>${R.nombre(st.B.id)}</th></tr>` +
       nombres.map((n, i) => `<tr><td>${n}</td><td>${a[i]}</td><td>${b[i]}</td></tr>`).join("") + "</table>" +
       (rl ? `<p class="nota">Estadísticas al final (nivel ${rl.A.nivel} y ${rl.B.nivel}). Objetos comprados: ${R.nombre(st.A.id)}: ${obj(rl.A)} · ${R.nombre(st.B.id)}: ${obj(rl.B)}.</p>` : "<p class=\"nota\">Sin contar runas ni efectos temporales.</p>");

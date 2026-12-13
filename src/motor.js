@@ -50,6 +50,7 @@
 
   // ---------- estadísticas ----------
   // lista (opcional): objetos elegidos a mano (botas incluidas) en lugar de la build del campeón
+  const nomObj = (o) => (typeof o === "string" ? o : o && o.n);
   function stats(id, nivel, nObjs, lista) {
     const c = window.ESTADISTICAS.campeones[id];
     const s = c.s, h = window.HAB[id] || {};
@@ -63,15 +64,17 @@
     };
     const objs = lista ? lista.filter(Boolean) : nObjs >= 1 ? [c.botas].concat(c.objs.slice(0, nObjs)) : [];
     let apItems = 0, hpItems = 0;
+    // un objeto a medio comprar llega como { n, f }: da la fracción f de sus estadísticas y no tiene pasivas
     for (const o of objs) {
-      const it = window.ESTADISTICAS.objetos[o] || {};
-      hpItems += it.hp || 0; st.adB += it.ad || 0; apItems += it.ap || 0;
-      st.armB += it.armor || 0; st.mrB += it.mr || 0; st.asBonus += (it.as || 0) / 100; st.ah += it.ah || 0;
-      st.leth += it.armpenflat || 0; st.mpenFlat += it.mpenflat || 0; st.crit += (it.crit || 0) / 100;
-      st.ls += (it.lifesteal || 0) / 100; st.tenac += (it.tenacity || 0) / 100; st.msFlat += it.msflat || 0;
-      st.msPct += (it.ms || 0) / 100; st.mpenPct += (it.mpen || 0) / 100; st.arpenObj = Math.max(st.arpenObj || 0, (it.armpen || 0) / 100);
+      const it = window.ESTADISTICAS.objetos[nomObj(o)] || {}, m = typeof o === "string" ? 1 : o.f || 0;
+      hpItems += m * (it.hp || 0); st.adB += m * (it.ad || 0); apItems += m * (it.ap || 0);
+      st.armB += m * (it.armor || 0); st.mrB += m * (it.mr || 0); st.asBonus += m * (it.as || 0) / 100; st.ah += m * (it.ah || 0);
+      st.leth += m * (it.armpenflat || 0); st.mpenFlat += m * (it.mpenflat || 0); st.crit += m * (it.crit || 0) / 100;
+      st.ls += m * (it.lifesteal || 0) / 100; st.tenac += m * (it.tenacity || 0) / 100; st.msFlat += m * (it.msflat || 0);
+      st.msPct += m * (it.ms || 0) / 100; st.mpenPct += m * (it.mpen || 0) / 100;
+      if (m === 1) st.arpenObj = Math.max(st.arpenObj || 0, (it.armpen || 0) / 100);
     }
-    st.objs = new Set(objs);
+    st.objs = new Set(objs.filter((o) => typeof o === "string"));
     st.hpB = hpItems; st.ap = apItems * (st.objs.has("Rabadon's Deathcap") ? 1.35 : 1);
     if (h.esp === "vladimir") { st.hpB = hpItems + 1.5 * apItems; st.ap = apItems + 0.05 * hpItems; }
     const P = h.P || {};
@@ -936,7 +939,7 @@
   //   objs = lista de objetos elegida a mano; frames recibe una foto cada 0.1 s para la repetición visual.
   function simular(idA, idB, nivel, nObjs, modo, log, opc) {
     opc = opc || {};
-    const cfg = (o) => { if (!o) return [nivel, nObjs, null]; const l = o.objs ? o.objs.filter(Boolean) : null; return [o.nivel || nivel, l ? l.filter((x) => !BOTAS.has(x)).length : nObjs, l]; };
+    const cfg = (o) => { if (!o) return [nivel, nObjs, null]; const l = o.objs ? o.objs.filter(Boolean) : null; return [o.nivel || nivel, l ? l.filter((x) => typeof x === "string" && !BOTAS.has(x)).length : nObjs, l]; };
     // con "Mis builds", el campeón que juego (A) usa mi build en vez de la recomendada
     const [nA, oA, lA] = cfg(opc.A || (miBuild(idA, nObjs) && { nivel, objs: miBuild(idA, nObjs) })), [nB, oB, lB] = cfg(opc.B);
     const A = crear(idA, nA, oA, lA), B = crear(idB, nB, oB, lB);
@@ -1067,6 +1070,7 @@
   const CFGL = {
     dur: 420, L: 4800, torre: 775, oroSeg: 4.3, oroPasivo: 2, xpSeg: 9, cercaOro: 700, cercaXp: 1400,
     oroKill: 300, oroFB: 100, placa: 3, vuelta: 22, recall: 8, costeObj: 2900, costeBotas: 900, empuje: 22,
+    comp: 400, compEf: 0.85, // componentes: tramos de 400 de oro que dan el 85 % de las estadísticas proporcionales, sin pasivas
     xp: [0, 280, 660, 1140, 1720, 2400, 3180, 4060, 5040, 6120, 7300, 8580, 9960, 11440, 13020],
   };
   // allin/mata: ventaja (relación de amenaza) y daño posible sobre su vida para entrar a matar;
@@ -1120,7 +1124,7 @@
       o = o || {};
       const estilo = ESTILOS[o.estilo] ? o.estilo : estiloDefecto(id);
       return { k, id, estilo, E: ESTILOS[estilo], nivel: 1, xp: 0, oro: 0, oroTot: 0, cs: 0, kills: 0, muertes: 0, flashes: 0,
-        build: buildLinea(id, o.objs || (k === "A" && window.MOTOR.misBuilds[id]) || null), comprados: [], sum: {}, modo: "farm", desde: 0, ausente: 0, x: 0, f: null,
+        build: buildLinea(id, o.objs || (k === "A" && window.MOTOR.misBuilds[id]) || null), comprados: [], pagado: 0, sum: {}, modo: "farm", desde: 0, ausente: 0, x: 0, f: null,
         ultTrade: -9, atras: 0, aggro: 0, torreN: 0, torreT: -9, k0: 1, mk: 0, lanzos: 0, aas: 0, hpIni: 0, tSalida: 0 };
     };
     const A = jug("A", idA, opc.A), B = jug("B", idB, opc.B);
@@ -1134,7 +1138,7 @@
 
     function renovar(p, completo) {
       const old = p.f, q = rivalDe(p), t = sim.t;
-      const lista = p.comprados.slice(), nO = lista.filter((x) => !BOTAS.has(x)).length;
+      const lista = inventario(p), nO = p.comprados.filter((x) => !BOTAS.has(x)).length;
       const f = crear(p.id, p.nivel, nO, lista);
       f.sum = p.sum; f.t = t; f.huirPf = p.E.huir; f.hechOk = false;
       if (old && !completo) {
@@ -1156,10 +1160,10 @@
     }
     // Duelo de prueba con los niveles y objetos actuales: cuánto daño haría cada uno en un all-in
     function pronosticar() {
-      const key = A.nivel + "|" + A.comprados.join() + "|" + B.nivel + "|" + B.comprados.join();
+      const key = A.nivel + "|" + A.comprados.join() + "|" + A.pagado + "|" + B.nivel + "|" + B.comprados.join() + "|" + B.pagado;
       if (sim.pronKey === key) return;
       sim.pronKey = key;
-      const r = simular(A.id, B.id, A.nivel, 0, "allin", null, { A: { nivel: A.nivel, objs: A.comprados }, B: { nivel: B.nivel, objs: B.comprados } });
+      const r = simular(A.id, B.id, A.nivel, 0, "allin", null, { A: { nivel: A.nivel, objs: inventario(A) }, B: { nivel: B.nivel, objs: inventario(B) } });
       const k = (dmg, max, muere, tm) => { let x = dmg / max; if (muere) x = Math.max(x, 1) * (1 + (10 - tm) / 10); return Math.max(0.05, x); };
       A.k0 = k(r.dmgA, r.maxB, r.bMuere, r.tB); B.k0 = k(r.dmgB, r.maxA, r.aMuere, r.tA);
     }
@@ -1181,11 +1185,21 @@
       if (f.h.esp === "gnar") a *= f.mega ? 1.6 : 1 + 0.6 * Math.max(0, ((f.cont.rabia || 0) - 40) / 60);
       return a / Math.max(0.05, e.hp / e.maxHp);
     }
-    const costeSig = (p) => { const o = p.build[p.comprados.length]; return o ? (BOTAS.has(o) ? CFGL.costeBotas : CFGL.costeObj) : Infinity; };
+    const nomES = (o) => (window.UI && window.ESTADISTICAS.objetos[o] ? window.UI.objN(o) : o);
+    const costeDe = (o) => (BOTAS.has(o) ? CFGL.costeBotas : CFGL.costeObj);
+    // lo que falta por pagar del siguiente objeto (descontando los componentes ya comprados)
+    const costeSig = (p) => { const o = p.build[p.comprados.length]; return o ? costeDe(o) - p.pagado : Infinity; };
+    const parcial = (p) => { const o = p.build[p.comprados.length]; return p.pagado > 0 && o ? { n: o, f: CFGL.compEf * p.pagado / costeDe(o) } : null; };
+    const inventario = (p) => { const x = parcial(p); return x ? p.comprados.concat([x]) : p.comprados.slice(); };
+    // en base: completa los objetos que alcance y con lo que sobra compra componentes del siguiente (tramos de CFGL.comp)
     function comprar(p) {
-      const antes = p.comprados.length;
-      while (p.oro >= costeSig(p)) { p.oro -= costeSig(p); p.comprados.push(p.build[p.comprados.length]); }
-      return p.comprados.slice(antes);
+      const antes = p.comprados.length, pag0 = p.pagado;
+      while (p.oro >= costeSig(p)) { p.oro -= costeSig(p); p.comprados.push(p.build[p.comprados.length]); p.pagado = 0; }
+      const sig = p.build[p.comprados.length];
+      if (sig) { const tramo = Math.min(costeSig(p) - 1, Math.floor(p.oro / CFGL.comp) * CFGL.comp); if (tramo > 0) { p.oro -= tramo; p.pagado += tramo; } }
+      const nuevos = p.comprados.slice(antes);
+      if (sig && p.pagado > (nuevos.length ? 0 : pag0)) nuevos.push("componentes de " + nomES(sig) + " (" + Math.round(100 * p.pagado / costeDe(sig)) + " %)");
+      return nuevos;
     }
     function irBase(p, por) {
       const t = sim.t;
@@ -1197,7 +1211,7 @@
       const nuevos = comprar(p);
       renovar(p, true);
       p.ausente = 0; p.x = torreX(p) - dir(p) * 100; p.modo = "farm"; p.desde = sim.t;
-      ev(p, "vuelve a la línea" + (nuevos.length ? " con " + nuevos.join(", ") : ""), "vuelve");
+      ev(p, "vuelve a la línea" + (nuevos.length ? " con " + nuevos.map(nomES).join(", ") : ""), "vuelve");
     }
     function muerte(p) {
       const q = rivalDe(p), t = sim.t;
@@ -1225,7 +1239,9 @@
     function debeRecall(p) {
       const f = p.f, pv = f.hp / f.maxHp;
       if (sim.t < 45) return false;
-      return pv < p.E.recall || (p.oro >= costeSig(p) && pv < 0.6) || p.oro >= costeSig(p) + 900;
+      // vuelve con vida baja, o con oro para completar un objeto o comprar un buen componente
+      const falta = Math.min(costeSig(p), 1100);
+      return pv < p.E.recall || (p.oro >= falta && pv < 0.6) || p.oro >= falta + 900;
     }
     // cuánto puede acortar la distancia de golpe: desplazamientos listos y Fantasmal
     function alcanceExtra(f, t) {
@@ -1463,7 +1479,7 @@
     if (frames) foto();
     const adv = (A.oroTot - B.oroTot) + 0.6 * (A.xp - B.xp);
     const res = (p) => ({ id: p.id, estilo: p.estilo, oro: Math.round(p.oroTot), xp: Math.round(p.xp), nivel: p.nivel, kills: p.kills, muertes: p.muertes,
-      cs: Math.round(p.cs), flashes: p.flashes, objetos: p.comprados.slice() });
+      cs: Math.round(p.cs), flashes: p.flashes, objetos: p.comprados.slice(), parcial: parcial(p) ? { n: parcial(p).n, pct: Math.round(100 * p.pagado / costeDe(parcial(p).n)) } : null });
     return { A: res(A), B: res(B), ventaja: Math.round(adv), nota: Math.round(50 + 50 * Math.tanh(adv / 1200)), eventos, dur };
   }
 
