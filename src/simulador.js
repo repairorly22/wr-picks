@@ -98,10 +98,11 @@
   function abrirPicker(k) { ladoSel = k; $("#sim-buscar").value = ""; pintarPicker(); $("#sim-picker").hidden = false; $("#sim-picker").scrollTop = 0; }
   function pintarPicker() {
     const q = UI.sinAcentos($("#sim-buscar").value.trim());
-    const ids = UI.ordenar(R.todosIds().filter((id) => !q || UI.sinAcentos(R.nombre(id)).includes(q) || id.includes(q)));
+    const ids = UI.ordenar((q ? window.BUSCAR.ids(q, R.todosIds()) : R.todosIds()));
     $("#sim-rejilla").innerHTML = UI.filasLetra(ids, (id) => UI.tile(id)) || '<p class="vacio">Nada con ese nombre.</p>';
   }
   $("#sim-buscar").addEventListener("input", pintarPicker);
+  UI.autoDictado("#sim-buscar", "#sim-rejilla");
   $("#sim-cerrar").addEventListener("click", () => { $("#sim-picker").hidden = true; });
   $("#sim-rejilla").addEventListener("click", (ev) => {
     const b = ev.target.closest(".campeon"); if (!b || !ladoSel) return;

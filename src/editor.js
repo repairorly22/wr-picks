@@ -29,7 +29,7 @@
   // rejilla de campeones con marca de "modificado" / "con build"
   function rejilla(cont, filtro, marca) {
     const q = UI.sinAcentos(filtro.trim());
-    const ids = UI.ordenar(R.todosIds().filter((id) => !q || UI.sinAcentos(R.nombre(id)).includes(q) || id.includes(q)));
+    const ids = UI.ordenar((q ? window.BUSCAR.ids(q, R.todosIds()) : R.todosIds()));
     $(cont).innerHTML = UI.filasLetra(ids, (id) => UI.tile(id)) || '<p class="vacio">Nada con ese nombre.</p>';
     $(cont).querySelectorAll(".campeon").forEach((b) => { const m = marca(b.dataset.id); if (m) { b.classList.add("mod"); b.dataset.marca = m; } });
   }

@@ -65,11 +65,33 @@
     if (!$("#v-draft").hidden) pintarDraft();
   }));
 
+  // Al dictar (o escribir) el nombre exacto de un campeón en un buscador, se toca su casilla sola tras una pausa corta
+  function autoDictado(inp, rejilla) {
+    let tm = null;
+    $(inp).addEventListener("input", () => {
+      clearTimeout(tm);
+      const q = $(inp).value;
+      if (window.BUSCAR.fon(q).length < 2) return;
+      // nombre exacto, o el único que queda; si el exacto es el principio de otros ("Vi" → Viego), espera más
+      const tiles = () => [...document.querySelectorAll(rejilla + " .campeon:not(.tomado)")];
+      const ids0 = tiles().map((b) => b.dataset.id);
+      const exacto = window.BUSCAR.unico(q, ids0), hay = window.BUSCAR.ids(q, ids0);
+      const id = exacto || (hay.length === 1 && window.BUSCAR.fon(q).length >= 3 ? hay[0] : null);
+      if (!id) return;
+      tm = setTimeout(() => {
+        if ($(inp).value !== q) return;
+        const b = tiles().find((x) => x.dataset.id === id);
+        if (b && b.offsetParent) b.click();
+      }, exacto && hay.length > 1 ? 1800 : 900);
+    });
+  }
+
   // ---------- ganar línea ----------
   const sinAcentos = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  // búsqueda por sonido (para el dictado del teclado): devuelve los más parecidos primero
   function filtrados() {
-    const q = sinAcentos($("#buscar").value.trim());
-    return lista.filter((id) => !q || sinAcentos(R.nombre(id)).includes(q) || id.includes(q));
+    const q = $("#buscar").value.trim();
+    return q ? window.BUSCAR.ids(q, lista) : lista;
   }
   function tile(id, clase, marca) {
     return `<button class="campeon${clase ? " " + clase : ""}" data-id="${id}">${img(id)}<span>${R.nombre(id)}</span>${marca || ""}</button>`;
@@ -82,11 +104,12 @@
   }
   function pintarRejilla() {
     const dom = new Set(R.prefs().dominados || []);
-    const ids = filtrados();
+    const ids = ordenar(filtrados());
     $("#rejilla").innerHTML = filasLetra(ids, (id) => tile(id, "", dom.has(id) ? '<i class="marca-dom">★</i>' : ""))
       || `<p class="vacio">Ningún campeón de ${R.LINEAS[R.getLinea()]} con ese nombre.</p>`;
   }
   $("#buscar").addEventListener("input", pintarRejilla);
+  autoDictado("#buscar", "#rejilla");
   $("#buscar").addEventListener("keydown", (ev) => {
     if (ev.key === "Enter") { const p = filtrados()[0]; if (p) elegir(p); }
   });
@@ -297,12 +320,13 @@
     const q = sinAcentos($("#dr-buscar").value.trim());
     const tomados = new Set(Object.values(draftSt.ali).concat(rivsLlenos().map((r) => r.id)));
     const base = q || slotSel.lado === "riv" ? R.todosIds() : R.ids(slotSel.l);
-    const ids = ordenar(base.filter((id) => !q || sinAcentos(R.nombre(id)).includes(q) || id.includes(q)));
+    const ids = ordenar(q ? window.BUSCAR.ids(q, base) : base);
     $("#dr-rejilla").innerHTML = filasLetra(ids, (id) => tile(id, tomados.has(id) ? "tomado" : "")) || '<p class="vacio">Nada con ese nombre.</p>';
   }
   function cerrarPicker() { $("#dr-picker").hidden = true; slotSel = null; }
   for (const s of ["#dr-ali", "#dr-riv"]) $(s).addEventListener("click", (ev) => { const b = ev.target.closest(".slot"); if (b && !b.disabled) abrirPicker(b.dataset.lado, b.dataset.lado === "riv" ? b.dataset.i : b.dataset.l); });
   $("#dr-buscar").addEventListener("input", pintarPicker);
+  autoDictado("#dr-buscar", "#dr-rejilla");
   $("#dr-rejilla").addEventListener("click", (ev) => {
     const b = ev.target.closest(".campeon"); if (!b || !slotSel || b.classList.contains("tomado")) return;
     if (slotSel.lado === "riv") draftSt.rivs[slotSel.i] = { id: b.dataset.id };
@@ -420,7 +444,7 @@
   // utilidades compartidas con el simulador (src/simulador.js)
   // tras crear/editar campeones o recalcular sus duelos
   function refrescar() { lista = ordenar(R.ids()); if (rival) pintarResultados(); else pintarRejilla(); }
-  window.UI = { img, tile, filasLetra, objN, sinAcentos, ordenar, irA, refrescar };
+  window.UI = { img, tile, filasLetra, objN, sinAcentos, ordenar, irA, refrescar, autoDictado };
 
   pintarLinea();
   pintarRejilla();

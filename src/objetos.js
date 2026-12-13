@@ -39,7 +39,7 @@
     let lista = Object.keys(E().objetos).filter((n) => (op.botas === true ? M.BOTAS.has(n) : op.botas === false ? !M.BOTAS.has(n) : true));
     const cats = CATS.filter(([k]) => lista.some((n) => categoria(n) === k));
     q(".so-cats").innerHTML = cats.length > 1 ? [["todas", "Todas"]].concat(cats).map(([k, t]) => `<button data-cat="${k}" class="${k === cat ? "on" : ""}">${t}</button>`).join("") : "";
-    if (busca) lista = lista.filter((n) => UI.sinAcentos(UI.objN(n)).includes(busca) || n.toLowerCase().includes(busca));
+    if (busca) { const ok = new Set(window.BUSCAR.filtrar(busca, lista.map((n) => ({ id: n, nombres: [UI.objN(n), n] })))); lista = lista.filter((n) => ok.has(n)); }
     else if (cat !== "todas") lista = lista.filter((n) => categoria(n) === cat);
     const grupos = (busca || cat !== "todas" ? [["", ""]] : cats).map(([k, t]) => {
       const items = lista.filter((n) => !k || categoria(n) === k).sort((a, b) => UI.objN(a).localeCompare(UI.objN(b)));
