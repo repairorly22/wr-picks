@@ -236,6 +236,46 @@ input[type=range] { width: 100%; accent-color: var(--oro); }
 .rep-log li { padding: 2px 0; border-bottom: 1px solid #1a2030; color: #d5dbe5; }
 .rep-log li span { color: var(--sub); display: inline-block; width: 42px; }
 .rep-log li.a { border-left: 2px solid var(--gana); padding-left: 5px; } .rep-log li.b { border-left: 2px solid var(--pierde); padding-left: 5px; }
+.lin-sim { font-size: 12.5px; background: var(--panel2); border-radius: 10px; padding: 8px 10px; margin: 8px 0; line-height: 1.45; }
+.lin-sim small { color: var(--sub); font-size: 11px; }
+.sim-estilo { font-size: 12px; color: var(--sub); display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.sim-estilo select { flex: 1; min-width: 0; }
+.sim-lados.linea .sim-nivel { display: none; }
+#sim-nota-modo { margin: 6px 2px 0; font-size: 12px; }
+.sim-marc { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12.5px; }
+.sim-marc th { font-weight: 600; color: var(--sub); font-size: 11px; text-align: right; padding: 2px 4px; }
+.sim-marc td { text-align: right; padding: 3px 4px; border-top: 1px solid var(--borde); }
+.sim-marc td:first-child { text-align: left; font-weight: 700; }
+.sim-marc td small { display: block; font-weight: 400; font-size: 10.5px; color: var(--sub); }
+.sim-marc tr:nth-child(2) td:first-child { color: var(--gana); } .sim-marc tr:nth-child(3) td:first-child { color: var(--pierde); }
+.cd.sum { background: #7dd3fc; }
+.cd.sum.usado { background: var(--panel2); }
+/* vista de la línea desde arriba */
+.cl-marcador { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--sub); margin-bottom: 6px; }
+.cl-marcador b { color: var(--gana); } .cl-marcador .b { text-align: right; } .cl-marcador .b b { color: var(--pierde); }
+.cl-pista { position: relative; height: 96px; margin: 10px 0 6px; border-radius: 10px; overflow: hidden;
+  background: linear-gradient(180deg, #16202b 0 28%, #2a2f25 28% 72%, #16202b 72%); }
+.cl-zona { position: absolute; top: 0; bottom: 0; }
+.cl-zona.a { background: rgba(52, 211, 153, .08); } .cl-zona.b { background: rgba(248, 113, 113, .08); }
+.cl-torre { position: absolute; top: 38px; font-size: 14px; line-height: 1; }
+.cl-torre.a { color: var(--gana); } .cl-torre.b { color: var(--pierde); }
+.cl-ola { position: absolute; top: 40px; width: 24px; display: flex; gap: 2px; justify-content: center; transition: left .1s linear; }
+.cl-ola i { width: 5px; height: 5px; border-radius: 50%; background: #cbd5e1; display: block; }
+.cl-rango { position: absolute; top: 20px; height: 56px; border-radius: 50%; pointer-events: none; transition: left .1s linear, width .1s; }
+.cl-rango.a { background: rgba(52, 211, 153, .10); border: 1px solid rgba(52, 211, 153, .35); }
+.cl-rango.b { background: rgba(248, 113, 113, .10); border: 1px solid rgba(248, 113, 113, .35); }
+.cl-camp { position: absolute; top: 31px; width: 34px; transition: left .1s linear; text-align: center; }
+.cl-camp img { width: 34px; height: 34px; border-radius: 9px; border: 2px solid var(--gana); display: block; }
+.cl-camp.b img { border-color: var(--pierde); }
+.cl-camp.a { top: 12px; } .cl-camp.b { top: 46px; }
+.cl-camp span { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 9.5px; color: #e5e7eb; background: rgba(0,0,0,.55); padding: 0 3px; border-radius: 3px; }
+.cl-camp.a span { top: -1px; transform: translate(-50%, -100%); } .cl-camp.b span { bottom: -1px; transform: translate(-50%, 100%); }
+.cl-camp.cc img { filter: grayscale(1) brightness(.7); }
+.cl-camp.mega img { transform: scale(1.25); }
+.cl-camp.aus { opacity: .25; }
+.cl-pista .rep-pop { top: 4px; } .cl-pista .rep-pop.lanza { top: 76px; }
+.rep-log li.ev-kill { background: rgba(251, 191, 36, .12); font-weight: 700; }
+.rep-log li.ev-flash, .rep-log li.ev-mega { color: #7dd3fc; }
 .sim-stats table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
 .sim-stats td, .sim-stats th { padding: 4px; border-bottom: 1px solid var(--borde); text-align: right; }
 .sim-stats td:first-child, .sim-stats th:first-child { text-align: left; color: var(--sub); }

@@ -37,7 +37,7 @@ Object.assign(window.HAB, {
   },
   gnar: {
     inicio: "QWE", max: "QWE", combo: ["Q", "W", "R", "E"], conf: "bajo", esp: "gnar",
-    notas: "Se simula Mini Gnar (alcance 400-550). La transformación a Mega se aproxima con una R media a partir de nivel 5.",
+    notas: "Mini Gnar (alcance 400-550) que se transforma en Mega Gnar al llenar la rabia: W aturde y la R solo se usa en Mega.",
     P: { golpes3: { n: 3, cd: 0, d: [{ t: "m", b: [10, 20, 30, 40], rankDe: "W", thp: [0.07, 0.09, 0.11, 0.13], ap: 1 }] } },
     Q: { cd: [16, 14, 12, 10], rango: 1100, lanz: 0.25, ss: true, d: [{ t: "f", b: [5, 55, 105, 155], ad: 1.25 }], cc: { t: "slow", v: [0.2, 0.25, 0.3, 0.35], dur: 2 } },
     W: { cd: [20, 19, 18, 17], buff: { dur: 6, as: [0.35, 0.4, 0.45, 0.5] } },

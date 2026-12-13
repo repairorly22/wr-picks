@@ -29,4 +29,5 @@ def main():
     (RAIZ / "data" / "matriz.js").write_text(cab + "window.MATRIZ = " + datos + ";\n", encoding="utf-8", newline="\n")
     print(f"OK -> data/matriz.js ({len(datos) // 1024} KB, {ms} ms)")
 
-main()
+if __name__ == "__main__":
+    main()

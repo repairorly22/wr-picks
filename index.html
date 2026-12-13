@@ -91,29 +91,33 @@
       <button class="volver" data-ir="ajustes">‹ Ajustes</button>
       <div class="intro">
         <h1>Simulador</h1>
-        <p>Elige los dos campeones, su nivel y sus objetos. La simulación usa el mismo motor que las recomendaciones.</p>
-      </div>
-      <div class="sim-lados">
-        <div class="sim-lado" id="sim-A"></div>
-        <div class="sim-lado" id="sim-B"></div>
+        <p>Elige los dos campeones, su estilo, nivel y objetos. La simulación usa el mismo motor que las recomendaciones.</p>
       </div>
       <div class="seg" id="sim-modo">
-        <button data-m="allin" class="on">All-in (10 s)</button>
-        <button data-m="trade">Intercambio (3.5 s)</button>
+        <button data-m="linea" class="on">Línea (7 min)</button>
+        <button data-m="allin">All-in (10 s)</button>
+        <button data-m="trade">Intercambio</button>
+      </div>
+      <p id="sim-nota-modo" class="nota"></p>
+      <div class="sim-lados" id="sim-lados">
+        <div class="sim-lado" id="sim-A"></div>
+        <div class="sim-lado" id="sim-B"></div>
       </div>
       <button id="sim-ir" class="btn btn-oro">Simular</button>
       <div id="sim-res" hidden>
         <div id="sim-resumen" class="sim-resumen"></div>
         <div class="rep">
+          <div class="cl-marcador" id="cl-marcador" hidden></div>
           <div class="rep-vida"><span class="n" id="rep-nA"></span><div class="bar"><i id="rep-hA"></i></div><span id="rep-pA"></span></div>
           <div class="rep-vida riv"><span class="n" id="rep-nB"></span><div class="bar"><i id="rep-hB"></i></div><span id="rep-pB"></span></div>
+          <div class="cl-pista" id="cl-pista" hidden></div>
           <div class="rep-pista" id="rep-pista">
             <div class="rep-linea"></div>
             <div class="rep-camp" id="rep-cA"></div>
             <div class="rep-camp riv" id="rep-cB"></div>
           </div>
           <div class="rep-cds"><div id="rep-cdA"></div><div id="rep-cdB"></div></div>
-          <div class="rep-info"><span>Distancia <b id="rep-d"></b></span><span><b id="rep-t"></b> s</span></div>
+          <div class="rep-info"><span id="rep-dl">Distancia <b id="rep-d"></b></span><span><b id="rep-t"></b></span></div>
           <input type="range" id="rep-barra" min="0" max="100" value="0" step="1">
           <div class="rep-ctrl"><button id="rep-play" class="btn-mini">▶ Reproducir</button><button id="rep-vel" class="btn-mini">x1</button></div>
           <ol id="rep-log" class="rep-log"></ol>

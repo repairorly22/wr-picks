@@ -157,7 +157,31 @@
     const det = li.querySelector(".detalle");
     if (!det.hidden) { det.hidden = true; return; }
     det.innerHTML = detalle(li.dataset.id, rival); det.hidden = false;
+    lineaSimulada(li.dataset.id, rival, det.querySelector(".lin-sim"));
   });
+
+  // Simulación de la fase de líneas (4 min, 3 partidas por estilo): qué estilo le va mejor a tu campeón
+  // contra este rival jugando el suyo por defecto. Es orientativa: no cambia la puntuación.
+  function lineaSimulada(a, b, el) {
+    const M = window.MOTOR;
+    if (!el || !M || !M.simularLinea) return;
+    const est = Object.keys(M.ESTILOS), res = {};
+    let i = 0;
+    const uno = () => {
+      const e = est[i];
+      let s = 0;
+      for (let k = 0; k < 3; k++) s += M.simularLinea(a, b, { A: { estilo: e }, semilla: k, dt: 0.1, dur: 240 }).nota;
+      res[e] = Math.round(s / 3);
+      if (++i < est.length) return setTimeout(uno, 0);
+      const def = M.estiloDefecto(a), mejor = est.slice().sort((x, y) => res[y] - res[x])[0];
+      const txt = (n) => (n >= 65 ? "ganas la línea" : n >= 55 ? "sales con ventaja" : n > 45 ? "línea pareja" : n > 35 ? "sales por detrás" : "pierdes la línea");
+      el.innerHTML = `<b>Simulación de línea</b> (4 min, contra su estilo ${M.ESTILOS[M.estiloDefecto(b)].n.toLowerCase()}): ` +
+        `mejor estilo para ti <b>${M.ESTILOS[mejor].n}</b>, ${txt(res[mejor])} (${res[mejor]})` +
+        (mejor !== def ? `; con tu estilo habitual (${M.ESTILOS[def].n.toLowerCase()}) ${txt(res[def])} (${res[def]})` : "") +
+        `.<br><small>${est.map((e) => M.ESTILOS[e].n + " " + res[e]).join(" · ")}. Orientativo: no cambia la nota del duelo.</small>`;
+    };
+    setTimeout(uno, 30);
+  }
 
   function pct(x) { return Math.round(x * 100) + "%"; }
   function detalle(a, b) {
@@ -178,7 +202,8 @@
     const runas = `<p>Runas simuladas: <b>${na}</b> ${ru(a)} · <b>${nb}</b> ${ru(b)}</p>`;
     const n1 = runas + (window.HAB[a].notas ? `<p>${na}: ${window.HAB[a].notas}</p>` : "");
     const n2 = window.HAB[b].notas ? `<p>${nb}: ${window.HAB[b].notas}</p>` : "";
-    return `<button class="btn-mini ver-duelo" data-a="${a}" data-b="${b}">▶ Ver el duelo en el simulador</button>
+    return `<button class="btn-mini ver-duelo" data-a="${a}" data-b="${b}">▶ Ver la línea en el simulador</button>
+      <p class="lin-sim">Simulando la fase de líneas con cada estilo…</p>
       <table><tr><th>Fase</th><th>All-in 10 s</th><th>Trade 3.5 s<br><small>vida perdida tú / él</small></th></tr>${filas}</table>
       ${d.castigo > 1 ? `<p>Castigo por alcance: ${d.castigo}/5</p>` : ""}${n1}${n2}`;
   }

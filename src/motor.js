@@ -20,7 +20,7 @@
   // ver: súbela cada vez que cambie la lógica del motor (invalida la matriz precalculada)
   const BOTAS = new Set(["Plated Steelcaps", "Mercury's Treads", "Boots of Mana", "Ionian Boots of Lucidity", "Gluttonous Greaves",
     "Berserker's Greaves", "Boots of Dynamism", "Boots of Swiftness"]);
-  const CFG = { ver: 7, dt: 0.05, tAllIn: 10, tTrade: 3.5, acierto: 0.7, kite: 0.55, critDmg: 1.75 };
+  const CFG = { ver: 8, dt: 0.05, tAllIn: 10, tTrade: 3.5, acierto: 0.7, kite: 0.55, critDmg: 1.75 };
 
   // ---------- utilidades de valores ----------
   function lvVal(x, nivel) {
@@ -120,7 +120,8 @@
       ssAcc: 0.5, aaNext: null, cont: {}, marca: 0, dmgHecho: 0, dmgRecibido: 0, dmgFueraRango: 0, grit: [],
     };
     const P = h.P || {};
-    if (P.escudoInicio) f.escudos.push({ v: val(f, null, P.escudoInicio, 1), hasta: 99 });
+    if (P.escudoInicio) f.escudos.push({ v: val(f, null, P.escudoInicio, 1), hasta: 1e9 });
+    f.sum = {}; // hechizos de invocador: momento en que vuelven a estar listos
     f.adapt = window.ESTADISTICAS.campeones[id].adapt === "m" ? "m" : "f";
     f.ru = runasDe(id);
     runasStats(f, nObjs);
@@ -162,23 +163,28 @@
       f.cont.swT = t + 5;
       curar(f, (f.st.melee ? 12 : 6) + (f.st.melee ? 0.04 : 0.02) * (f.maxHp - f.hp));
     }
-    if (sim.modo === "allin" && !f.zombi) hechizos(sim, f, e, t);
+    if (sim.modo === "allin" && !f.zombi && f.hechOk !== false) hechizos(sim, f, e, t);
+  }
+  // Enfriamientos de los hechizos de invocador (Wild Rift, aproximados). En un duelo de 10 s solo se usan
+  // una vez; en la simulación de línea un Destello gastado no vuelve hasta pasado su enfriamiento.
+  const SUMCD = { Flash: 150, Ignite: 90, Ghost: 120, Exhaust: 120, Barrier: 120, Heal: 120, Cleanse: 110, Teleport: 180, Smite: 15 };
+  const sumListo = (f, k, t) => f.ru.h.has(k) && (f.sum[k] || 0) <= t;
+  const sumUsar = (sim, f, k, t) => { f.sum[k] = t + (SUMCD[k] || 120); if (sim.log && sim.linea) sim.log.push([+t.toFixed(2), f.id, "SUM " + k, "", 0, Math.round(sim.d), f === sim.A ? "A" : "B"]); };
+  function usarGhost(sim, f, t) { sumUsar(sim, f, "Ghost", t); f.buffs.push({ hasta: t + 2, ms: 0.45, rank: 1 }, { hasta: t + 8, ms: 0.25, rank: 1 }); }
+  function usarExhaust(sim, f, e, t) {
+    sumUsar(sim, f, "Exhaust", t); e.debuffs.push({ hasta: t + 2.5, danoRed: 0.4 });
+    aplicarCC(sim, f, e, { t: "slow", v: 0.35, dur: 2.5 }, 1);
   }
   function hechizos(sim, f, e, t) {
-    const h = f.ru.h, n = f.nivel, c = f.cont;
-    if (h.has("Ignite") && !c.ign && sim.d <= 600 && (e.hp / e.maxHp < 0.6 || t >= 2)) {
-      c.ign = true; e.cont.gwHasta = t + 5;
+    const n = f.nivel;
+    if (sumListo(f, "Ignite", t) && sim.d <= 600 && (e.hp / e.maxHp < 0.6 || t - (f.cont.pelea0 || 0) >= 2)) {
+      sumUsar(sim, f, "Ignite", t); e.cont.gwHasta = t + 5;
       const tot = lerpN(72, 380, n);
       for (let i = 0; i < 5; i++) f.pend.push({ t: t + 0.1 + i * 1.056, fn: () => danar(sim, f, e, "v", tot / 5, "hech") });
     }
-    if (h.has("Exhaust") && !c.exh && sim.d <= 600 && e.dmgHecho > 0) {
-      c.exh = true; e.debuffs.push({ hasta: t + 2.5, danoRed: 0.4 });
-      aplicarCC(sim, f, e, { t: "slow", v: 0.35, dur: 2.5 }, 1);
-    }
-    if (h.has("Barrier") && !c.bar && f.hp / f.maxHp < 0.3) { c.bar = true; f.escudos.push({ v: lerpN(120, 560, n), hasta: t + 2.5 }); }
-    if (h.has("Ghost") && !c.gho && sim.d > alcance(f, t) + 50) {
-      c.gho = true; f.buffs.push({ hasta: t + 2, ms: 0.45, rank: 1 }, { hasta: t + 8, ms: 0.25, rank: 1 });
-    }
+    if (sumListo(f, "Exhaust", t) && sim.d <= 600 && (sim.linea ? (f.cont.ultDanoT || -9) > t - 1 : e.dmgHecho > 0)) usarExhaust(sim, f, e, t);
+    if (sumListo(f, "Barrier", t) && f.hp / f.maxHp < 0.3) { sumUsar(sim, f, "Barrier", t); f.escudos.push({ v: lerpN(120, 560, n), hasta: t + 2.5 }); }
+    if (sumListo(f, "Ghost", t) && sim.d > alcance(f, t) + 50) usarGhost(sim, f, t);
   }
   // Golpe con básico o habilidad: Conquistador, Electrocutar, Fase, Tirano, Asalto en cadena, Impacto repentino, Abrasar
   function golpeRuna(sim, f, e, clase) {
@@ -319,7 +325,7 @@
   const HERIDAS_OBJ = ["Mortal Reminder", "Executioner's Calling", "Morellonomicon", "Chempunk Chainsword", "Bloodletter's Curse"];
   function objInicio(f) {
     if (tiene(f, "Edge of Night") || tiene(f, "Banshee's Veil")) f.cont.escHech = true; // bloquea la primera habilidad
-    if (tiene(f, "Frozen Heart")) f.e.debuffs.push({ hasta: 99, asRed: 0.15 });
+    if (tiene(f, "Frozen Heart")) f.e.debuffs.push({ hasta: 1e9, asRed: 0.15 });
   }
   // ajustes al daño recibido/hecho antes de aplicarlo
   function objMitigar(sim, src, tgt, tipo, d, origen) {
@@ -458,7 +464,8 @@
       if ((c.bpCd || 0) <= t && !(c.bpHasta > t)) { c.bpHasta = t + 1.5; c.bpN = 3; c.bpCd = t + 40; }
       if (c.bpHasta > t && c.bpN > 0) { c.bpN--; d = Math.max(0, d - lerpN(30, 60, tgt.nivel)); }
     }
-    tgt.cont.ultDanoT = t;
+    tgt.cont.ultDanoT = t; src.cont.ultGolpeT = t;
+    if (src.h.esp === "gnar" && (origen === "aa" || origen === "hab")) gnarRabia(src, origen, t);
     // escudos
     let resto = d;
     for (const e of tgt.escudos) { if (e.hasta <= t || e.v <= 0) continue; const a = Math.min(e.v, resto); e.v -= a; resto -= a; if (resto <= 0) break; }
@@ -516,7 +523,7 @@
       if (cc.t !== "knock" && cc.t !== "supp") dur *= 1 - tgt.st.tenac;
       const frag = tgt.debuffs.find((d) => d.fragil && d.hasta > t);
       if (frag) { frag.hasta = 0; dur *= 1.3; danar(sim, src, tgt, "m", frag.fragil * tgt.maxHp, "hab"); }
-      if (cc.t === "pull") { sim.d = Math.min(sim.d, 175); dur = Math.max(dur, 0.3); }
+      if (cc.t === "pull") { sim.d = Math.min(sim.d, 175); dur = Math.max(dur, 0.3); sim.movQuien = tgt; }
       tgt.cc.duro = Math.max(tgt.cc.duro, t + dur);
       if (cc.t === "knock") tgt.cc.aire = Math.max(tgt.cc.aire, t + dur);
       if (src !== tgt) ccRunas(sim, src, tgt);
@@ -669,6 +676,7 @@
     const rank = rangoHab(f, k);
     if (rank <= 0 || f.cds[k] > 0) return false;
     if (f.zombi) return false;
+    if (k === "R" && f.h.esp === "gnar" && !f.mega) return false;
     if (ab.soloInicio && t > 0.3) return false;
     const u = ab.usar || "inicio";
     const pv = f.hp / f.maxHp;
@@ -784,11 +792,20 @@
   function decideHuir(sim, f, e, t) {
     if (sim.modo !== "allin" || f.zombi || f.huye) return;
     const pf = f.hp / f.maxHp, pe = e.hp / e.maxHp;
-    if (pf < 0.3 && pe - pf > 0.3) f.huye = true;
+    if (pf < (f.huirPf || 0.3) && pe - pf > 0.3) f.huye = true;
   }
+  // En la línea se gasta primero lo más barato (desplazamientos, Fantasmal) y el Destello solo si el
+  // rival sigue encima; en el duelo de 10 s se usa el Destello en cuanto toca huir.
   function accionHuida(sim, f, e, t) {
     const anota = (txt) => { if (sim.log) sim.log.push([+t.toFixed(2), f.id, txt, "", 0, Math.round(sim.d), f === sim.A ? "A" : "B"]); };
-    if (f.ru && f.ru.h.has("Flash") && !f.cont.fla) { f.cont.fla = true; sim.d += 400; anota("HUYE Destello"); return true; }
+    const flash = () => { sumUsar(sim, f, "Flash", t); sim.d += 400; anota("HUYE Destello"); return true; };
+    if (!sim.linea && sumListo(f, "Flash", t)) return flash();
+    if (sim.linea) {
+      const cerca = sim.d <= alcance(e, t) + 150;
+      if (sumListo(f, "Ghost", t) && sim.d < 700) { usarGhost(sim, f, t); anota("HUYE Fantasmal"); return true; }
+      if (sumListo(f, "Exhaust", t) && sim.d < 500) { usarExhaust(sim, f, e, t); anota("HUYE Extenuación"); return true; }
+      if (cerca && (f.cc.silencio > t || f.cc.raiz > t || f.hp / f.maxHp < 0.2) && sumListo(f, "Flash", t)) return flash();
+    }
     if (f.cc.silencio > t) return false;
     for (const k of ["Q", "W", "E", "R"]) {
       const ab = f.h[k];
@@ -799,6 +816,7 @@
       }
       if (ab.buff && ab.buff.ms && !ab.d) { f.cds[k] = cdReal(f, ab, rank); ponerBuff(sim, f, ab.buff, rank, k); anota("HUYE " + k); return true; }
     }
+    if (sim.linea && sim.d <= alcance(e, t) + 150 && sumListo(f, "Flash", t)) return flash();
     return false;
   }
 
@@ -872,6 +890,47 @@
     } else if (ab.cura && ab.cura.thp) curar(f, ab.cura.thp * e.maxHp);
   }
 
+  // Gnar: la rabia sube al golpear (básicos y habilidades) y baja fuera de combate; al llegar a 100
+  // se transforma en Mega Gnar 15 s: cuerpo a cuerpo, más vida y resistencias, W aturde y la R solo
+  // se puede usar en esta forma. Al terminar vuelve a Mini Gnar y la rabia queda bloqueada 13 s.
+  const MEGA_GNAR = {
+    combo: ["E", "W", "R", "Q"], P: {},
+    Q: { cd: [16, 14, 12, 10], rango: 1100, lanz: 0.5, ss: true, d: [{ t: "f", b: [25, 70, 115, 160], ad: 1.4 }], cc: { t: "slow", v: [0.3, 0.35, 0.4, 0.45], dur: 2 } },
+    W: { cd: 7, rango: 475, lanz: 0.6, ss: true, d: [{ t: "f", b: [25, 55, 85, 115], ad: 1 }], cc: { t: "stun", dur: 1.25 } },
+    E: { cd: [21, 18, 15, 12], rango: 475, dash: 475, usar: "gap", d: [{ t: "f", b: [80, 115, 150, 185], mhp: 0.06 }], cc: { t: "slow", v: 0.8, dur: 0.5 } },
+  };
+  function gnarRabia(f, origen, t) {
+    if (f.mega || (f.cont.rabiaBloq || 0) > t) return;
+    f.cont.rabia = Math.min(100, (f.cont.rabia || 0) + (origen === "aa" ? 6 : 11));
+    f.cont.rabiaT = t;
+  }
+  function gnarTick(sim, f, t, dt) {
+    const c = f.cont, n = f.nivel;
+    if (f.mega) {
+      if (t < f.mega) return;
+      f.h = f.hMini; f.st.rango = f.miniSt.rango; f.st.melee = f.miniSt.melee; f.mega = 0;
+      c.rabia = 0; c.rabiaBloq = t + 13;
+      if (sim.log) sim.log.push([+t.toFixed(2), f.id, "MINI", "", 0, Math.round(sim.d), f === sim.A ? "A" : "B"]);
+      return;
+    }
+    if (t - (c.rabiaT == null ? -99 : c.rabiaT) > 4) c.rabia = Math.max(0, (c.rabia || 0) - 5 * dt);
+    if ((c.rabia || 0) < 100 || f.cc.duro > t) return;
+    f.mega = t + 15; f.hMini = f.h; f.h = Object.assign({}, f.hMini, MEGA_GNAR);
+    f.miniSt = { rango: f.st.rango, melee: f.st.melee }; f.st.rango = 175; f.st.melee = true;
+    const hp = lvVal({ lv: [100, 750] }, n); f.maxHp += hp; f.hp += hp;
+    f.buffs.push({ hasta: f.mega, armor: lvVal({ lv: [4, 40] }, n), mr: lvVal({ lv: [4, 40] }, n), ad: lvVal({ lv: [8, 48] }, n), as: -lvVal({ lv: [0, 0.9] }, n), hpAdd: hp, rank: 1 });
+    f.cds.W = 0;
+    if (sim.log) sim.log.push([+t.toFixed(2), f.id, "MEGA", "", 0, Math.round(sim.d), f === sim.A ? "A" : "B"]);
+    if (sim.evento) sim.evento(f, "se transforma en Mega Gnar", "mega");
+  }
+  // Antes de huir, el que tiene la definitiva lista y al rival a tiro la lanza (p. ej. la R de Darius)
+  function descarga(sim, f, e, t) {
+    if (f.cont.descarga) return;
+    f.cont.descarga = true;
+    const R = f.h.R;
+    if (R && R.d && !(f.cc.silencio > t) && rangoHab(f, "R") > 0 && f.cds.R <= 0 && sim.d <= (R.rango || 350) && !(f.h.esp === "gnar" && !f.mega)) lanzar(sim, f, e, "R");
+  }
+
   // ---------- simulación ----------
   // opc (opcional, simulador): { A: { nivel, objs }, B: { nivel, objs }, frames: [] }
   //   objs = lista de objetos elegida a mano; frames recibe una foto cada 0.1 s para la repetición visual.
@@ -884,10 +943,10 @@
     const frames = opc.frames || null;
     const foto = () => frames.push({ t: +sim.t.toFixed(2), d: Math.round(sim.d), hpA: Math.max(0, A.hp), hpB: Math.max(0, B.hp), mA: A.maxHp, mB: B.maxHp,
       cdA: Object.assign({}, A.cds), cdB: Object.assign({}, B.cds), huyeA: !!A.huye, huyeB: !!B.huye, ccA: A.cc.duro > sim.t, ccB: B.cc.duro > sim.t,
-      fA: !!A.cont.fla, fB: !!B.cont.fla });
+      fA: (A.sum.Flash || 0) > sim.t, fB: (B.sum.Flash || 0) > sim.t, megaA: !!A.mega, megaB: !!B.mega });
     if (frames) foto();
-    sim.rival = (f) => (f === A ? B : A);
-    sim.A = A;
+    sim.A = A; sim.B = B;
+    sim.rival = (f) => (f === sim.A ? sim.B : sim.A);
     A.e = B; B.e = A;
     objInicio(A); objInicio(B);
     if (modo === "trade") sim.registrarFuera = { f: A };
@@ -898,11 +957,33 @@
       sim.t += dt; paso++;
       const t = sim.t;
       A.t = t; B.t = t;
-      for (const f of [A, B]) {
+      tickPasivo(sim, A, t, dt); tickPasivo(sim, B, t, dt);
+      if (A.muerto || B.muerto) break;
+      const orden = paso % 2 ? [A, B] : [B, A];
+      const mov = { A: 0, B: 0 };
+      for (const f of orden) mov[f === A ? "A" : "B"] = accion(sim, f, sim.rival(f), t, dt) || 0;
+      sim.d = Math.max(100, sim.d - mov.A - mov.B);
+      if (frames && paso % 2 === 0) foto();
+      if ((A.huye || B.huye) && sim.d > 1000) { sim.escapa = A.huye ? "A" : "B"; break; }
+    }
+    if (frames) foto();
+    return {
+      t: sim.t,
+      aMuere: A.muerto, bMuere: B.muerto, tA: A.tMuerte, tB: B.tMuerte,
+      hpA: Math.max(0, A.hp) / A.maxHp, hpB: Math.max(0, B.hp) / B.maxHp,
+      dmgA: A.dmgHecho, dmgB: B.dmgHecho, maxA: A.maxHp, maxB: B.maxHp,
+      fueraA: sim.dmgFuera / A.maxHp, escapa: sim.escapa || null,
+    };
+  }
+
+  // Lo que le pasa a un luchador en cada paso sin decidir nada: enfriamientos, eventos pendientes,
+  // regeneración, buffs que caducan, auras, daño en el tiempo, pasivas de objetos y runas.
+  function tickPasivo(sim, f, t, dt) {
         for (const k of ["Q", "W", "E", "R"]) f.cds[k] = Math.max(0, f.cds[k] - dt);
         f.atkT -= dt;
         // eventos pendientes
         if (f.pend.length) { const ahora = f.pend.filter((p) => p.t <= t); f.pend = f.pend.filter((p) => p.t > t); for (const p of ahora) p.fn(); }
+        if (f.h.esp === "gnar") gnarTick(sim, f, t, dt);
         // regeneración
         if (!f.zombi) {
           let reg = f.st.regen;
@@ -942,55 +1023,438 @@
         if (f.cont.ejecHasta > t && (f.cont.ejecUmbral && f.cont.ejecUmbral.v ? e.hp < f.cont.ejecUmbral.v : e.hp / e.maxHp < ((f.cont.ejecUmbral && f.cont.ejecUmbral.pct) || 0.25)) && !e.muerto && !buffTiene(e, t, "noMorir")) { e.hp = 0; comprobarMuerte(sim, e); }
         // runas y hechizos de invocador
         if (!f.muerto && !e.muerto) tickRunas(sim, f, e, t);
+  }
+
+  // Un paso de decisiones de un luchador: huir, objeto activo, habilidad, básico o moverse.
+  // Devuelve cuánto se acerca al rival (negativo = se aleja) o null si no decide moverse.
+  // o (opcional, simulación de línea): lanzar(k) filtra habilidades, atacar:false sin básicos,
+  // acercar:false no persigue, huir:false no decide huir.
+  function accion(sim, f, e, t, dt, o) {
+    if (f.muerto || e.muerto) return 0;
+    if (f.lock > t || f.cc.duro > t) return 0;
+    const rng = alcance(f, t);
+    if (!o || o.huir !== false) decideHuir(sim, f, e, t);
+    if (f.huye) {
+      if (!f.cont.descarga) { descarga(sim, f, e, t); if (f.lock > t) return 0; }
+      if (accionHuida(sim, f, e, t)) return 0;
+      if (!(f.cc.raiz > t)) return -velMov(f, t) * dt;
+      return 0;
+    }
+    if ((!o || o.objetos !== false) && objActivo(sim, f, e, t)) return 0;
+    if (!(f.cc.silencio > t)) {
+      for (const k of f.h.combo || ["Q", "W", "E", "R"]) {
+        if ((!o || !o.lanzar || o.lanzar(k)) && puedeLanzar(sim, f, e, k)) { lanzar(sim, f, e, k); if (o) o.lanzo = k; return 0; }
       }
-      if (A.muerto || B.muerto) break;
-      const orden = paso % 2 ? [A, B] : [B, A];
-      const mov = { A: 0, B: 0 };
-      for (const f of orden) {
-        const e = sim.rival(f);
-        if (f.muerto || e.muerto) continue;
-        if (f.lock > t || f.cc.duro > t) continue;
-        const rng = alcance(f, t);
-        decideHuir(sim, f, e, t);
-        if (f.huye) {
-          if (accionHuida(sim, f, e, t)) continue;
-          if (!(f.cc.raiz > t)) mov[f === A ? "A" : "B"] = -velMov(f, t) * CFG.dt;
-          continue;
-        }
-        if (objActivo(sim, f, e, t)) continue;
-        // habilidades
-        let lanzo = false;
-        if (!(f.cc.silencio > t) && !(e.cc.aire > t && false)) {
-          for (const k of f.h.combo || ["Q", "W", "E", "R"]) {
-            if (puedeLanzar(sim, f, e, k)) { lanzar(sim, f, e, k); lanzo = true; break; }
+    }
+    const rAA = rng + (f.aaNext ? 50 : 0);
+    if ((!o || o.atacar !== false) && sim.d <= rAA + 5 && f.atkT <= 0 && f.noAA <= t) { basico(sim, f, e); if (o) o.ataco = true; return 0; }
+    if (f.cc.raiz > t) return 0;
+    const ms = velMov(f, t);
+    if (sim.d > rng) return !o || o.acercar !== false ? ms * dt : null;
+    const kiter = rng > alcance(e, t) + 50;
+    const libre = t - f.ultimoAtq > 0.3 / velAtaque(f, e, t);
+    if (kiter && libre && sim.d < rng - 10) return -ms * dt * CFG.kite;
+    return null;
+  }
+
+  // ======================= SIMULACIÓN DE LÍNEA =======================
+  // Unos 7 minutos de línea en 1D: torre de A en x=0, torre de B en x=L y la oleada en sim.w.
+  // Cada campeón tiene un estilo que decide cuándo farmea, pokea, intercambia, va all-in o se retira.
+  // La vida, los enfriamientos y los hechizos de invocador se conservan entre peleas; hay oro y
+  // experiencia por oleada, kills (300 de oro), muertes con tiempo de reaparición, vuelta a base,
+  // torres que castigan al que pelea bajo ellas y súbditos que castigan al que entra en su oleada.
+  const CFGL = {
+    dur: 420, L: 4800, torre: 775, oroSeg: 4.3, oroPasivo: 2, xpSeg: 9, cercaOro: 700, cercaXp: 1400,
+    oroKill: 300, oroFB: 100, placa: 3, vuelta: 22, recall: 8, costeObj: 2900, costeBotas: 900, empuje: 22,
+    xp: [0, 280, 660, 1140, 1720, 2400, 3180, 4060, 5040, 6120, 7300, 8580, 9960, 11440, 13020],
+  };
+  // allin/mata: ventaja (relación de amenaza) y daño posible sobre su vida para entrar a matar;
+  // responde: ventaja mínima para devolver la pelea; trade: ventaja para intercambiar (null = nunca);
+  // off: distancia extra a la oleada; huir/recall: vida a la que huye o vuelve a base; dive: vida
+  // del rival bajo la que le sigue bajo su torre; farm: oro que consigue; empuje: fuerza de oleada.
+  const ESTILOS = {
+    agresivo: { n: "Agresivo", allin: 0.95, mata: 0.85, responde: 0.75, trade: 0.8, off: -60, huir: 0.2, recall: 0.25, dive: 0.3, farm: 1, acoso: true, flashMata: true },
+    intercambios: { n: "Intercambios", allin: 1.2, mata: 1.1, responde: 0.9, trade: 1, off: 0, huir: 0.3, recall: 0.3, dive: 0.15, farm: 1, acoso: true, flashMata: true },
+    pokeo: { n: "Pokeo / kiteo", allin: 1.4, mata: 1.2, responde: 1, trade: null, poke: true, off: 60, huir: 0.35, recall: 0.33, dive: 0, farm: 0.97, acoso: true },
+    seguro: { n: "Seguro", allin: 1.7, mata: 1.35, responde: 1.15, trade: null, off: 160, huir: 0.45, recall: 0.4, dive: 0, farm: 0.92, acoso: false },
+    presion: { n: "Presión de oleada", allin: 1.15, mata: 1.05, responde: 0.9, trade: 1.1, off: 0, huir: 0.3, recall: 0.3, dive: 0.15, farm: 1, acoso: true, empuje: 1.8 },
+  };
+  function estiloDefecto(id) {
+    const h = window.HAB[id] || {}, c = window.ESTADISTICAS.campeones[id];
+    if (h.estilo && ESTILOS[h.estilo]) return h.estilo;
+    const rol = c.rol || "";
+    const largo = ["Q", "W", "E", "R"].some((k) => h[k] && h[k].d && (h[k].rango || 0) >= 800);
+    if (!c.melee && largo) return "pokeo";
+    if (/Assassin/.test(rol)) return "agresivo";
+    if (/Vanguard|Warden|Tank/.test(rol)) return "seguro";
+    if (!c.melee) return "pokeo";
+    return "intercambios";
+  }
+  function buildLinea(id, objs) {
+    const c = window.ESTADISTICAS.campeones[id];
+    const l = objs && objs.length ? objs.filter(Boolean) : [c.botas].concat(c.objs || []);
+    const botas = l.filter((o) => BOTAS.has(o)), resto = l.filter((o) => !BOTAS.has(o));
+    return resto.slice(0, 1).concat(botas.slice(0, 1), resto.slice(1));
+  }
+
+  function simularLinea(idA, idB, opc) {
+    opc = opc || {};
+    const L = CFGL.L, dur = opc.dur || CFGL.dur, dt = opc.dt || CFG.dt;
+    const cDec = Math.max(1, Math.round(0.2 / dt)), cFoto = Math.max(1, Math.round(0.25 / dt));
+    // semilla: pequeñas variaciones (posición inicial de la oleada, ritmo al rematar súbditos) para promediar varias partidas
+    const semilla = opc.semilla || 0;
+    const sim = { t: 0, d: 0, dmgFuera: 0, registrarFuera: null, log: opc.log || null, modo: "allin", linea: true, w: L / 2 + ((semilla % 3) - 1) * 90 * (semilla ? 1 : 0) };
+    const frames = opc.frames || null, eventos = [];
+    let primeraSangre = true;
+    const jug = (k, id, o) => {
+      o = o || {};
+      const estilo = ESTILOS[o.estilo] ? o.estilo : estiloDefecto(id);
+      return { k, id, estilo, E: ESTILOS[estilo], nivel: 1, xp: 0, oro: 0, oroTot: 0, cs: 0, kills: 0, muertes: 0, flashes: 0,
+        build: buildLinea(id, o.objs), comprados: [], sum: {}, modo: "farm", desde: 0, ausente: 0, x: 0, f: null,
+        ultTrade: -9, atras: 0, aggro: 0, torreN: 0, torreT: -9, k0: 1, mk: 0, lanzos: 0, aas: 0, hpIni: 0, tSalida: 0 };
+    };
+    const A = jug("A", idA, opc.A), B = jug("B", idB, opc.B);
+    const J = [A, B];
+    const rivalDe = (p) => (p === A ? B : A);
+    const dir = (p) => (p === A ? 1 : -1);
+    const torreX = (p) => (p === A ? 0 : L);
+    const fuente = (p) => (p === A ? -1500 : L + 1500);
+    const ev = (p, txt, tipo) => eventos.push({ t: +sim.t.toFixed(1), k: p.k, txt, tipo: tipo || "" });
+    sim.rival = (f) => (f === sim.A ? sim.B : sim.A);
+
+    function renovar(p, completo) {
+      const old = p.f, q = rivalDe(p), t = sim.t;
+      const lista = p.comprados.slice(), nO = lista.filter((x) => !BOTAS.has(x)).length;
+      const f = crear(p.id, p.nivel, nO, lista);
+      f.sum = p.sum; f.t = t; f.huirPf = p.E.huir; f.hechOk = false;
+      if (old && !completo) {
+        let extra = 0; for (const b of old.buffs) if (b.hasta > t && b.hpAdd && !b.fin) extra += b.hpAdd;
+        f.maxHp += extra;
+        f.hp = Math.max(1, Math.min(f.maxHp, old.hp + (f.maxHp - old.maxHp)));
+        for (const c of ["cds", "cont", "buffs", "debuffs", "escudos", "grit", "dots", "cc", "atkT", "ultimoAtq", "dmgHecho", "dmgRecibido", "marca"]) f[c] = old[c];
+      } else if (old) {
+        const pasado = t - p.tSalida;
+        for (const k of ["Q", "W", "E", "R"]) f.cds[k] = Math.max(0, old.cds[k] - pasado);
+      }
+      p.f = f;
+      if (p === A) sim.A = f; else sim.B = f;
+      if (q.f) { f.e = q.f; q.f.e = f; }
+      if (completo && q.f) {
+        objInicio(f);
+        if (tiene(q.f, "Frozen Heart")) f.debuffs.push({ hasta: 1e9, asRed: 0.15 });
+      }
+    }
+    // Duelo de prueba con los niveles y objetos actuales: cuánto daño haría cada uno en un all-in
+    function pronosticar() {
+      const key = A.nivel + "|" + A.comprados.join() + "|" + B.nivel + "|" + B.comprados.join();
+      if (sim.pronKey === key) return;
+      sim.pronKey = key;
+      const r = simular(A.id, B.id, A.nivel, 0, "allin", null, { A: { nivel: A.nivel, objs: A.comprados }, B: { nivel: B.nivel, objs: B.comprados } });
+      const k = (dmg, max, muere, tm) => { let x = dmg / max; if (muere) x = Math.max(x, 1) * (1 + (10 - tm) / 10); return Math.max(0.05, x); };
+      A.k0 = k(r.dmgA, r.maxB, r.bMuere, r.tB); B.k0 = k(r.dmgB, r.maxA, r.aMuere, r.tA);
+    }
+    function listos(f) {
+      let tot = 0, ok = 0;
+      for (const k of ["Q", "W", "E", "R"]) {
+        const ab = f.h[k];
+        if (!ab || rangoHab(f, k) <= 0 || !(ab.d || ab.cc || ab.aa)) continue;
+        const w = k === "R" ? 2 : 1; tot += w;
+        if (f.cds[k] <= 0.5 && !(k === "R" && f.h.esp === "gnar" && !f.mega)) ok += w;
+      }
+      return tot ? ok / tot : 1;
+    }
+    // amenaza: parte de la vida ACTUAL del rival que se le puede quitar en un all-in ahora mismo
+    function amenaza(p, q, t) {
+      const f = p.f, e = q.f;
+      let a = p.k0 * (0.4 + 0.6 * listos(f));
+      if (sumListo(f, "Ignite", t)) a *= 1.08;
+      if (f.h.esp === "gnar") a *= f.mega ? 1.6 : 1 + 0.6 * Math.max(0, ((f.cont.rabia || 0) - 40) / 60);
+      return a / Math.max(0.05, e.hp / e.maxHp);
+    }
+    const costeSig = (p) => { const o = p.build[p.comprados.length]; return o ? (BOTAS.has(o) ? CFGL.costeBotas : CFGL.costeObj) : Infinity; };
+    function comprar(p) {
+      const antes = p.comprados.length;
+      while (p.oro >= costeSig(p)) { p.oro -= costeSig(p); p.comprados.push(p.build[p.comprados.length]); }
+      return p.comprados.slice(antes);
+    }
+    function irBase(p, por) {
+      const t = sim.t;
+      p.tSalida = t; p.modo = "base"; p.f.huye = false; p.x = fuente(p);
+      p.ausente = t + (por === "muerte" ? 6 + 2 * p.nivel : 0) + CFGL.vuelta;
+      if (por === "recall") ev(p, "vuelve a base", "base");
+    }
+    function volver(p) {
+      const nuevos = comprar(p);
+      renovar(p, true);
+      p.ausente = 0; p.x = torreX(p) - dir(p) * 100; p.modo = "farm"; p.desde = sim.t;
+      ev(p, "vuelve a la línea" + (nuevos.length ? " con " + nuevos.join(", ") : ""), "vuelve");
+    }
+    function muerte(p) {
+      const q = rivalDe(p), t = sim.t;
+      p.muertes++;
+      if (!q.ausente && !q.f.muerto && t - (q.f.cont.ultGolpeT || -99) < 10) {
+        q.kills++;
+        const oro = CFGL.oroKill + (primeraSangre ? CFGL.oroFB : 0);
+        q.oro += oro; q.oroTot += oro; q.xp += 60 + 25 * p.nivel;
+        ev(q, (primeraSangre ? "¡primera sangre! " : "") + "mata (+" + oro + " de oro)", "kill");
+        primeraSangre = false;
+      } else ev(p, "muere bajo la torre o por súbditos", "kill");
+      irBase(p, "muerte");
+      if (!q.ausente) { q.modo = "farm"; q.f.huye = false; q.desde = t; }
+    }
+    function pokeable(f, e, k, t) {
+      const ab = f.h[k];
+      if (!ab || !ab.d || ab.dash || k === "R") return false;
+      if (ab.usar && ab.usar !== "inicio" && ab.usar !== "vsRango") return false;
+      return (ab.rango || 0) >= alcance(e, t) + 150;
+    }
+    function tieneTrade(f, t) {
+      for (const k of ["Q", "W", "E"]) { const ab = f.h[k]; if (ab && (ab.d || ab.aa) && rangoHab(f, k) > 0 && f.cds[k] <= 0) return true; }
+      return false;
+    }
+    function debeRecall(p) {
+      const f = p.f, pv = f.hp / f.maxHp;
+      if (sim.t < 45) return false;
+      return pv < p.E.recall || (p.oro >= costeSig(p) && pv < 0.6) || p.oro >= costeSig(p) + 900;
+    }
+    // cuánto puede acortar la distancia de golpe: desplazamientos listos y Fantasmal
+    function alcanceExtra(f, t) {
+      let x = 0;
+      for (const k of ["Q", "W", "E", "R"]) { const ab = f.h[k]; if (ab && ab.dash && rangoHab(f, k) > 0 && f.cds[k] <= 0) x = Math.max(x, ab.dash); }
+      if (sumListo(f, "Ghost", t)) x += 250;
+      return x;
+    }
+    function set(p, m) {
+      if (p.modo === m) return;
+      const f = p.f, t = sim.t;
+      if ((p.modo === "allin" || p.modo === "trade") && m !== "allin" && m !== "huida") p.espera = t + 3;
+      p.modo = m; p.desde = t;
+      if (m === "allin") { f.cont.pelea0 = t; f.cont.descarga = false; }
+      if (m === "trade") { p.lanzos = 0; p.aas = 0; p.hpIni = f.hp; }
+      if (m === "recall") ev(p, "empieza a volver a base", "base");
+      if (m === "huida") ev(p, "huye", "huida");
+      if (m === "allin") ev(p, "va all-in", "allin");
+      if (m === "trade") ev(p, "intercambia", "trade");
+      if (m !== "allin" && m !== "huida") f.huye = false;
+    }
+    function decidir(p, t) {
+      const q = rivalDe(p), f = p.f, E = p.E;
+      if (p.ausente) return;
+      if (q.ausente) {
+        if (p.modo === "recall") { if (t - p.desde >= CFGL.recall) irBase(p, "recall"); }
+        else if (debeRecall(p)) set(p, "recall"); else set(p, "farm");
+        return;
+      }
+      const e = q.f, d = sim.d, pv = f.hp / f.maxHp, pe = e.hp / e.maxHp;
+      if (p.modo === "recall") {
+        if ((f.cont.ultDanoT || -9) > p.desde) set(p, "retirada");
+        else if (t - p.desde >= CFGL.recall) irBase(p, "recall");
+        return;
+      }
+      p.mk = amenaza(p, q, t);
+      const r = p.mk / Math.max(0.01, amenaza(q, p, t));
+      const rivalEnTorre = Math.abs(q.x - torreX(q)) < CFGL.torre + 100;
+      const yoEnTorreRival = Math.abs(p.x - torreX(q)) < CFGL.torre + 50;
+      const puedeDive = E.dive > 0 && pe < E.dive && pv > 0.5;
+      switch (p.modo) {
+        case "allin":
+          if (f.huye) return set(p, "huida");
+          if (e.huye && d > 900) return set(p, "farm");
+          if (yoEnTorreRival && !puedeDive && !(pe < 0.12)) return set(p, "retirada");
+          if (t - p.desde > 7 && t - (f.cont.ultGolpeT || -9) > 2.5) return set(p, "farm");
+          if (d > 1300) return set(p, "farm");
+          return;
+        case "huida":
+          if (d > 1000 || (q.modo !== "allin" && d > 600)) { f.huye = false; if (debeRecall(p) && d > 1000) set(p, "recall"); else set(p, "retirada"); }
+          return;
+        case "trade":
+          if (r >= E.allin && p.mk >= E.mata * 0.7 && !(rivalEnTorre && !puedeDive)) return set(p, "allin");
+          if (t - p.desde > 3 || (p.lanzos >= 1 && p.aas >= 2) || f.hp < p.hpIni - 0.18 * f.maxHp) { p.ultTrade = t; p.atras = t + 2; set(p, "farm"); }
+          return;
+        case "retirada":
+          if (q.modo === "allin" && d <= alcance(e, t) + 30) { if (r >= 0.7 * E.responde && !yoEnTorreRival) set(p, "allin"); else { set(p, "huida"); f.huye = true; } return; }
+          if (d > 950 || (q.modo !== "allin" && q.modo !== "trade")) { if (debeRecall(p)) { if (d > 1100) set(p, "recall"); } else set(p, "farm"); }
+          return;
+        default: { // farm
+          const viene = (q.modo === "allin" || q.modo === "trade") && d <= alcance(e, t) + 300;
+          if (viene) {
+            if (q.modo === "allin") return set(p, r >= E.responde ? "allin" : "retirada");
+            if (d <= alcance(f, t) + 50 && E.trade != null && r >= E.responde * 0.9) return set(p, "trade");
+            p.atras = t + 2; return;
           }
-        }
-        if (lanzo) continue;
-        // básico
-        const rAA = rng + (f.aaNext ? 50 : 0);
-        if (sim.d <= rAA + 5 && f.atkT <= 0 && f.noAA <= t) { basico(sim, f, e); continue; }
-        // movimiento
-        if (f.cc.raiz > t) continue;
-        const ms = velMov(f, t);
-        if (sim.d > rng) mov[f === A ? "A" : "B"] = ms * CFG.dt;
-        else {
-          const kiter = rng > alcance(e, t) + 50;
-          const libre = t - f.ultimoAtq > 0.3 / velAtaque(f, e, t);
-          if (kiter && libre && sim.d < rng - 10) mov[f === A ? "A" : "B"] = -ms * CFG.dt * CFG.kite;
+          if (debeRecall(p)) return set(p, d > 1100 ? "recall" : "retirada");
+          if (rivalEnTorre && !puedeDive) return;
+          if (p.espera > t || d > alcance(f, t) + alcanceExtra(f, t) + 300) return;
+          if ((r >= E.allin && p.mk >= 0.55) || (p.mk >= E.mata && r >= E.allin * 0.75)) return set(p, "allin");
+          if (E.trade != null && t - p.ultTrade > 5 && r >= E.trade && tieneTrade(f, t)) return set(p, "trade");
         }
       }
-      sim.d = Math.max(100, sim.d - mov.A - mov.B);
-      if (frames && paso % 2 === 0) foto();
-      if ((A.huye || B.huye) && sim.d > 1000) { sim.escapa = A.huye ? "A" : "B"; break; }
+    }
+    function sitio(p, t) { // dónde se coloca para farmear
+      const f = p.f, E = p.E;
+      let off = (f.st.melee ? 220 : Math.min(alcance(f, t), 525)) + E.off + (p.atras > t ? 300 : 0);
+      if (f.st.melee && (t + (p === A ? 0 : 3) + semilla * 1.3) % 6 < 1.2) off = Math.min(off, p.estilo === "seguro" ? 200 : 130); // se acerca a rematar súbditos
+      let x = sim.w - dir(p) * off;
+      const lim = torreX(rivalDe(p)) - dir(p) * (CFGL.torre + 60);
+      if (dir(p) * (x - lim) > 0) x = lim;
+      return x;
+    }
+    function moverA(p, X, t) {
+      const f = p.f;
+      if (f.lock > t || f.cc.duro > t || f.cc.raiz > t) return;
+      const paso = velMov(f, t) * dt;
+      p.x += Math.max(-paso, Math.min(paso, X - p.x));
+    }
+    // aplica a las posiciones los cambios de distancia hechos por el motor (desplazamientos, Destello, atracciones)
+    function sincronizar(p, d0) {
+      const dd = sim.d - d0;
+      if (Math.abs(dd) < 1e-9) { sim.movQuien = null; return; }
+      const quien = sim.movQuien === A.f ? A : sim.movQuien === B.f ? B : p;
+      sim.movQuien = null;
+      quien.x -= dir(quien) * dd;
+    }
+    function actuar(p, t) {
+      const q = rivalDe(p), f = p.f, e = q.f, E = p.E;
+      if (p.ausente || f.muerto) return;
+      if (q.ausente) { f.hechOk = false; moverA(p, sitio(p, t), t); return; }
+      if (p.modo === "recall") return;
+      const d0 = sim.d;
+      let o, mv;
+      if (p.modo === "allin") {
+        f.hechOk = true;
+        const rng = alcance(f, t);
+        if (E.flashMata && sumListo(f, "Flash", t) && !f.huye && e.hp / e.maxHp < 0.2 && f.hp / f.maxHp > 0.25 && sim.d > rng + 30 && sim.d < rng + 420 && f.lock <= t && f.cc.duro <= t) {
+          sumUsar(sim, f, "Flash", t); p.flashes++; sim.d = Math.max(100, sim.d - 400); ev(p, "usa Destello para rematar", "flash");
+        }
+        o = {};
+        mv = accion(sim, f, e, t, dt, o);
+      } else if (p.modo === "trade") {
+        f.hechOk = false;
+        o = { huir: false, lanzar: (k) => k !== "R" && f.h[k] && (f.h[k].usar || "inicio") !== "ejecutar" };
+        mv = accion(sim, f, e, t, dt, o);
+        if (o.lanzo) p.lanzos++;
+        if (o.ataco) p.aas++;
+      } else if (p.modo === "huida") {
+        f.hechOk = false; f.huye = true;
+        const fl = (f.sum.Flash || 0);
+        o = { huir: false };
+        mv = accion(sim, f, e, t, dt, o);
+        if ((f.sum.Flash || 0) !== fl) { p.flashes++; ev(p, "usa Destello para huir", "flash"); }
+        mv = mv && mv < 0 ? null : mv;
+      } else {
+        // farm o retirada: solo acoso con básicos y pokes de largo alcance
+        f.hechOk = false;
+        const rng = alcance(f, t), kiter = rng >= alcance(e, t) + 50;
+        const acoso = p.modo === "farm" && E.acoso && kiter && sim.d <= rng + 120 && f.atkT <= 0;
+        o = { huir: false, objetos: false, lanzar: (k) => p.modo === "farm" && E.poke && pokeable(f, e, k, t),
+          atacar: (p.modo === "farm" && E.acoso && kiter) || (p.modo === "retirada" && kiter), acercar: acoso };
+        mv = accion(sim, f, e, t, dt, o);
+        if (!acoso && !(o.lanzo || o.ataco)) mv = null;
+        if (o.lanzo) ev(p, "pokea con " + o.lanzo, "poke");
+      }
+      sincronizar(p, d0);
+      if (typeof mv === "number" && mv !== 0) p.x += dir(p) * mv;
+      else if (mv === null || (mv === 0 && !(o && (o.lanzo || o.ataco)) && p.modo !== "allin" && p.modo !== "trade")) {
+        if (p.modo === "farm") moverA(p, sitio(p, t), t);
+        else if (p.modo === "retirada" || p.modo === "huida") moverA(p, torreX(p) - dir(p) * 200, t);
+      }
+    }
+    function torres(t) {
+      for (const p of J) { // la torre del rival de p dispara a p
+        const q = rivalDe(p), f = p.f;
+        if (p.ausente || f.muerto) continue;
+        if (Math.abs(p.x - torreX(q)) > CFGL.torre) { p.torreN = 0; continue; }
+        const agresor = p.modo === "allin" || p.modo === "trade" || t - (f.cont.ultGolpeT || -9) < 2 || Math.abs(sim.w - torreX(q)) > CFGL.torre + 300;
+        if (!agresor || t - p.torreT < 1) continue;
+        p.torreN = t - p.torreT < 1.6 ? p.torreN + 1 : 0; p.torreT = t;
+        const v = (150 + 120 * t / dur) * (1 + 0.4 * Math.min(4, p.torreN)) * 100 / (100 + armadura(f, t));
+        f.hp -= v; f.cont.ultDanoT = t;
+        if (sim.log) sim.log.push([+t.toFixed(2), "torre", "torre:", "f", Math.round(v), Math.round(Math.max(0, f.hp)), q.k]);
+        comprobarMuerte(sim, f);
+      }
+    }
+    function subditos(p, t) {
+      const f = p.f;
+      if (p.ausente || f.muerto) return;
+      if (t - (f.cont.ultGolpeT || -9) < dt + 1e-6 && dir(p) * (p.x - sim.w) > 0 && !rivalDe(p).ausente) p.aggro = t + 2;
+      if (p.aggro > t) { f.hp -= (25 + 35 * t / dur) * dt * 100 / (100 + armadura(f, t)); f.cont.ultDanoT = t; comprobarMuerte(sim, f); }
+    }
+    function economia(p, t) {
+      const f = p.f;
+      p.oro += CFGL.oroPasivo * dt; p.oroTot += CFGL.oroPasivo * dt;
+      if (p.ausente || f.muerto) return;
+      const q = rivalDe(p), cerca = Math.abs(p.x - sim.w);
+      if (cerca < CFGL.cercaXp) p.xp += CFGL.xpSeg * dt;
+      if ((p.modo === "farm" || p.modo === "trade") && cerca < CFGL.cercaOro) {
+        const bajoTorre = Math.abs(sim.w - torreX(p)) < CFGL.torre + 300;
+        const g = CFGL.oroSeg * p.E.farm * (bajoTorre ? 0.85 : 1) * dt;
+        p.oro += g; p.oroTot += g; p.cs += g / 21;
+        if (Math.abs(sim.w - torreX(q)) < CFGL.torre + 300) { p.oro += CFGL.placa * dt; p.oroTot += CFGL.placa * dt; }
+      }
+    }
+    function empuje(p) { return !p.ausente && !p.f.muerto && (p.modo === "farm" || p.modo === "trade") ? (p.E.empuje || 1) * (p.f.st.melee ? 1 : 1.1) : 0; }
+    function subirNivel(p, t) {
+      const f = p.f;
+      if (p.ausente || f.muerto || p.nivel >= 15 || p.xp < CFGL.xp[p.nivel]) return;
+      if (f.mega || f.pend.length || p.modo === "allin" || p.modo === "trade" || t - (f.cont.ultDanoT || -9) < 2 || t - (f.cont.ultGolpeT || -9) < 2) return;
+      while (p.nivel < 15 && p.xp >= CFGL.xp[p.nivel]) p.nivel++;
+      renovar(p, false);
+      ev(p, "sube a nivel " + p.nivel, "nivel");
+    }
+    const foto = () => {
+      const t = sim.t, fr = { t: +t.toFixed(2), w: Math.round(sim.w) };
+      for (const p of J) {
+        const f = p.f, k = p.k, s = {};
+        for (const h of f.ru.h) s[h] = Math.max(0, Math.round((f.sum[h] || 0) - t));
+        Object.assign(fr, { ["x" + k]: Math.round(p.x), ["hp" + k]: Math.max(0, Math.round(f.hp)), ["m" + k]: Math.round(f.maxHp), ["md" + k]: p.modo,
+          ["cd" + k]: { Q: f.cds.Q, W: f.cds.W, E: f.cds.E, R: f.cds.R }, ["s" + k]: s, ["nv" + k]: p.nivel, ["oro" + k]: Math.round(p.oroTot),
+          ["kill" + k]: p.kills, ["aus" + k]: !!p.ausente, ["mega" + k]: !!f.mega, ["cc" + k]: f.cc.duro > t, ["rabia" + k]: f.h.esp === "gnar" ? Math.round(f.cont.rabia || 0) : null,
+          ["cs" + k]: Math.round(p.cs), ["r" + k]: f.st.rango + buffSum(f, t, "rangoExtra") });
+      }
+      frames.push(fr);
+    };
+
+    sim.evento = (f, txt, tipo) => ev(f === A.f ? A : B, txt, tipo);
+    renovar(A, true); renovar(B, true); objInicio(A.f);
+    A.x = sitio(A, 0); B.x = sitio(B, 0);
+    let paso = 0;
+    if (frames) foto();
+    while (sim.t < dur) {
+      sim.t += dt; paso++;
+      const t = sim.t;
+      for (const p of J) if (p.ausente && t >= p.ausente) volver(p);
+      const ambos = !A.ausente && !B.ausente;
+      for (const p of J) p.f.t = t;
+      sim.d = ambos ? Math.max(100, B.x - A.x) : 9999;
+      for (const p of J) {
+        if (p.ausente) continue;
+        const d0 = sim.d;
+        tickPasivo(sim, p.f, t, dt);
+        if (ambos) sincronizar(p, d0); else sim.movQuien = null;
+      }
+      if (ambos) sim.d = Math.max(100, B.x - A.x);
+      for (const p of J) if (!p.ausente && p.f.muerto) muerte(p);
+      if (paso % cDec === 0) { if (ambos) pronosticar(); for (const p of J) decidir(p, t); }
+      const orden = paso % 2 ? [A, B] : [B, A];
+      for (const p of orden) {
+        if (!A.ausente && !B.ausente) sim.d = Math.max(100, B.x - A.x);
+        actuar(p, t);
+      }
+      if (!A.ausente && !B.ausente && B.x - A.x < 100) { const m = (A.x + B.x) / 2; A.x = m - 50; B.x = m + 50; }
+      for (const p of J) { p.x = Math.max(-300, Math.min(L + 300, p.ausente ? fuente(p) : p.x)); }
+      torres(t);
+      for (const p of J) subditos(p, t);
+      for (const p of J) if (!p.ausente && p.f.muerto) muerte(p);
+      for (const p of J) economia(p, t);
+      sim.w = Math.max(1000, Math.min(L - 1000, sim.w + CFGL.empuje * (empuje(A) - empuje(B)) * dt));
+      if (paso % cDec === cDec >> 1) for (const p of J) subirNivel(p, t);
+      if (frames && paso % cFoto === 0) foto();
     }
     if (frames) foto();
-    return {
-      t: sim.t,
-      aMuere: A.muerto, bMuere: B.muerto, tA: A.tMuerte, tB: B.tMuerte,
-      hpA: Math.max(0, A.hp) / A.maxHp, hpB: Math.max(0, B.hp) / B.maxHp,
-      dmgA: A.dmgHecho, dmgB: B.dmgHecho, maxA: A.maxHp, maxB: B.maxHp,
-      fueraA: sim.dmgFuera / A.maxHp, escapa: sim.escapa || null,
-    };
+    const adv = (A.oroTot - B.oroTot) + 0.6 * (A.xp - B.xp);
+    const res = (p) => ({ id: p.id, estilo: p.estilo, oro: Math.round(p.oroTot), xp: Math.round(p.xp), nivel: p.nivel, kills: p.kills, muertes: p.muertes,
+      cs: Math.round(p.cs), flashes: p.flashes, objetos: p.comprados.slice() });
+    return { A: res(A), B: res(B), ventaja: Math.round(adv), nota: Math.round(50 + 50 * Math.tanh(adv / 1200)), eventos, dur };
   }
 
   // Puntuación de una simulación desde el punto de vista de A en [-1, 1]
@@ -1011,5 +1475,5 @@
     return base;
   }
 
-  window.MOTOR = { CFG, BOTAS, simular, puntuar, stats, rangos, crear };
+  window.MOTOR = { CFG, CFGL, BOTAS, SUMCD, ESTILOS, simular, simularLinea, estiloDefecto, puntuar, stats, rangos, crear };
 })();
