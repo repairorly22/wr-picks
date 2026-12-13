@@ -943,6 +943,13 @@
     // con "Mis builds", el campeón que juego (A) usa mi build en vez de la recomendada
     const [nA, oA, lA] = cfg(opc.A || (miBuild(idA, nObjs) && { nivel, objs: miBuild(idA, nObjs) })), [nB, oB, lB] = cfg(opc.B);
     const A = crear(idA, nA, oA, lA), B = crear(idB, nB, oB, lB);
+    // estado en vivo (asistente de partida): vida actual, hechizos y ulti gastados
+    for (const [f, o] of [[A, opc.A], [B, opc.B]]) {
+      if (!o) continue;
+      if (o.hp != null) f.hp = Math.max(1, f.maxHp * Math.min(1, o.hp));
+      if (o.sinR) f.cds.R = 999;
+      for (const h of o.sinSum || []) f.sum[h] = 1e9;
+    }
     const sim = { t: 0, d: Math.max(A.st.rango, B.st.rango) + 75, dmgFuera: 0, registrarFuera: null, log: log || null, modo };
     const frames = opc.frames || null;
     const foto = () => frames.push({ t: +sim.t.toFixed(2), d: Math.round(sim.d), hpA: Math.max(0, A.hp), hpB: Math.max(0, B.hp), mA: A.maxHp, mB: B.maxHp,

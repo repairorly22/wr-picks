@@ -76,6 +76,47 @@
       </div>
     </section>
 
+    <!-- PARTIDA: asistente de voz -->
+    <section id="v-partida" hidden>
+      <div class="pt-cab">
+        <div class="pt-reloj-caja"><div id="pt-reloj">--:--</div><div id="pt-estado" class="pt-sub">Sin empezar</div></div>
+        <button id="pt-empezar" class="btn-mini">Empezar (0:00)</button>
+        <button id="pt-cfg" class="btn-mini" aria-label="Ajustes del asistente">⚙</button>
+      </div>
+      <div id="pt-msg" class="pt-msg">Toca el micrófono y dime el draft. Ejemplo: "Mi equipo: Soraka soporte, Caitlyn ADC, Darius top, Maestro Yi jungla. Rivales: Wukong, Samira, Tryndamere, Alistar. Yo soy Darius."</div>
+      <div id="pt-preg" class="pt-preg" hidden></div>
+      <div class="pt-mic-fila">
+        <button id="pt-mic" class="pt-mic" aria-label="Hablar"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3zM19 11a7 7 0 01-14 0M12 18v3"/></svg></button>
+        <div id="pt-oye" class="pt-oye">Toca para hablar</div>
+      </div>
+      <form id="pt-form" class="pt-form"><input id="pt-texto" type="text" placeholder="…o escríbelo aquí" autocomplete="off" enterkeyhint="send"><button class="btn-mini">Enviar</button></form>
+      <div class="pt-rapidas">
+        <button data-q="pelea">¿Peleo?</button><button data-q="que_hago">¿Qué hago?</button><button data-q="compra">¿Qué compro?</button><button data-q="objetivo">¿Objetivo?</button><button data-q="plan">Plan</button>
+      </div>
+      <div id="pt-timers" class="pt-timers"></div>
+      <div id="pt-draft" class="pt-draft"></div>
+      <details id="pt-hist" class="pt-hist"><summary>Conversación</summary><div id="pt-chat"></div></details>
+      <div id="pt-ajustes" class="pt-ajustes" hidden>
+        <h3>Ajustes del asistente</h3>
+        <label class="ed-c"><span>Clave de API de Claude (se guarda solo en este teléfono)</span><input id="pt-key" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
+        <label class="ed-c"><span>Modelo</span><select id="pt-modelo"><option value="claude-opus-5-5">Claude Opus 5.5 (mejor)</option><option value="claude-haiku-5-5">Claude Haiku 5.5 (más rápido y barato)</option></select></label>
+        <label class="ed-chk"><input type="checkbox" id="pt-siempre"> <span>Pasar todo lo que digo por Claude (si no, solo lo que el intérprete local no entiende)</span></label>
+        <label class="ed-chk"><input type="checkbox" id="pt-hablar"> <span>Responder en voz alta</span></label>
+        <label class="ed-chk"><input type="checkbox" id="pt-hechizos"> <span>Llevar los hechizos (Flash…) de los rivales</span></label>
+        <label class="ed-chk"><input type="checkbox" id="pt-avisos"> <span>Avisos y preguntas automáticas</span></label>
+        <h3>Tiempos de objetivos (mm:ss)</h3>
+        <p class="nota">Compruébalos en la Guía de la Grieta del juego: cambian con los parches.</p>
+        <div class="ed-grid" id="pt-tiempos"></div>
+        <div class="ed-acc">
+          <button id="pt-probar" class="btn-mini">Probar Claude</button>
+          <button id="pt-burbuja" class="btn-mini" hidden>Activar burbuja flotante</button>
+          <button id="pt-registro" class="btn-mini">Exportar registro de partidas</button>
+          <button id="pt-cerrar-cfg" class="btn-mini">Cerrar</button>
+        </div>
+        <p id="pt-cfg-msg" class="nota"></p>
+      </div>
+    </section>
+
     <!-- AJUSTES -->
     <section id="v-ajustes" hidden>
       <div class="intro"><h1>Ajustes</h1></div>
@@ -195,6 +236,10 @@
       <svg viewBox="0 0 24 24"><path d="M7 11a3 3 0 100-6 3 3 0 000 6zM17 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 2.2-5 5-5s5 2 5 5M12 20c0-3 2.2-5 5-5s5 2 5 5"/></svg>
       Draft
     </button>
+    <button data-v="partida">
+      <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3zM19 11a7 7 0 01-14 0M12 18v3"/></svg>
+      Partida
+    </button>
     <button data-v="ajustes">
       <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
       Ajustes
@@ -224,9 +269,13 @@
   <script src="src/equipo.js"></script>
   <script src="data/matriz.js"></script>
   <script src="src/buscar.js"></script>
+  <script src="src/interprete.js"></script>
+  <script src="src/voz.js"></script>
+  <script src="src/claude.js"></script>
   <script src="src/app.js"></script>
   <script src="src/objetos.js"></script>
   <script src="src/simulador.js"></script>
   <script src="src/editor.js"></script>
+  <script src="src/asistente.js"></script>
 </body>
 </html>

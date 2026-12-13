@@ -20,9 +20,9 @@
   }
   // apodos y formas en que se suele decir el nombre (clave = id del campeón)
   const APODOS = {
-    drmundo: ["mundo", "doctor mundo"], missfortune: ["mf", "miss", "fortune"], aurelionsol: ["asol", "aurelion", "sol"],
+    drmundo: ["mundo", "doctor mundo"], missfortune: ["mf", "miss", "fortune", "miss fortune", "señorita fortuna"], aurelionsol: ["asol", "aurelion", "sol"],
     jarvaniv: ["jarvan", "j4", "jota cuatro"], twistedfate: ["tf", "twisted"], warwick: ["ww", "guaruik"], kogmaw: ["kog", "kogma"],
-    leesin: ["lee", "lisin"], masteryi: ["yi", "master"], tahmkench: ["tahm", "kench"], khazix: ["kha", "kasix"], velkoz: ["velkos"],
+    leesin: ["lee", "lisin"], masteryi: ["yi", "master", "maestro yi", "maestro", "master yi"], tahmkench: ["tahm", "kench"], khazix: ["kha", "kasix"], velkoz: ["velkos"],
     ksante: ["ksante", "kasante", "k sante"], chogath: ["cho", "chogat"], renataglasc: ["renata"], jhin: ["jin", "yin"],
     kaisa: ["kaisa", "kai sa"], reksai: ["reksai", "rek sai"], nunu: ["nunu y willump", "willump"], wukong: ["mono", "gukong"],
     leblanc: ["le blanc", "leblan"], xinzhao: ["xin", "sin chao", "xin zhao"],
@@ -77,9 +77,19 @@
   }
   // entradas de campeones a partir de ids
   const nombre = (id) => (window.ESTADISTICAS.campeones[id] || {}).n || id;
-  const campeones = (ids) => ids.map((id) => ({ id, nombres: [nombre(id), id].concat(APODOS[id] || []) }));
+  // apodos aprendidos (los que el asistente fue entendiendo con tus frases), guardados en el móvil
+  let propios = {};
+  try { propios = JSON.parse(localStorage.getItem("wr-apodos") || "{}"); } catch (e) {}
+  function agregarApodo(id, expr) {
+    expr = sinAcentos(expr || "").trim();
+    if (!id || !expr || expr.length > 30) return;
+    const l = (propios[id] = propios[id] || []);
+    if (!l.includes(expr)) { l.push(expr); try { localStorage.setItem("wr-apodos", JSON.stringify(propios)); } catch (e) {} }
+  }
+  const apodos = (id) => (APODOS[id] || []).concat(propios[id] || []);
+  const campeones = (ids) => ids.map((id) => ({ id, nombres: [nombre(id), id].concat(apodos(id)) }));
   window.BUSCAR = {
-    fon, filtrar, exacto, sinAcentos, campeones,
+    fon, filtrar, exacto, sinAcentos, campeones, apodos, agregarApodo, dist,
     // atajo: ids de campeones que coinciden con q, en el orden de relevancia
     ids: (q, ids) => filtrar(q, campeones(ids)),
     unico: (q, ids) => exacto(q, campeones(ids)),

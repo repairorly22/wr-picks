@@ -24,7 +24,8 @@
   function irA(v) {
     const tab = PADRE[v] || v;
     document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("on", x.dataset.v === tab));
-    for (const k of ["linea", "fp", "draft", "ajustes", "sim", "mios", "builds", "editor", "copia"]) $("#v-" + k).hidden = k !== v;
+    for (const k of ["linea", "fp", "draft", "partida", "ajustes", "sim", "mios", "builds", "editor", "copia"]) $("#v-" + k).hidden = k !== v;
+    if (v === "partida" && window.ASISTENTE) window.ASISTENTE.abrir();
     if (v === "fp") pintarFP();
     if (v === "mios") pintarMios();
     if (v === "draft") pintarDraft();
@@ -444,7 +445,12 @@
   // utilidades compartidas con el simulador (src/simulador.js)
   // tras crear/editar campeones o recalcular sus duelos
   function refrescar() { lista = ordenar(R.ids()); if (rival) pintarResultados(); else pintarRejilla(); }
-  window.UI = { img, tile, filasLetra, objN, sinAcentos, ordenar, irA, refrescar, autoDictado };
+  // el asistente de voz llena el Draft: { ali: { línea: id }, rivs: [{ id, l? }] }
+  const draftApi = {
+    get: () => JSON.parse(JSON.stringify(draftSt)),
+    set(d) { draftSt = { ali: Object.assign({}, d.ali || {}), rivs: [0, 1, 2, 3, 4].map((i) => (d.rivs || [])[i] || null) }; guardarDraft(); if (!$("#v-draft").hidden) pintarDraft(); },
+  };
+  window.UI = { img, tile, filasLetra, objN, sinAcentos, ordenar, irA, refrescar, autoDictado, draft: draftApi };
 
   pintarLinea();
   pintarRejilla();
