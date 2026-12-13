@@ -512,6 +512,7 @@
   // ---------- micrófono ----------
   let escuchando = false;
   async function escuchar() {
+    if (apkViejo) { pintarNativo(); decir("Tu app es la versión anterior y no tiene micrófono. Toca \"Descargar APK nuevo\" e instálalo encima.", { callado: true }); return; }
     if (escuchando) { V.parar(); return; }
     escuchando = true; $("#pt-mic").classList.add("oye"); $("#pt-oye").textContent = "Te escucho…";
     try {
@@ -584,7 +585,7 @@
     catch (e) { $("#pt-cfg-msg").textContent = e.message; }
   });
   $("#pt-burbuja").addEventListener("click", () => {
-    try { const on = !(window.AndroidWR.burbujaActiva && window.AndroidWR.burbujaActiva()); window.AndroidWR.burbuja(on); if (!on) $("#pt-cfg-msg").textContent = "Burbuja quitada."; setTimeout(pintarAjustes, 800); } catch (e) {}
+    try { const on = !(window.AndroidWR.burbujaActiva && window.AndroidWR.burbujaActiva()); window.AndroidWR.burbuja(on); if (!on) $("#pt-cfg-msg").textContent = "Burbuja quitada."; setTimeout(() => { pintarAjustes(); pintarNativo(); }, 800); } catch (e) {}
   });
   $("#pt-registro").addEventListener("click", () => {
     const txt = JSON.stringify({ registro: leer("wr-registro", []), actual: S, apodos: leer("wr-apodos", {}) }, null, 1);
@@ -593,15 +594,31 @@
     $("#pt-cfg-msg").textContent = "Registro exportado (" + leer("wr-registro", []).length + " partidas guardadas).";
   });
 
+  // APK viejo (WebView sin el puente nativo): el micrófono del navegador no funciona dentro de la app
+  const APK_URL = "https://github.com/repairorly22/wr-picks/releases/latest/download/wr-picks.apk";
+  const enWebView = /; wv\)|\bwv\b.*Chrome/.test(navigator.userAgent);
+  const apkViejo = enWebView && !(window.AndroidWR && window.AndroidWR.escuchar);
+  function pintarNativo() {
+    const b = $("#pt-aviso-apk");
+    if (apkViejo) {
+      b.hidden = false;
+      b.innerHTML = `<b>Instala la versión nueva de la app</b> para usar el micrófono y la burbuja. Tu app es la versión anterior (sin voz).<a class="btn-mini" href="${APK_URL}" target="_blank" rel="noopener">Descargar APK nuevo</a>`;
+    } else b.hidden = true;
+    const bb = $("#pt-burbuja-top");
+    bb.hidden = !(window.AndroidWR && window.AndroidWR.burbuja) || MINI;
+    if (!bb.hidden) bb.textContent = window.AndroidWR.burbujaActiva && window.AndroidWR.burbujaActiva() ? "Quitar burbuja" : "Burbuja";
+  }
+  $("#pt-burbuja-top").addEventListener("click", () => $("#pt-burbuja").click());
+
   // modo burbuja (APK): solo el asistente, compacto
   if (MINI) { document.body.classList.add("mini"); UI.irA("partida"); }
   setInterval(tick, 1000);
   window.ASISTENTE = {
-    abrir() { sincronizar(); pintar(); },
+    abrir() { sincronizar(); pintar(); pintarNativo(); },
     avisoNativo(t) { decir(t, { callado: true }); $("#pt-cfg-msg").textContent = t; guardar(); pintar(); },
     escuchar, procesar,
     estado: () => S,
     _test: { aplicar, pelea, compra, objetivo, queHago, plan, finDraft, nuevo: () => { S = nuevo(); guardar(); } },
   };
-  pintar();
+  pintar(); pintarNativo();
 })();

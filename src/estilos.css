@@ -437,3 +437,5 @@ body.mini main { padding-bottom: 8px !important; }
 body.mini #pt-reloj { font-size: 26px; }
 body.mini .pt-msg { font-size: 15px; }
 body.mini .pt-mic { width: 64px; height: 64px; }
+.pt-aviso { background: #2a1416; border: 1px solid #e5484d; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 14px; line-height: 1.35; }
+.pt-aviso a { display: block; margin-top: 8px; text-align: center; padding: 10px; text-decoration: none; }
