@@ -187,6 +187,19 @@ public class Puente {
         });
     }
 
+    /** Vibración corta, sin marcar la burbuja (para cada mensaje). */
+    @JavascriptInterface
+    public void vibrar(final int ms) {
+        main.post(() -> {
+            try {
+                Vibrator v = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+                if (v == null) return;
+                if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(Math.max(20, Math.min(400, ms)), VibrationEffect.DEFAULT_AMPLITUDE));
+                else v.vibrate(Math.max(20, Math.min(400, ms)));
+            } catch (Exception e) { }
+        });
+    }
+
     /** Activa o quita la burbuja flotante (pide los permisos que falten). */
     @JavascriptInterface
     public void burbuja(final boolean on) {

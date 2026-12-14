@@ -593,7 +593,12 @@
     return o;
   }
   // muestra la respuesta y la pregunta pendiente (si hay) en la app y en el globo
+  function vibrar() {
+    if (pref.vibrar === false) return;
+    try { if (window.AndroidWR && window.AndroidWR.vibrar) window.AndroidWR.vibrar(70); else if (navigator.vibrate) navigator.vibrate(70); } catch (e) {}
+  }
   function mostrar(txt, aviso) {
+    if (txt && !aviso) vibrar(); // cada mensaje vibra (los avisos ya vibran por su cuenta)
     if (txt) decir(txt, { aviso, callado: !!S.pend });
     const p = S.pend;
     if (p) {
@@ -924,8 +929,52 @@
     // rival de línea llega a 6
     const rv = rivalDeLinea();
     if (rv && t > 240 && nivelRival(rv) >= 6 && !((S.rivEst[rv] || {}).nivel >= 6) && puede(15) && una("n6_" + rv)) return preg({ clave: "nivel6", texto: `¿${nom(rv)} ya es nivel 6?`, opciones: ["Sí", "No"], meta: { id: rv }, def: "Sí" });
+    // tips con sentido según el minuto y lo que anotaste (uno cada ~2 min como mucho)
+    if (pref.tips !== false && !S.pend && puede(110)) { const tp = tipPartida(t, now, una); if (tp) return aviso("💡 " + tp); }
     // diferencia de oro de los equipos (desde el minuto 8, cada ~5 min)
     if (t > 480 && puede(30) && una("oroeq_" + Math.floor(t / 300))) return preg({ clave: "oro_eq", texto: "¿Cómo van de oro los equipos?", opciones: ["Arriba", "Parejo", "Abajo", "No sé"], def: "Parejo" });
+  }
+
+  // ---------- tips de partida ----------
+  function tipPartida(t, now, una) {
+    const rv = rivalDeLinea(), nrv = rv ? nom(rv) : "tu rival", jg = S.rol === "j", sop = S.rol === "s";
+    const vivo = (id) => !(S.muertos[id] > now);
+    const sinFl = (id) => S.sums[id] && S.sums[id].Flash > now;
+    // según lo que pasa ahora (una vez por cada situación)
+    if (S.yoEst.sinFlash > now && rv && vivo(rv) && !sinFl(rv) && una("tip_misinfl_" + S.yoEst.sinFlash)) return `Estás sin Destello hasta ~${mmss(t + (S.yoEst.sinFlash - now) / 1000)} y ${nrv} lo tiene: juega más atrás y no te quedes sin visión del río.`;
+    if (rv && sinFl(rv) && vivo(rv) && !(S.yoEst.sinFlash > now) && una("tip_rvsinfl_" + S.sums[rv].Flash)) return jg ? `${nrv} sigue sin Destello: es buen momento para ganquear su línea.` : `${nrv} sigue sin Destello: si tu jungla está cerca, pídele gank; si no, empuja y quítale oleadas.`;
+    if (S.drag.rival >= 3 && una("tip_alma_rival")) return "Ellos van a 3 dragones: el siguiente les da el alma. Prioricen ese dragón con visión desde antes.";
+    if (S.drag.aliado >= 3 && una("tip_alma_ali")) return "Van a 3 dragones: el siguiente es su alma. Empujen las líneas de abajo un minuto antes para llegar primero.";
+    if (S.torres.rival >= 3 && S.torres.rival > S.torres.aliado + 1 && una("tip_torres_abajo")) return "Perdieron varias torres: no peleen lejos de su base; farmeen seguros y esperen errores de ellos.";
+    // según el minuto
+    const porMinuto = jg ? [
+      [40, 75, "Empieza por el lado donde tu línea fuerte puede ayudarte si invaden. Mira dónde se para el jungla rival en la pantalla de carga."],
+      [150, 220, "Terminando tu primera ronda: busca la línea con el rival más empujado o sin Destello, o asegura el cangrejo si tu mid/bot tienen prioridad."],
+      [300, 400, "Antes de cada objetivo, limpia tus campos cercanos y ten visión del río un minuto antes de que aparezca."],
+      [480, 600, "Si un rival muere, piensa en el objetivo más cercano (dragón o heraldo) antes de seguir farmeando."],
+      [720, 840, "Mitad de partida: no entres a la jungla rival sin visión ni sin saber dónde están sus líneas."],
+    ] : [
+      [40, 75, `Nivel 1: no regales el primer intercambio. ${rv ? `Mira si ${nrv} gana el nivel 1 y, si es así, quédate atrás de los súbditos.` : "Quédate cerca de tus súbditos."}`],
+      [150, 220, sop ? "La jungla rival suele llegar a bot entre 2:30 y 3:30: pon visión en el río antes de empujar." : "Entre 2:30 y 3:30 la jungla rival termina su primera ronda: si tu oleada está empujada sin visión, retrocede un poco."],
+      [260, 360, "Vuelve a base cuando tengas oro para un componente grande y la oleada esté empujada contra su torre; así no pierdes súbditos."],
+      [360, 450, "Pon un guardián en el río antes de empujar: la mayoría de muertes en línea vienen de ganks sin visión."],
+      [480, 600, S.rol === "b" ? "Si tu línea está empujada y no hay peligro, ayuda en el heraldo o rota a mid; vuelve antes de que su torre te quite oleadas." : "Empiezan las rotaciones: si tu línea está empujada, ayuda en el objetivo más cercano."],
+      [720, 840, "Mitad de partida: no farmees en una línea lateral si no ves a 3 o más rivales en el mapa."],
+    ];
+    for (const [a, b, txt] of porMinuto) if (t >= a && t <= b && una("tip_" + a)) return txt;
+    // partida avanzada: uno distinto cada ~3 min
+    if (t > 900) {
+      const tard = [
+        "Ya es tarde: una muerte da mucho tiempo de reaparición. No te separes del equipo antes de Barón o del Anciano.",
+        "Antes de pelear, cuenta las ultis y los Destellos que tienes anotados: si les faltan, fuercen la pelea.",
+        "Si les falta un rival en el mapa, fuercen objetivo o torre; si les falta uno a ustedes, no peleen.",
+        "Empujen las líneas laterales antes de ir a Barón: así ellos tienen que elegir entre defender o pelear.",
+        "No se queden con mucho oro sin gastar: un objetivo o una pelea perdida con oro en el bolsillo es una pelea regalada.",
+      ];
+      const k = Math.floor((t - 900) / 180);
+      if (una("tip_tarde_" + k)) return tard[k % tard.length];
+    }
+    return null;
   }
 
   // ---------- pantalla ----------
