@@ -226,8 +226,7 @@
     const actual = ctx.tipo === "ali" ? D.ali[ctx.l] : ctx.tipo === "riv" ? D.riv[ctx.i] : ctx.tipo === "ban" ? D.bans[ctx.i] : null;
     $("#sel-vaciar").hidden = !actual;
     pintarSelector();
-    $("#selector").hidden = false;
-    if (!MINI) setTimeout(() => $("#sel-buscar").focus(), 50);
+    $("#selector").hidden = false; // el teclado sale solo si tocas el buscador
   }
   function frecuentesPara(ctx) {
     const f = leer("wr2-frec", { ali: {}, riv: {} }), us = usados();
@@ -247,17 +246,21 @@
   const tarjeta = (id, us) => `<button class="sc ${us.has(id) ? "no" : ""}" data-pon="${id}">${img(id)}<span>${esc(nom(id))}</span></button>`;
   function pintarSelector() {
     const us = usados(), q = $("#sel-buscar").value.trim();
-    if (q) {
+    // con letra o búsqueda: los campeones arriba, sin letras ni frecuentes, y un botón para volver
+    const filtrando = !!(q || letraSel);
+    $("#sel-otra").hidden = !filtrando;
+    $("#sel-otra").textContent = q ? "✕ Limpiar búsqueda" : "🔤 Otra letra";
+    if (filtrando) {
       $("#sel-frec").innerHTML = ""; $("#sel-letras").innerHTML = "";
-      const r = buscar(q).slice(0, 24);
-      $("#sel-camps").innerHTML = r.length ? r.map((id) => tarjeta(id, us)).join("") : `<span class="sub-t">Sin resultados</span>`;
+      const r = q ? buscar(q).slice(0, 30) : IDS.filter((id) => inicial(id) === letraSel);
+      $("#sel-camps").innerHTML = (letraSel && !q ? `<span class="sub-t">Con ${letraSel}</span>` : "") + (r.length ? r.map((id) => tarjeta(id, us)).join("") : `<span class="sub-t">Sin resultados</span>`);
       return;
     }
+    $("#sel-camps").innerHTML = "";
     const fr = frecuentesPara(SEL);
     $("#sel-frec").innerHTML = fr.ids.length ? `<span class="sub-t">${fr.titulo}</span>` + fr.ids.map((id) => tarjeta(id, us)).join("") : "";
     const letras = [...new Set(IDS.map(inicial))].sort();
-    $("#sel-letras").innerHTML = letras.map((L) => `<button data-letra="${L}" class="${L === letraSel ? "on" : ""}">${L}</button>`).join("");
-    $("#sel-camps").innerHTML = letraSel ? IDS.filter((id) => inicial(id) === letraSel).map((id) => tarjeta(id, us)).join("") : "";
+    $("#sel-letras").innerHTML = letras.map((L) => `<button data-letra="${L}">${L}</button>`).join("");
   }
   function poner(id) {
     const c = SEL; if (!c) return;
@@ -391,7 +394,8 @@
     if ((b = q("[data-sel]"))) { const [tipo, v] = b.dataset.sel.split(":"); return abrirSelector(tipo === "ali" ? { tipo, l: v } : { tipo, i: +v }); }
     if ((b = q("[data-linea]"))) { D.linea = b.dataset.linea; P = { yo: null, rv: null }; guardar(); return todo(); }
     if ((b = q("[data-elegir]"))) { SEL = { tipo: "ali", l: D.linea }; return poner(b.dataset.elegir); }
-    if ((b = q("[data-letra]"))) { letraSel = b.dataset.letra === letraSel ? null : b.dataset.letra; return pintarSelector(); }
+    if ((b = q("[data-letra]"))) { letraSel = b.dataset.letra; $("#sel-buscar").value = ""; $("#sel-buscar").blur(); pintarSelector(); $("#selector .sel-caja").scrollTop = 0; return; }
+    if (q("#sel-otra")) { letraSel = null; $("#sel-buscar").value = ""; $("#sel-buscar").blur(); pintarSelector(); return; }
     if ((b = q("[data-pon]"))) { if (!b.classList.contains("no") || SEL.tipo === "yo" || SEL.tipo === "rv") poner(b.dataset.pon); return; }
     if (q("#sel-cerrar")) return cerrarSelector();
     if (q("#sel-vaciar")) return vaciar();
@@ -418,7 +422,7 @@
     if (q("#b-burbuja")) { try { const on = !(AND().burbujaActiva && AND().burbujaActiva()); AND().burbuja(on); setTimeout(pintarBurbuja, 600); } catch (e) {} return; }
     if (!q(".buscador")) $("#sugerencias").hidden = true;
   });
-  $("#sel-buscar").addEventListener("input", pintarSelector);
+  $("#sel-buscar").addEventListener("input", () => { letraSel = null; pintarSelector(); });
   $("#sel-buscar").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { const r = buscar(ev.target.value)[0]; if (r) poner(r); } });
   $("#buscar").addEventListener("input", (ev) => {
     const r = buscar(ev.target.value).slice(0, 8), s = $("#sugerencias");

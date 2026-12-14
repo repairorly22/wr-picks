@@ -11,7 +11,7 @@ button.peligro { color: var(--pierde); }
 input[type=search] { width: 100%; font: inherit; color: var(--txt); background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; padding: 9px 12px; outline: none; }
 input[type=search]:focus { border-color: var(--oro); }
 h3 { margin: 14px 0 6px; font-size: 13px; color: var(--sub); text-transform: uppercase; letter-spacing: .04em; }
-.cab { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; padding: 8px 10px; background: var(--bg); }
+.cab { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; padding: 8px 10px; padding-top: calc(8px + env(safe-area-inset-top, 0px)); background: var(--bg); }
 .buscador { position: relative; flex: 1; }
 .sugerencias { position: absolute; left: 0; right: 0; top: 44px; background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; max-height: 60vh; overflow: auto; z-index: 9; }
 .sug { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--borde); }
@@ -105,3 +105,5 @@ body.mini .img { width: 34px; height: 34px; }
 body.mini .selector { align-items: stretch; }
 body.mini .sel-caja { max-height: 100vh; border-radius: 0; }
 body.mini .letras button { padding: 7px 0; font-size: 15px; }
+
+#sel-otra { align-self: flex-start; }

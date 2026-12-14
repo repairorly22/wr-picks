@@ -4,7 +4,10 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowInsets;
+import android.widget.FrameLayout;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -44,7 +47,22 @@ public class MainActivity extends Activity {
         });
         // sin esto, confirm() y alert() de la web no hacen nada dentro de la app
         web.setWebChromeClient(new WebChromeClient());
-        setContentView(web);
+        // Android 15 dibuja la app detrás de la barra de notificaciones y del teclado:
+        // un marco con el espacio de esas barras deja la web entera a la vista y tocable
+        final FrameLayout marco = new FrameLayout(this);
+        marco.setBackgroundColor(Color.parseColor("#0b0e13"));
+        marco.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        marco.setOnApplyWindowInsetsListener((v, ins) -> {
+            int arriba, abajo, izq, der;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets b = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                android.graphics.Insets t = ins.getInsets(WindowInsets.Type.ime());
+                arriba = b.top; izq = b.left; der = b.right; abajo = Math.max(b.bottom, t.bottom);
+            } else { arriba = ins.getSystemWindowInsetTop(); abajo = ins.getSystemWindowInsetBottom(); izq = ins.getSystemWindowInsetLeft(); der = ins.getSystemWindowInsetRight(); }
+            v.setPadding(izq, arriba, der, abajo);
+            return ins;
+        });
+        setContentView(marco);
         if (estado != null) web.restoreState(estado);
         else web.loadUrl(base);
     }
