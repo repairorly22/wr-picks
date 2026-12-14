@@ -512,6 +512,7 @@
   // globo junto a la burbuja (APK): el mensaje y, si hay pregunta, sus opciones
   const EMPEZO = "▶ Empezó la partida", METOCA = "⭐ Me toca elegir", MIC = "🎤 Hablar", OTRA = "🎤 Otra respuesta", VOLVER = "↩ Volver al draft", EMPDRAFT = "Empezar draft", PANEL = "Abrir panel";
   const LC = { b: "Top", j: "Jg", m: "Mid", a: "ADC", s: "Sup" };
+  const NUEVO = "🔄 Nuevo draft";
   const LETRA_B = "🔤 Por letra", REPETIR = "🎤 Repetir", MAS = "Más ▸";
   const B = window.BUSCAR;
   // nombre del campeón → id (para poner su imagen en los botones)
@@ -560,7 +561,7 @@
       const r = sr[i], t = "R" + (i + 1) + (r ? "·" + corto(r.id) : "");
       casillas[t] = { lado: "riv", i }; return t;
     });
-    return [ali, riv, (S.yo ? [] : [METOCA]).concat([MIC, EMPEZO])];
+    return [ali, riv, (S.yo ? [] : [METOCA]).concat([MIC, EMPEZO]), [NUEVO]];
   }
   // opciones de la pregunta actual + "Empezó la partida" mientras estás en el draft
   function opcionesDe(p) {
@@ -1011,8 +1012,8 @@
     if (tm.length) l.push(tm.join(" · "));
     if (S.pend) l.push("❓ " + S.pend.texto + (S.cola.length > 1 ? ` (+${S.cola.length - 1})` : ""));
     const ops = S.fase === "inicio" || S.fase === "fin" ? ["Empezar draft", "Abrir panel"]
-      : S.fase === "draft" ? (S.pend ? ["Responder pregunta"] : []).concat([EMPEZO, "Plan", "Abrir panel"])
-      : (S.pend ? ["Responder pregunta"] : []).concat(["¿Peleo?", "¿Qué hago?", "¿Qué compro?", "Objetivo", "Terminar partida", "Abrir panel"]);
+      : S.fase === "draft" ? (S.pend ? ["Responder pregunta"] : []).concat([EMPEZO, "Plan", NUEVO, "Abrir panel"])
+      : (S.pend ? ["Responder pregunta"] : []).concat(["¿Peleo?", "¿Qué hago?", "¿Qué compro?", "Objetivo", "Terminar partida", NUEVO, "Abrir panel"]);
     S.menu = true;
     globo(l.join("\n") || "Toca la burbuja para hablar.", ops);
   }
@@ -1041,7 +1042,7 @@
     if (opcion === METOCA) { S.menu = false; meToca(); guardar(); pintar(); return; }
     if (opcion === MIC || opcion === OTRA) { S.menu = false; S.slot = null; if (opcion === MIC) limpiarCola(["elige_camp", "letra"]); return escuchar(); }
     if (opcion === VOLVER) { S.menu = false; limpiarCola(["rec", "casilla"]); guardar(); pintar(); return mostrar(""); }
-    if (opcion === EMPDRAFT) { S.menu = false; empezarDraft(); return; }
+    if (opcion === EMPDRAFT || opcion === NUEVO || /^nuevo draft$/i.test(opcion)) { S.menu = false; empezarDraft(); return; }
     if (opcion === PANEL) { S.menu = false; try { window.AndroidWR.panel(true); } catch (e) {} return; }
     if (opcion === EMPEZO || (S.menu && opcion === "Empezó (0:00)")) { S.menu = false; if (S.pend && S.pend.clave === "carga") quitarPendiente(); arrancar(); return; }
     if (S.menu) {
@@ -1056,7 +1057,8 @@
     const r0 = sinAc(opcion).toLowerCase();
     if (p.clave === "reiniciar") {
       quitarPendiente();
-      if (/remake/.test(r0)) { const s = { txt: [] }; terminar("remake", s); empezarDraft(); }
+      if (/nuevo draft/.test(r0)) empezarDraft();
+      else if (/remake/.test(r0)) { const s = { txt: [] }; terminar("remake", s); empezarDraft(); }
       else if (/termin/.test(r0)) terminarPartida();
       else if (/0:00|reloj/.test(r0)) { const s = { txt: [] }; empezarReloj(0, s); mostrar(s.txt.join(" ")); }
       else mostrar("Ok, sigue el mismo reloj.");
@@ -1081,7 +1083,7 @@
     sincronizar();
     if (S.fase === "inicio" || S.fase === "fin") { empezarDraft(); guardar(); pintar(); return; }
     if (!S.t0) { if (S.pend && S.pend.clave === "carga") quitarPendiente(); arrancar(); return; }
-    encolar({ clave: "reiniciar", texto: "¿Qué hacemos?", opciones: ["Terminar partida", "Remake", "Reloj a 0:00", "Cancelar"], dura: 0 }, true);
+    encolar({ clave: "reiniciar", texto: "¿Qué hacemos?", opciones: ["Terminar partida", "Remake", "Nuevo draft", "Reloj a 0:00", "Cancelar"], dura: 0 }, true);
     mostrar(""); guardar(); pintar();
   });
 
@@ -1150,7 +1152,12 @@
   $("#pt-burbuja-top").addEventListener("click", () => $("#pt-burbuja").click());
 
   // modo burbuja (APK): solo el asistente, compacto
-  if (MINI) { document.body.classList.add("mini"); UI.irA("partida"); setTimeout(() => { sincronizar(); mostrar(""); }, 1500); }
+  if (MINI) { document.body.classList.add("mini"); UI.irA("partida"); setTimeout(() => {
+    sincronizar();
+    // un draft o partida de hace más de 75 minutos ya terminó: empieza limpio
+    if (S.fase !== "inicio" && S.fase !== "fin" && ahora() - (S.creada || 0) > 75 * 60000) { archivar(null); S = nuevo("inicio"); guardar(); pintar(); }
+    mostrar("");
+  }, 1500); }
   setInterval(tick, 1000);
   window.ASISTENTE = {
     abrir() { sincronizar(); pintar(); pintarNativo(); },
