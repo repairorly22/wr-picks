@@ -16,7 +16,22 @@
     <div id="sugerencias" class="sugerencias" hidden></div>
   </div>
   <button id="b-burbuja" class="chico" hidden>Burbuja</button>
+  <button id="b-ajustes" class="chico" hidden>⚙</button>
 </header>
+<div id="aviso-act" class="aviso-act" hidden><span id="aviso-act-t"></span><button id="b-act-ya" class="chico">Actualizar</button></div>
+
+<!-- ajustes: versión y actualizaciones -->
+<div id="ajustes" class="selector" hidden>
+  <div class="sel-caja">
+    <div class="sel-cab"><b>Ajustes</b><button class="chico" data-cerrar-ajustes>✕</button></div>
+    <div class="caja"><h4>Actualizaciones</h4>
+      <div>Versión instalada: <b id="ver-app">—</b></div>
+      <div>Última versión: <b id="ver-nueva">—</b></div>
+      <p class="fuente" id="act-estado">Los datos y la pantalla se actualizan solos al abrir la app. Cuando hay una app nueva, aparece aquí.</p>
+      <div class="chips"><button id="b-buscar-act">Buscar actualización</button><button id="b-actualizar" hidden>⬇ Actualizar</button></div>
+    </div>
+  </div>
+</div>
 
 <nav class="pestanas">
   <button data-v="draft" class="on">Draft</button>

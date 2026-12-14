@@ -42,4 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete app -y --cleanup-tag || true
-          gh release create app wr-picks.apk --title "WR Picks (Android)" --notes "Instala wr-picks.apk. La app se actualiza sola al abrirla; solo hace falta reinstalar si aquí aparece una versión nueva de la app."
+          echo "{\"versionCode\": ${{ github.run_number }}, \"versionName\": \"1.${{ github.run_number }}\"}" > version.json
+          gh release create app wr-picks.apk version.json --title "WR Picks (Android)" --notes "Instala wr-picks.apk. La app se actualiza sola al abrirla; solo hace falta reinstalar si aquí aparece una versión nueva de la app."

@@ -107,3 +107,7 @@ body.mini .sel-caja { max-height: 100vh; border-radius: 0; }
 body.mini .letras button { padding: 7px 0; font-size: 15px; }
 
 #sel-otra { align-self: flex-start; }
+.aviso-act { display: flex; align-items: center; gap: 8px; margin: 0 10px 8px; padding: 8px 10px; border: 1px solid var(--oro); border-radius: 10px; background: #2a2210; font-size: 13px; }
+.aviso-act[hidden] { display: none; }
+.aviso-act span { flex: 1; }
+#b-actualizar { background: var(--oro); color: #111; font-weight: 600; }

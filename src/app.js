@@ -419,6 +419,10 @@
     if (q("#b-empezo")) { T.t0 = Date.now() - retraso * 1000; guardar(); return pintarTiempos(); }
     if (q("#b-menos")) { if (T.t0) T.t0 = Math.min(Date.now(), T.t0 + 30000); guardar(); return pintarTiempos(); }
     if (q("#b-mas")) { T.t0 = (T.t0 || Date.now()) - 30000; guardar(); return pintarTiempos(); }
+    if (q("#b-ajustes")) { $("#ajustes").hidden = false; pintarAct(); return buscarAct(); }
+    if (q("[data-cerrar-ajustes]") || t.id === "ajustes") { $("#ajustes").hidden = true; return; }
+    if (q("#b-buscar-act")) return buscarAct();
+    if (q("#b-actualizar") || q("#b-act-ya")) return actualizarYa();
     if (q("#b-burbuja")) { try { const on = !(AND().burbujaActiva && AND().burbujaActiva()); AND().burbuja(on); setTimeout(pintarBurbuja, 600); } catch (e) {} return; }
     if (!q(".buscador")) $("#sugerencias").hidden = true;
   });
@@ -441,6 +445,31 @@
     b.textContent = on ? "Quitar burbuja" : "Burbuja";
   }
 
+  // ---------- actualizaciones de la app (APK) ----------
+  const REL = "https://github.com/repairorly22/wr-picks/releases/latest/download/";
+  let verNueva = null;
+  const verApp = () => { try { return AND() && AND().versionApp ? AND().versionApp() : 0; } catch (e) { return 0; } };
+  window.WR_ACT = {
+    resultado(txt) {
+      let v = null; try { v = JSON.parse(txt); } catch (e) {}
+      escribir("wr2-act-revisado", Date.now());
+      if (!v || !v.versionCode) { $("#act-estado").textContent = "No pude revisar si hay versión nueva (¿sin internet?)."; return; }
+      verNueva = v; pintarAct();
+    },
+    estado(t) { $("#act-estado").textContent = t; $("#aviso-act-t").textContent = t; },
+  };
+  function pintarAct() {
+    const mia = verApp(), hay = verNueva && verNueva.versionCode > mia;
+    $("#ver-app").textContent = mia ? "1." + mia : "—";
+    $("#ver-nueva").textContent = verNueva ? verNueva.versionName || "1." + verNueva.versionCode : "—";
+    $("#b-actualizar").hidden = !hay;
+    if (verNueva) $("#act-estado").textContent = hay ? "Hay una versión nueva. Toca Actualizar: se descarga y Android te pide confirmar la instalación." : "Tienes la última versión.";
+    $("#aviso-act").hidden = !hay || MINI;
+    if (hay) $("#aviso-act-t").textContent = `Nueva versión ${verNueva.versionName || ""} disponible`;
+  }
+  function buscarAct() { try { $("#act-estado").textContent = "Buscando…"; AND().buscarActualizacion(REL + "version.json"); } catch (e) {} }
+  function actualizarYa() { try { AND().actualizar(REL + "wr-picks.apk"); } catch (e) { window.WR_ACT.estado("Esta versión de la app no puede actualizarse sola: descarga el APK nuevo una vez."); } }
+
   // la app y la burbuja comparten los datos del teléfono: al abrir una se recargan
   window.ASISTENTE = {
     abrir() { recargar(); todo(); },
@@ -457,6 +486,17 @@
   }, 1000);
   if ("serviceWorker" in navigator && location.protocol === "https:" && !AND()) navigator.serviceWorker.register("sw.js").catch(() => {});
   pintarBurbuja();
+  // en la app (no en la burbuja): ajustes y revisión de versión nueva al abrir (como mucho cada 3 horas)
+  if (!MINI && AND() && AND().buscarActualizacion) {
+    $("#b-ajustes").hidden = false;
+    if (Date.now() - leer("wr2-act-revisado", 0) > 3 * 3600 * 1000) setTimeout(buscarAct, 1500);
+  } else if (!MINI && AND() && !AND().buscarActualizacion) {
+    // APK viejo sin actualizador: hay que instalar la nueva una sola vez
+    $("#aviso-act").hidden = false;
+    $("#aviso-act-t").textContent = "Instala la app nueva una vez y desde ahí se actualiza sola.";
+    $("#b-act-ya").textContent = "Descargar";
+    $("#b-act-ya").onclick = (ev) => { ev.stopPropagation(); location.href = REL + "wr-picks.apk"; };
+  }
   irA(MINI ? leer("wr2-vista-mini", "draft") : "draft");
   if (MINI) document.querySelector(".pestanas").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) escribir("wr2-vista-mini", b.dataset.v); });
 })();

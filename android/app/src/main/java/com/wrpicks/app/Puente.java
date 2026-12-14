@@ -187,6 +187,90 @@ public class Puente {
         });
     }
 
+    // ---------- actualizaciones de la app (como una app normal: avisa, descarga e instala) ----------
+    @JavascriptInterface
+    public int versionApp() {
+        try { return (int) ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionCode; } catch (Exception e) { return 0; }
+    }
+
+    /** Lee version.json de la última publicación y se lo pasa a la web (window.WR_ACT.resultado). */
+    @JavascriptInterface
+    public void buscarActualizacion(final String url) {
+        new Thread(() -> {
+            String r = null;
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url + "?t=" + System.currentTimeMillis()).openConnection();
+                c.setConnectTimeout(8000); c.setReadTimeout(10000); c.setUseCaches(false);
+                try (java.io.InputStream in = c.getInputStream()) {
+                    java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[4096]; int n;
+                    while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+                    r = b.toString("UTF-8");
+                }
+                c.disconnect();
+            } catch (Exception e) { r = null; }
+            js("window.WR_ACT && window.WR_ACT.resultado(" + (r == null ? "null" : JSONObject.quote(r)) + ")");
+        }).start();
+    }
+
+    private long descarga = -1;
+
+    /** Descarga el APK nuevo y abre el instalador de Android (tú confirmas con "Actualizar"). */
+    @JavascriptInterface
+    public void actualizar(final String url) {
+        main.post(() -> {
+            try {
+                if (Build.VERSION.SDK_INT >= 26 && !ctx.getPackageManager().canRequestPackageInstalls()) {
+                    Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.getPackageName()));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(i);
+                    js("window.WR_ACT && window.WR_ACT.estado('Activa \"Permitir de esta fuente\" para WR Picks, vuelve y toca Actualizar otra vez.')");
+                    return;
+                }
+                java.io.File dir = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+                java.io.File f = new java.io.File(dir, "wr-picks.apk");
+                if (f.exists()) f.delete();
+                final android.app.DownloadManager dm = (android.app.DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE);
+                android.app.DownloadManager.Request q = new android.app.DownloadManager.Request(Uri.parse(url));
+                q.setTitle("WR Picks: actualización");
+                q.setMimeType("application/vnd.android.package-archive");
+                q.setDestinationUri(Uri.fromFile(f));
+                q.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE);
+                descarga = dm.enqueue(q);
+                js("window.WR_ACT && window.WR_ACT.estado('Descargando… 0%')");
+                seguirDescarga(dm, descarga);
+            } catch (Exception e) {
+                js("window.WR_ACT && window.WR_ACT.estado(" + JSONObject.quote("No se pudo descargar: " + e.getMessage()) + ")");
+            }
+        });
+    }
+
+    private void seguirDescarga(final android.app.DownloadManager dm, final long id) {
+        main.postDelayed(() -> {
+            if (id != descarga) return;
+            try (android.database.Cursor cur = dm.query(new android.app.DownloadManager.Query().setFilterById(id))) {
+                if (cur == null || !cur.moveToFirst()) { js("window.WR_ACT && window.WR_ACT.estado('Descarga cancelada.')"); return; }
+                int st = cur.getInt(cur.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS));
+                long hecho = cur.getLong(cur.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                long total = cur.getLong(cur.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                if (st == android.app.DownloadManager.STATUS_SUCCESSFUL) {
+                    Uri u = dm.getUriForDownloadedFile(id);
+                    Intent i = new Intent(Intent.ACTION_VIEW);
+                    i.setDataAndType(u, "application/vnd.android.package-archive");
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    ctx.startActivity(i);
+                    js("window.WR_ACT && window.WR_ACT.estado('Listo: toca Actualizar en la ventana de Android.')");
+                    return;
+                }
+                if (st == android.app.DownloadManager.STATUS_FAILED) { js("window.WR_ACT && window.WR_ACT.estado('La descarga falló. Revisa tu internet y vuelve a tocar Actualizar.')"); return; }
+                if (total > 0) js("window.WR_ACT && window.WR_ACT.estado('Descargando… " + (hecho * 100 / total) + "%')");
+            } catch (Exception e) {
+                js("window.WR_ACT && window.WR_ACT.estado(" + JSONObject.quote("Error: " + e.getMessage()) + ")");
+                return;
+            }
+            seguirDescarga(dm, id);
+        }, 700);
+    }
+
     /** Vibración corta, sin marcar la burbuja (para cada mensaje). */
     @JavascriptInterface
     public void vibrar(final int ms) {
