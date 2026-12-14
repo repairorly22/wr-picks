@@ -169,7 +169,6 @@ public class BurbujaService extends Service {
         });
         wm.addView(burbuja, pb);
         crearGlobo();
-        VozLocal.preparar(this, null); // deja listo el reconocimiento propio
     }
 
     // ---- globo: mensaje corto junto a la burbuja, con las opciones para tocar ----

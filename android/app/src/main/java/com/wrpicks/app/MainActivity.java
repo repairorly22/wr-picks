@@ -23,7 +23,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle estado) {
         super.onCreate(estado);
-        VozLocal.preparar(this, null);
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#0b0e13"));
         WebSettings s = web.getSettings();

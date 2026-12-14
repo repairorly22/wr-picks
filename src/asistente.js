@@ -512,7 +512,30 @@
   // globo junto a la burbuja (APK): el mensaje y, si hay pregunta, sus opciones
   const EMPEZO = "▶ Empezó la partida", METOCA = "⭐ Me toca elegir", MIC = "🎤 Hablar", OTRA = "🎤 Otra respuesta", VOLVER = "↩ Volver al draft", EMPDRAFT = "Empezar draft", PANEL = "Abrir panel";
   const LC = { b: "Top", j: "Jg", m: "Mid", a: "ADC", s: "Sup" };
-  const NUEVO = "🔄 Nuevo draft";
+  const NUEVO = "🔄 Nuevo draft", VACIAR = "✖ Vaciar casilla", ATRAS = "↩ Menú";
+  const trozos = (l, n) => l.reduce((a, o, i) => { if (i % n === 0) a.push([]); a[a.length - 1].push(o); return a; }, []);
+  // ---- campeones más usados (por línea en tu equipo; en general para rivales) ----
+  const frec = () => Object.assign({ ali: {}, riv: {}, yo: {} }, leer("wr-frec", {}));
+  function contarUso(sl, id) {
+    const f = frec();
+    if (sl.lado === "riv") f.riv[id] = (f.riv[id] || 0) + 1;
+    else { const k = sl.l === S.rol && S.rolOk ? "yo" : "ali"; const m = (f[k][sl.l] = f[k][sl.l] || {}); m[id] = (m[id] || 0) + 1; }
+    escribir("wr-frec", f);
+  }
+  const ORDEN_T = ["S+", "S", "A+", "A", "A-", "B+", "B", "B-", "C", "D"];
+  const rangoT = (x) => { const i = ORDEN_T.indexOf(String(x || "").toUpperCase()); return i < 0 ? 99 : i; };
+  function frecuentes(sl, n) {
+    const f = frec(), disp = new Set(disponibles()), pts = {};
+    const sumar = (m, w) => { for (const [id, v] of Object.entries(m || {})) if (disp.has(id)) pts[id] = (pts[id] || 0) + v * w; };
+    if (sl.lado === "riv") sumar(f.riv, 1);
+    else { sumar(f.yo[sl.l], sl.l === S.rol ? 3 : 1); sumar(f.ali[sl.l], 1); }
+    let l = Object.keys(pts).sort((a, b) => pts[b] - pts[a]).slice(0, n);
+    if (l.length < n && sl.lado === "ali") { // sin historial: los mejores del meta en esa línea
+      const t = (window.TIERS || {})[sl.l] || {};
+      l = l.concat(Object.keys(t).filter((id) => disp.has(id) && !l.includes(id)).sort((a, b) => rangoT(t[a]) - rangoT(t[b])).slice(0, n - l.length));
+    }
+    return l;
+  }
   const LETRA_B = "🔤 Por letra", REPETIR = "🎤 Repetir", MAS = "Más ▸";
   const B = window.BUSCAR;
   // nombre del campeón → id (para poner su imagen en los botones)
@@ -561,7 +584,7 @@
       const r = sr[i], t = "R" + (i + 1) + (r ? "·" + corto(r.id) : "");
       casillas[t] = { lado: "riv", i }; return t;
     });
-    return [ali, riv, (S.yo ? [] : [METOCA]).concat([MIC, EMPEZO]), [NUEVO]];
+    return [ali, riv, (S.yo ? [] : [METOCA]).concat([EMPEZO]), [NUEVO]];
   }
   // opciones de la pregunta actual + "Empezó la partida" mientras estás en el draft
   function opcionesDe(p) {
@@ -575,14 +598,16 @@
     const p = S.pend;
     if (p) {
       const resto = S.cola.length - 1;
-      const porFila = p.clave === "letra" ? 7 : 3;
-      const ops = (p.opciones || []).reduce((a, o, i) => { if (i % porFila === 0) a.push([]); a[a.length - 1].push(o); return a; }, []);
-      if (["elige_camp", "letra", "rec"].includes(p.clave)) { ops.push(p.meta && p.meta.mas ? [MAS, LETRA_B, REPETIR] : [LETRA_B, REPETIR]); ops.push([VOLVER]); }
-      else ops.push(S.fase === "draft" && !S.t0 ? [OTRA, VOLVER] : [OTRA]);
+      const ops = p.filas ? p.filas.map((f) => f.slice()) : trozos(p.opciones || [], p.clave === "letra" ? 7 : 3);
+      if (p.clave === "letra") ops.push(casillaLlena(p.meta.sl) ? [VACIAR, VOLVER] : [VOLVER]);
+      else if (p.clave === "elige_camp") ops.push((p.meta && p.meta.mas ? [MAS] : []).concat([LETRA_B, VOLVER]));
+      else if (p.clave === "rec") ops.push([LETRA_B, VOLVER]);
+      else if (p.clave === "toque") ops.push([ATRAS]);
+      else if (S.fase === "draft" && !S.t0) ops.push([VOLVER]);
       globo((txt ? txt + "\n\n" : "") + p.texto + (resto > 0 ? `  (+${resto})` : "") + (p.def && p.dura ? `\n(si no contestas: ${p.def})` : ""), ops, restante(p));
       if (pref.hablar) V.hablar((txt ? txt + ". " : "") + p.texto);
       if (!txt) { try { if (window.AndroidWR && window.AndroidWR.aviso && aviso) window.AndroidWR.aviso(p.texto); } catch (e) {} }
-    } else if (S.fase === "draft" && !S.t0) globo(txt || "Draft: toca una casilla y di el campeón, o 🎤 para dictar varios (\"rivales Brand, Ashe\").", filasDraft());
+    } else if (S.fase === "draft" && !S.t0) globo(txt || "Draft: toca una casilla y elige el campeón. Cuando te toque elegir, toca ⭐.", filasDraft());
     else if (S.fase === "inicio" || S.fase === "fin") globo(txt || "WR Picks listo.", [[EMPDRAFT, PANEL]]);
     else globo(txt, []);
   }
@@ -754,7 +779,7 @@
   function empezarDraft() {
     archivar(null); S = nuevo("draft");
     volcarDraft(); guardar(); pintar();
-    mostrar("Draft: toca una casilla y di el campeón (o 🎤 para dictar varios). Cuando te toque, toca ⭐.");
+    mostrar("Draft: toca una casilla y elige el campeón. Cuando te toque elegir, toca ⭐.");
   }
   // después de cada cambio del draft
   function pasoDraft(salida) {
@@ -797,10 +822,18 @@
   function pedirLetra(sl) {
     limpiarCola(["elige_camp", "letra"]);
     const letras = [...new Set(disponibles().map((id) => sinAc(nom(id))[0].toUpperCase()))].sort();
-    encolar({ clave: "letra", texto: "¿Con qué letra empieza?", opciones: letras, meta: { sl }, dura: 0 }, true);
+    const fr = frecuentes(sl, 6), etq = sl.lado === "ali" ? LN[sl.l] : "Rival " + (sl.i + 1);
+    encolar({ clave: "letra", texto: fr.length ? `${etq}: toca el campeón o la letra con que empieza.` : `${etq}: ¿con qué letra empieza?`,
+      opciones: fr.map(nom).concat(letras), filas: trozos(fr.map(nom), 3).concat(trozos(letras, 7)), meta: { sl, ids: fr }, dura: 0 }, true);
+  }
+  const casillaLlena = (sl) => (sl.lado === "ali" ? (sl.l === S.rol && S.rolOk ? S.yo : S.ali[sl.l]) : slotsRiv()[sl.i]);
+  function vaciarCasilla(sl) {
+    if (sl.lado === "ali") { if (sl.l === S.rol && S.rolOk) S.yo = null; else delete S.ali[sl.l]; }
+    else { const r = slotsRiv()[sl.i]; if (r) S.riv = S.riv.filter((x) => x !== r); }
+    volcarDraft();
   }
   function opcionesLetra(sl, letra, oido, desde) {
-    const ids = B.porLetra(letra, disponibles(), oido);
+    const ids = B.porLetra(letra, disponibles(), oido).filter((id) => sinAc(nom(id))[0] === letra.toLowerCase()); // al tocar: solo esa letra
     if (!ids.length) { pedirLetra(sl); return; }
     desde = desde || 0;
     pedirCampeon(sl, `Con ${letra.toUpperCase()}: ¿cuál es?`, ids.slice(desde, desde + 9), { letra, desde, mas: ids.length > desde + 9 });
@@ -824,7 +857,7 @@
   }
   function ponerEnCasilla(sl, id) {
     limpiarCola(["elige_camp", "letra"]);
-    quitarDeTodo(id);
+    quitarDeTodo(id); contarUso(sl, id);
     if (sl.lado === "ali") {
       if (sl.l === S.rol && S.rolOk) { S.yo = id; limpiarCola(["rec", "casilla"]); }
       else S.ali[sl.l] = id;
@@ -941,7 +974,7 @@
     const rest = restante(p);
     if (p) $("#pt-preg").innerHTML = (rest ? `<div class="pt-barra"><i style="animation-duration:${p.dura}s;animation-delay:-${p.dura - rest}s"></i></div>` : "") +
       `<b>${p.texto}</b>` + opcionesDe(p).map((o) => `<button data-r="${o.replace(/"/g, "&quot;")}" class="${o === p.def ? "def" : ""}${idDeNombre(o) ? " camp" : ""}">${idDeNombre(o) ? UI.img(idDeNombre(o)) : ""}${o}</button>`).join("") +
-      (["elige_camp", "letra", "rec"].includes(p.clave) ? [p.meta && p.meta.mas ? MAS : null, LETRA_B, REPETIR].filter(Boolean).map((o) => `<button data-r="${o}">${o}</button>`).join("") : "") +
+      (p.clave === "elige_camp" || p.clave === "rec" ? [p.meta && p.meta.mas ? MAS : null, LETRA_B].filter(Boolean).map((o) => `<button data-r="${o}">${o}</button>`).join("") : p.clave === "letra" && casillaLlena(p.meta.sl) ? `<button data-r="${VACIAR}">${VACIAR}</button>` : p.clave === "toque" ? `<button data-r="${ATRAS}">${ATRAS}</button>` : "") +
       (S.cola.length > 1 ? `<ol class="pt-cola">${S.cola.slice(1).map((q) => `<li>${q.texto.replace(/</g, "&lt;")}</li>`).join("")}</ol>` : "") +
       `<button data-saltar="1" class="pt-saltar">Saltar</button>`;
     $("#pt-chat").innerHTML = S.chat.slice(-40).map((m) => `<p class="${m.q === "u" ? "tu" : "asis"}">${m.t != null ? `<i>${mmss(m.t)}</i> ` : ""}${m.texto.replace(/</g, "&lt;")}</p>`).join("");
@@ -1003,6 +1036,7 @@
   function detalles() {
     sincronizar();
     if (S.fase === "draft" && !S.t0) { S.menu = false; return mostrar(""); }
+    if (S.fase === "partida" || S.t0) return menuPartida();
     const l = [];
     const s = semaforo(); if (s) l.push((s.color === "verde" ? "🟢 " : s.color === "rojo" ? "🔴 " : "🟡 ") + s.razon);
     if (S.t0) l.push("⏱ " + mmss(reloj()) + (proximoObjetivo() ? ` · ${TN[proximoObjetivo().o]} ${proximoObjetivo().sale - reloj() <= 0 ? "ya" : "en " + mmss(proximoObjetivo().sale - reloj())}` : ""));
@@ -1017,11 +1051,131 @@
     S.menu = true;
     globo(l.join("\n") || "Toca la burbuja para hablar.", ops);
   }
+  // ---------- partida por toques ----------
+  const T = { FLASH: "⚡ Gastó Flash", ULTI: "💥 Gastó ulti", OTROH: "✨ Otro hechizo", MURIO: "☠ Murió rival", BASER: "🏠 Rival a base", MURIOA: "🩸 Murió aliado",
+    MORI: "💀 Morí", COMPRE: "🛒 Fui a base", JUNGLA: "👁 Vi su jungla", MAPA: "🗺 Mapa", OBJ: "🐉 Objetivos", RELOJ: "⏱ Reloj" };
+  const SUMS_ES = { "Ignición": "Ignite", "Curar": "Heal", "Barrera": "Barrier", "Fantasmal": "Ghost", "Extenuación": "Exhaust", "Limpiar": "Cleanse", "Teleportar": "Teleport", "Golpe": "Smite" };
+  const LADO_MAPA = { Top: "b", Mid: "m", Bot: "a" };
+  const accion = (tipo, x) => Object.assign({ tipo, campeon: null, rol: null, lado: null, valor: null, texto: null }, x || {});
+  function estadoCorto() {
+    const l = [];
+    const s = semaforo(); if (s) l.push((s.color === "verde" ? "🟢 " : s.color === "rojo" ? "🔴 " : "🟡 ") + s.razon);
+    if (S.t0) { const po = proximoObjetivo(); l.push("⏱ " + mmss(reloj()) + (po ? ` · ${TN[po.o]} ${po.sale - reloj() <= 0 ? "ya" : "en " + mmss(po.sale - reloj())}` : "")); }
+    const tm = [];
+    for (const [id, hs] of Object.entries(S.sums)) for (const [h, at] of Object.entries(hs)) if (at > ahora()) tm.push(`${corto(id)} sin ${NH[h] || h} ${mmss((at - ahora()) / 1000)}`);
+    for (const [id, at] of Object.entries(S.ultis)) if (at > ahora()) tm.push(`${corto(id)} sin ulti ${mmss((at - ahora()) / 1000)}`);
+    for (const [id, at] of Object.entries(S.muertos)) if (at > ahora()) tm.push(`${corto(id)} muerto ${Math.ceil((at - ahora()) / 1000)}s`);
+    if (tm.length) l.push(tm.join(" · "));
+    return l.join("\n");
+  }
+  function menuPartida(txt) {
+    limpiarCola(["toque"]);
+    S.menu = "partida";
+    const filas = [[T.FLASH, T.ULTI, T.OTROH], [T.MURIO, T.BASER, T.MURIOA], [T.MORI, T.COMPRE, T.JUNGLA], [T.MAPA, T.OBJ, T.RELOJ],
+      ["¿Peleo?", "¿Qué hago?", "¿Qué compro?"], ["Terminar partida", NUEVO, PANEL]];
+    if (S.pend) filas.unshift(["❓ " + S.pend.texto.slice(0, 40)]);
+    globo((txt ? txt + "\n\n" : "") + (estadoCorto() || "¿Qué pasó?"), filas);
+    guardar();
+  }
+  // un paso del menú: pregunta con botones que no se vence sola
+  function paso(texto, opciones, meta, filas) {
+    limpiarCola(["toque"]); S.menu = false;
+    encolar({ clave: "toque", texto, opciones, filas: filas || null, meta, dura: 0 }, true);
+    guardar(); mostrar("");
+  }
+  function pedirRival(texto, acc) {
+    const ids = S.riv.map((r) => r.id);
+    if (!ids.length) return menuPartida("No hay rivales anotados. Agrégalos en el draft (🔄 Nuevo draft) o en el panel.");
+    const rv = rivalDeLinea(); ids.sort((a, b) => (b === rv) - (a === rv)); // tu rival de línea primero
+    paso(texto, ids.map(nom), { p: "camp", acc, ids });
+  }
+  function pedirAliado(texto, acc) {
+    const ids = Object.values(aliadosPorLinea()).filter((id) => id && id !== S.yo);
+    if (!ids.length) return hacer(T.MURIOA, [accion(acc.tipo)]);
+    paso(texto, ids.map(nom), { p: "camp", acc, ids });
+  }
+  // aplica lo tocado como si lo hubieras dicho y muestra la respuesta
+  function hacer(etiqueta, acciones, extra) {
+    limpiarCola(["toque"]); S.menu = false;
+    conOcupado(() => { S.chat.push({ q: "u", texto: "(toque) " + etiqueta, t: reloj(), h: ahora() }); evento("toque", { etiqueta }); return ejecutar(etiqueta, acciones, extra || "", null); });
+  }
+  function ajustarReloj(seg) {
+    if (!S.t0) { const s = { txt: [] }; empezarReloj(Math.max(0, seg), s); return; }
+    S.t0 = Math.min(ahora(), S.t0 - seg * 1000); iniciarObjetivos();
+  }
+  function pasoReloj() {
+    const ops = ["−1 min", "−30 s", "−10 s", "+10 s", "+30 s", "+1 min", "Poner 0:00"];
+    paso(`Reloj de la partida: ${S.t0 ? mmss(reloj()) : "sin empezar"}. Corrígelo con los botones.`, ops, { p: "reloj" }, [ops.slice(0, 3), ops.slice(3, 6), [ops[6]]]);
+  }
+  function toque(op) {
+    const p = S.pend && S.pend.clave === "toque" ? S.pend : null;
+    if (op === ATRAS) return menuPartida();
+    if (!p) { // menú principal
+      switch (op) {
+        case T.FLASH: return pedirRival("¿Quién gastó Flash?", accion("hechizo_rival", { texto: "Flash" }));
+        case T.ULTI: return pedirRival("¿Quién gastó la ulti?", accion("ulti_rival"));
+        case T.OTROH: return paso("¿Qué hechizo?", Object.keys(SUMS_ES), { p: "hechizo" });
+        case T.MURIO: return pedirRival("¿Quién murió?", accion("muere_rival"));
+        case T.BASER: return pedirRival("¿Quién se fue a base?", accion("rival_base"));
+        case T.MURIOA: return pedirAliado("¿Qué aliado murió?", accion("muere_aliado"));
+        case T.MORI: return hacer(op, [accion("muero")]);
+        case T.COMPRE: return hacer(op, [accion("base")]);
+        case T.JUNGLA: return paso("¿Dónde viste a su jungla?", ["En mi línea", "Arriba", "Medio", "Abajo"], { p: "jungla" });
+        case T.MAPA: return paso("¿Qué cambió en el mapa?", ["Torre de ellos", "Torre nuestra", "Inhibidor de ellos", "Inhibidor nuestro"], { p: "mapa" }, [["Torre de ellos", "Torre nuestra"], ["Inhibidor de ellos", "Inhibidor nuestro"]]);
+        case T.OBJ: return paso("¿Qué objetivo?", ["Dragón", "Heraldo", "Barón", "Anciano", "⏱ Corregir aparición"], { p: "obj" }, [["Dragón", "Heraldo"], ["Barón", "Anciano"], ["⏱ Corregir aparición"]]);
+        case T.RELOJ: return pasoReloj();
+      }
+      return false;
+    }
+    const m = p.meta;
+    switch (m.p) {
+      case "camp": { const i = p.opciones.indexOf(op); if (i < 0) return false; const a = Object.assign({}, m.acc, { campeon: m.ids[i] }); return hacer(op, [a]); }
+      case "hechizo": return pedirRival(`¿Quién gastó ${op}?`, accion("hechizo_rival", { texto: SUMS_ES[op] || "Flash" }));
+      case "jungla": return hacer("Jungla " + op, [accion("visto", { rol: "j", texto: op === "En mi línea" ? "mi_linea" : sinAc(op).toLowerCase() })]);
+      case "mapa": return paso(`${op}: ¿en qué línea?`, ["Top", "Mid", "Bot"], { p: "mapa_l", que: op });
+      case "mapa_l": {
+        const torre = /torre/i.test(m.que), deEllos = /ellos/.test(m.que);
+        if (torre) return paso(`${m.que} en ${op}: ¿cuál?`, ["1ª torre", "2ª torre", "Torre de base"], { p: "mapa_t", que: m.que, l: op });
+        S.mapa = S.mapa || { aliado: {}, rival: {} };
+        (S.mapa[deEllos ? "rival" : "aliado"])["inhib_" + LADO_MAPA[op]] = reloj();
+        const vuelve = reloj() != null ? ` Vuelve a aparecer ~${mmss(reloj() + 240)}.` : "";
+        return hacer(`Inhibidor ${deEllos ? "de ellos" : "nuestro"} ${op}`, [],
+          deEllos ? `Inhibidor de ${op} de ellos caído: nuestros súper súbditos empujan ${op}. Aprovechen para presionar otra línea o ir a Barón/Dragón.${vuelve}`
+            : `Perdieron el inhibidor de ${op}: salen súper súbditos de ellos por ahí. Despejen esa oleada antes de pelear objetivos.${vuelve}`);
+      }
+      case "mapa_t": {
+        const deEllos = /ellos/.test(m.que), n = op === "Torre de base" ? 3 : parseInt(op, 10);
+        S.mapa = S.mapa || { aliado: {}, rival: {} };
+        (S.mapa[deEllos ? "rival" : "aliado"])[LADO_MAPA[m.l]] = Math.max(n, (S.mapa[deEllos ? "rival" : "aliado"])[LADO_MAPA[m.l]] || 0);
+        return hacer(`${m.que} ${m.l} ${op}`, [accion("torre", { lado: deEllos ? "aliado" : "rival" })], `${m.que} de ${m.l} (${op}) caída.`);
+      }
+      case "obj":
+        if (op === "⏱ Corregir aparición") return paso("¿Qué objetivo corrijo?", ["Dragón", "Heraldo", "Barón"], { p: "obj_t" });
+        return paso(`${op}: ¿quién lo tomó?`, ["Nosotros", "Ellos"], { p: "obj_l", o: op });
+      case "obj_l": { const o = { "Dragón": "dragon", "Heraldo": "heraldo", "Barón": "baron", "Anciano": "anciano" }[m.o]; return hacer(`${m.o} ${op}`, [accion("objetivo", { texto: o, lado: op === "Nosotros" ? "aliado" : "rival" })]); }
+      case "obj_t": return paso(`${op}: ¿en cuánto aparece?`, ["Ya está", "30 s", "1 min", "2 min", "3 min", "4 min"], { p: "obj_en", o: op });
+      case "obj_en": { const o = { "Dragón": "dragon", "Heraldo": "heraldo", "Barón": "baron" }[m.o]; const s = op === "Ya está" ? 0 : /min/.test(op) ? parseInt(op, 10) * 60 : parseInt(op, 10); return hacer(`${m.o} en ${op}`, [accion("objetivo_en", { texto: o, valor: s })]); }
+      case "reloj": {
+        const d = { "−1 min": -60, "−30 s": -30, "−10 s": -10, "+10 s": 10, "+30 s": 30, "+1 min": 60 }[op];
+        if (op === "Poner 0:00") { const s = { txt: [] }; empezarReloj(0, s); } else if (d != null) ajustarReloj(d); else return false;
+        guardar(); pintar(); return pasoReloj();
+      }
+    }
+    return false;
+  }
+  // tocar la burbuja: en el draft muestra las casillas; en partida, el menú de toques
+  function tocarBurbuja() {
+    sincronizar();
+    if (S.fase === "partida" || S.t0) return menuPartida();
+    mostrar("");
+  }
   // responder (botones de la app o del globo)
-  function tocarCasilla(sl) { S.slot = sl; guardar(); escuchar(); }
+  function tocarCasilla(sl) { S.slot = null; S.menu = false; pedirLetra(sl); guardar(); pintar(); mostrar(""); }
   function responder(opcion, auto) {
     sincronizar();
     if (casillas[opcion] && S.fase === "draft" && !(S.pend && (S.pend.opciones || []).includes(opcion))) { S.menu = false; return tocarCasilla(casillas[opcion]); }
+    if ((S.menu === "partida" || (S.pend && S.pend.clave === "toque")) && toque(opcion) !== false) return;
+    if (opcion.startsWith("❓ ")) { S.menu = false; return mostrar(""); }
     const p0 = S.pend;
     if (p0 && ["elige_camp", "letra", "rec"].includes(p0.clave)) {
       const sl = (p0.meta && p0.meta.sl) || { lado: "ali", l: S.rol };
@@ -1029,6 +1183,9 @@
       if (opcion === LETRA_B) { S.menu = false; quitarPendiente(p0); pedirLetra(sl); return listo(); }
       if (opcion === REPETIR) { S.menu = false; quitarPendiente(p0); return tocarCasilla(sl); }
       if (opcion === MAS && p0.meta) { S.menu = false; opcionesLetra(sl, p0.meta.letra, "", (p0.meta.desde || 0) + 9); return listo(); }
+      if (opcion === VACIAR) { S.menu = false; quitarPendiente(p0); vaciarCasilla(sl); return listo((sl.lado === "ali" ? LN[sl.l] : "Rival " + (sl.i + 1)) + " vacía."); }
+      if (p0.clave === "letra" && (p0.meta.ids || []).map(nom).includes(opcion)) { S.menu = false; quitarPendiente(p0); return listo(ponerEnCasilla(sl, p0.meta.ids[(p0.meta.ids || []).map(nom).indexOf(opcion)])); }
+      if (p0.clave === "rec" && idDeNombre(opcion)) { S.menu = false; quitarPendiente(p0); return listo(ponerEnCasilla(sl, idDeNombre(opcion))); }
       if (p0.clave === "letra" && p0.opciones.includes(opcion)) { S.menu = false; quitarPendiente(p0); opcionesLetra(sl, opcion.toLowerCase(), ""); return listo(); }
       if (p0.clave === "elige_camp") { const i = p0.opciones.indexOf(opcion); if (i >= 0) {
         S.menu = false; quitarPendiente(p0);
@@ -1041,7 +1198,7 @@
     }
     if (opcion === METOCA) { S.menu = false; meToca(); guardar(); pintar(); return; }
     if (opcion === MIC || opcion === OTRA) { S.menu = false; S.slot = null; if (opcion === MIC) limpiarCola(["elige_camp", "letra"]); return escuchar(); }
-    if (opcion === VOLVER) { S.menu = false; limpiarCola(["rec", "casilla"]); guardar(); pintar(); return mostrar(""); }
+    if (opcion === VOLVER) { S.menu = false; limpiarCola(["rec", "casilla", "letra", "elige_camp"]); guardar(); pintar(); return mostrar(""); }
     if (opcion === EMPDRAFT || opcion === NUEVO || /^nuevo draft$/i.test(opcion)) { S.menu = false; empezarDraft(); return; }
     if (opcion === PANEL) { S.menu = false; try { window.AndroidWR.panel(true); } catch (e) {} return; }
     if (opcion === EMPEZO || (S.menu && opcion === "Empezó (0:00)")) { S.menu = false; if (S.pend && S.pend.clave === "carga") quitarPendiente(); arrancar(); return; }
@@ -1162,7 +1319,7 @@
   window.ASISTENTE = {
     abrir() { sincronizar(); pintar(); pintarNativo(); },
     avisoNativo(t) { decir(t, { callado: true }); $("#pt-cfg-msg").textContent = t; guardar(); pintar(); },
-    escuchar, procesar, responder, detalles, empezarDraft, micColgado,
+    escuchar: tocarBurbuja, escucharVoz: escuchar, toque, procesar, responder, detalles, empezarDraft, micColgado,
     estado: () => S,
     _test: { aplicar, pelea, compra, objetivo, queHago, plan, semaforo, recomendados, nuevo: () => { S = nuevo(); guardar(); } },
   };

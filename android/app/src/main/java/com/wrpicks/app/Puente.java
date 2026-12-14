@@ -24,10 +24,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
-
-import org.vosk.Recognizer;
-
-import org.vosk.android.SpeechService;
 import java.util.Locale;
 
 /**
@@ -73,87 +69,7 @@ public class Puente {
     private int reintentos = 0;
 
     @JavascriptInterface
-    public void escuchar(final String idioma) { escucharCon(idioma, "local"); }
-
-    /** motor: "local" (Vosk, en el teléfono; funciona con el juego en pantalla) o "google". */
-    @JavascriptInterface
-    public void escucharCon(final String idioma, final String motor) { escucharG(idioma, motor, null); }
-
-    /** Igual, con una lista cerrada de palabras (JSON) para el reconocimiento propio. */
-    @JavascriptInterface
-    public void escucharG(final String idioma, final String motor, final String gramatica) {
-        reintentos = 0;
-        if (!tieneMic()) { iniciar(idioma, false); return; } // pide el permiso por el camino de siempre
-        if ("google".equals(motor)) { iniciar(idioma, false); return; }
-        main.post(() -> { try { if (tts != null) tts.stop(); } catch (Exception e) { } });
-        mic(true);
-        VozLocal.preparar(ctx, (modelo, err) -> {
-            if (modelo == null) {
-                js("window.VOZ_ANDROID && window.VOZ_ANDROID.aviso && window.VOZ_ANDROID.aviso(" + JSONObject.quote(err + " Uso el de Google.") + ")");
-                iniciar(idioma, false);
-                return;
-            }
-            escucharLocal(modelo, gramatica);
-        });
-    }
-
-    @JavascriptInterface
-    public boolean vozLocalLista() { return VozLocal.lista(); }
-
-    // ---- reconocimiento propio (Vosk) ----
-    private SpeechService ss;
-    private Recognizer recLocal;
-    private boolean finLocal;
-
-    private void pararLocal() {
-        try { if (ss != null) { ss.stop(); ss.shutdown(); } } catch (Exception e) { }
-        try { if (recLocal != null) recLocal.close(); } catch (Exception e) { }
-        ss = null; recLocal = null;
-    }
-
-    private static ArrayList<String> textos(String json) {
-        ArrayList<String> l = new ArrayList<>();
-        try {
-            JSONObject o = new JSONObject(json);
-            JSONArray alt = o.optJSONArray("alternatives");
-            if (alt != null) for (int k = 0; k < alt.length(); k++) { String t = alt.getJSONObject(k).optString("text", "").trim(); if (!t.isEmpty() && !l.contains(t)) l.add(t); }
-            String t = o.optString("text", "").trim();
-            if (!t.isEmpty() && !l.contains(t)) l.add(0, t);
-        } catch (Exception e) { }
-        return l;
-    }
-
-    private void escucharLocal(final org.vosk.Model modelo, final String gramatica) {
-        main.post(() -> {
-            pararLocal();
-            finLocal = false; parcial = "";
-            try {
-                recLocal = gramatica == null || gramatica.isEmpty() ? new Recognizer(modelo, 16000f) : new Recognizer(modelo, 16000f, gramatica);
-                recLocal.setMaxAlternatives(5);
-                ss = new SpeechService(recLocal, 16000f);
-                ss.startListening(new org.vosk.android.RecognitionListener() {
-                    private void terminar(ArrayList<String> l, String err) {
-                        if (finLocal) return; finLocal = true;
-                        main.post(Puente.this::pararLocal);
-                        if (l != null && !l.isEmpty()) entregar(l);
-                        else if (!parcial.isEmpty()) { ArrayList<String> p = new ArrayList<>(); p.add(parcial); entregar(p); }
-                        else error(err);
-                    }
-                    public void onPartialResult(String h) {
-                        try { String t = new JSONObject(h).optString("partial", "").trim(); if (!t.isEmpty()) { parcial = t; js("window.VOZ_ANDROID && window.VOZ_ANDROID.parcial(" + JSONObject.quote(t) + ")"); } } catch (Exception e) { }
-                    }
-                    public void onResult(String h) { ArrayList<String> l = textos(h); if (!l.isEmpty()) terminar(l, null); }
-                    public void onFinalResult(String h) { terminar(textos(h), "No te escuché. Toca la burbuja y habla apenas se ponga roja."); }
-                    public void onError(Exception e) { terminar(null, "Error del micrófono: " + e.getMessage()); }
-                    public void onTimeout() { terminar(null, "No te escuché. Toca la burbuja y habla apenas se ponga roja."); }
-                }, 12000); // corta solo al callarte; tocar la burbuja otra vez termina antes
-                mic(true);
-            } catch (Exception e) {
-                pararLocal();
-                error("No se pudo abrir el micrófono: " + e.getMessage());
-            }
-        });
-    }
+    public void escuchar(final String idioma) { reintentos = 0; iniciar(idioma, false); }
 
     // códigos de error que suelen ser del servicio de Google (no tuyos): se reintenta una vez con un reconocedor nuevo
     private static boolean errorServicio(int c) { return c == 4 || c == 5 || c == 8 || c == 11 || c == 10; }
@@ -236,10 +152,7 @@ public class Puente {
 
     @JavascriptInterface
     public void detener() {
-        main.post(() -> {
-            try { if (rec != null) rec.stopListening(); } catch (Exception e) { }
-            try { if (ss != null) ss.stop(); } catch (Exception e) { } // da el resultado de lo oído hasta ahora
-        });
+        main.post(() -> { try { if (rec != null) rec.stopListening(); } catch (Exception e) { } });
     }
 
     @JavascriptInterface
@@ -368,7 +281,6 @@ public class Puente {
     public boolean burbujaActiva() { return BurbujaService.activa; }
 
     public void cerrar() {
-        pararLocal();
         try { if (rec != null) rec.destroy(); } catch (Exception e) { }
         try { if (tts != null) tts.shutdown(); } catch (Exception e) { }
     }
