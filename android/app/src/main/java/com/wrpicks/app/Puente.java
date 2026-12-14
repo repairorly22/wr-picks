@@ -33,6 +33,8 @@ import java.util.Locale;
 public class Puente {
     public interface Aviso { void aviso(String texto); }
     public interface Globo { void globo(String texto, String[] opciones); }
+    public interface Bandera { void cambio(boolean on); }
+    public interface Texto { void cambio(String t); }
 
     private final Context ctx;
     private final WebView web;
@@ -44,6 +46,9 @@ public class Puente {
     private String ttsPendiente = null;
     public Aviso alAvisar;
     public Globo alGlobo;
+    public Bandera alMic, alPanel;
+    public Texto alSemaforo;
+    private void mic(final boolean on) { if (alMic != null) main.post(() -> alMic.cambio(on)); }
 
     public Puente(Context ctx, WebView web, Activity act) {
         this.ctx = ctx;
@@ -54,7 +59,7 @@ public class Puente {
     private void js(final String codigo) {
         main.post(() -> { try { web.evaluateJavascript(codigo, null); } catch (Exception e) { } });
     }
-    private void error(String m) { js("window.VOZ_ANDROID && window.VOZ_ANDROID.error(" + JSONObject.quote(m) + ")"); }
+    private void error(String m) { mic(false); js("window.VOZ_ANDROID && window.VOZ_ANDROID.error(" + JSONObject.quote(m) + ")"); }
 
     private boolean tieneMic() {
         return Build.VERSION.SDK_INT < 23 || ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
@@ -91,7 +96,7 @@ public class Puente {
                         error(m);
                     }
                     public void onResults(Bundle b) {
-                        if (fin) return; fin = true;
+                        if (fin) return; fin = true; mic(false);
                         ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                         JSONArray a = new JSONArray();
                         if (l != null) for (String s : l) a.put(s);
@@ -109,6 +114,7 @@ public class Puente {
                 i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                 i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
                 rec.startListening(i);
+                mic(true);
             } catch (Exception e) { error("Error de voz: " + e.getMessage()); }
         });
     }
@@ -183,6 +189,17 @@ public class Puente {
         final String[] ops = op;
         main.post(() -> alGlobo.globo(texto, ops));
     }
+
+    /** Color del semáforo de pelea en el borde de la burbuja (verde, amarillo, rojo, gris, ninguno). */
+    @JavascriptInterface
+    public void semaforo(final String color) { if (alSemaforo != null) main.post(() -> alSemaforo.cambio(color)); }
+
+    /** Abre o cierra el panel completo de la burbuja. */
+    @JavascriptInterface
+    public void panel(final boolean ver) { if (alPanel != null) main.post(() -> alPanel.cambio(ver)); }
+
+    @JavascriptInterface
+    public void escuchaFin() { mic(false); }
 
     @JavascriptInterface
     public boolean burbujaActiva() { return BurbujaService.activa; }

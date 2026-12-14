@@ -439,3 +439,10 @@ body.mini .pt-msg { font-size: 15px; }
 body.mini .pt-mic { width: 64px; height: 64px; }
 .pt-aviso { background: #2a1416; border: 1px solid #e5484d; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 14px; line-height: 1.35; }
 .pt-aviso a { display: block; margin-top: 8px; text-align: center; padding: 10px; text-decoration: none; }
+.pt-sem { margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; font-weight: 700; font-size: 14px; border: 1px solid; }
+.pt-sem.verde { background: #10261a; border-color: #3ba55c; color: #7ddc98; }
+.pt-sem.amarillo { background: #2a2410; border-color: #d6a62a; color: #f2cf6b; }
+.pt-sem.rojo { background: #2a1416; border-color: #e5484d; color: #ff9a9d; }
+.pt-sem.gris { background: #1d2530; border-color: #364152; color: var(--sub); }
+.pt-cola { width: 100%; margin: 6px 0 0; padding-left: 20px; font-size: 12px; color: var(--sub); }
+.pt-preg .pt-saltar { flex: none; min-width: 0; padding: 6px 10px; font-size: 12px; background: none; border-color: #364152; color: var(--sub); }

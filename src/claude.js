@@ -51,7 +51,8 @@
   const TIPOS = ["aliado", "rival", "yo", "mi_rol", "ban", "quitar", "inicio", "reloj", "nueva", "fin",
     "hechizo_rival", "hechizo_rival_listo", "hechizo_mio", "ulti_rival", "ulti_rival_lista", "ulti_mia", "ulti_mia_lista",
     "muere_rival", "muero", "volvio", "falta", "visto", "objetivo", "objetivo_hora", "base",
-    "mi_vida", "mi_oro", "mi_nivel", "rival_vida", "rival_nivel", "pregunta", "respuesta"];
+    "mi_vida", "mi_oro", "mi_nivel", "rival_vida", "rival_nivel", "pregunta", "respuesta",
+    "orden_pick", "objetivo_en", "rival_base", "muere_aliado", "torre", "item_rival", "runa", "oro_equipo"];
   const PREGUNTA = { pregunta_texto: { type: "string" }, opciones: { type: "array", items: { type: "string" } } };
   const ESQUEMA = {
     type: "object", additionalProperties: false, required: ["acciones", "respuesta", "pregunta_texto", "opciones", "aprendidos"],
@@ -80,16 +81,20 @@ Tu trabajo: (1) convertir lo que dice en ACCIONES para la app, (2) responder tú
 ${ESTILO}
 
 Acciones (campos sin usar en null). campeon = id del catálogo. rol: b=top/barón, j=jungla, m=mid, a=ADC/tirador, s=soporte.
-- Draft: aliado(campeon, rol, lado="aliado") | rival(campeon, rol si lo dice; también para corregir la línea de un rival ya anotado) | yo(campeon, rol): "yo soy/juego X" | mi_rol(rol) | ban(campeon) | quitar(campeon).
+- Draft: aliado(campeon, rol, lado="aliado") | rival(campeon, rol si lo dice; también para corregir la línea de un rival ya anotado) | yo(campeon, rol): "yo elijo/soy X" | mi_rol(rol): "me tocó top" | orden_pick(texto = primero|medio|ultimo): cuándo elige | ban(campeon) | quitar(campeon).
 - Partida: inicio (empezó la partida, reloj en 0:00) | reloj(valor = segundos del reloj del juego) | nueva (otra partida o remake) | fin(texto "gane"/"perdi").
-- hechizo_rival(campeon, texto = Flash|Ignite|Ghost|Exhaust|Barrier|Heal|Cleanse|Teleport|Smite): el rival lo GASTÓ. hechizo_rival_listo: lo tiene de nuevo. hechizo_mio(texto): gasté el mío.
+- RETRASO: el jugador cuenta las cosas tarde. En hechizo_rival, ulti_rival, muere_rival, muere_aliado y rival_base pon en "valor" los segundos que pasaron si los dice ("hace 30 segundos" = 30, "hace rato" = 25); si no, null (la app asume unos segundos).
+- hechizo_rival(campeon, o rol="j" si dice "la jungla", texto = Flash|Ignite|Ghost|Exhaust|Barrier|Heal|Cleanse|Teleport|Smite): un rival lo GASTÓ (de cualquier línea). hechizo_rival_listo: lo tiene de nuevo. hechizo_mio(texto): gasté el mío.
 - ulti_rival(campeon): gastó la ulti. ulti_rival_lista(campeon). ulti_mia: gasté la mía. ulti_mia_lista.
-- muere_rival(campeon): murió/lo mataron. muero: yo morí (campeon = quien me mató, si lo dice). volvio(campeon): reapareció/volvió a la línea. falta(campeon): no se le ve.
+- muere_rival(campeon o rol): murió un rival. muere_aliado(campeon o rol): murió un aliado ("Lux mató a nuestro mid" = muere_aliado rol m). muero: yo morí (campeon = quien me mató). rival_base(campeon): el rival se fue a base.
+- torre(lado = aliado si la tumbamos nosotros / rival si nos la tumbaron). item_rival(campeon, texto = nombre del objeto en inglés de Wild Rift, ej. "Trinity Force"): ya lo completó. runa(campeon, texto = runa clave). oro_equipo(texto = arriba|parejo|abajo, valor = diferencia si la dice). volvio(campeon): reapareció/volvió a la línea. falta(campeon): no se le ve.
 - visto(campeon o rol "j" si dice "la jungla", texto = arriba|abajo|medio|mi_linea): dónde se le vio.
-- objetivo(texto = dragon|heraldo|baron|anciano, lado = aliado si lo tomamos / rival si ellos): se tomó un objetivo. objetivo_hora(texto, valor = segundos del reloj en que aparece).
+- objetivo(texto = dragon|heraldo|baron|anciano, lado = aliado si lo tomamos / rival si ellos): se tomó un objetivo. objetivo_hora(texto, valor = segundos del reloj en que aparece) | objetivo_en(texto, valor = segundos que faltan): "el dragón aparece en 2:30" = objetivo_en dragon 150. reloj(valor): "el tiempo va en 12 30" = 750.
 - base: voy a base. mi_vida(valor 0..1) | mi_oro(valor) | mi_nivel(valor) | rival_vida(campeon, valor 0..1) | rival_nivel(campeon, valor).
 - pregunta(texto = pelea|compra|objetivo|que_hago|plan, campeon si pregunta por alguien): una de las preguntas de la app; la app calcula con su simulador y después tú das la decisión final. Para cualquier otra pregunta NO uses esta acción: contéstala tú en "respuesta".
-- respuesta(texto = la opción elegida, ej. si|no|nose|arriba|abajo|llena|media|poca): contesta la pregunta pendiente de la app.
+- respuesta(texto = la opción elegida, tal como aparece en las opciones o si|no|no se): contesta la PRIMERA pregunta pendiente de la app.
+
+La app guía por fases (draft → partida → fin) y tiene su propia lista de preguntas pendientes (las ves en el estado). Tu pregunta en "pregunta_texto" debe aportar algo que la app no pregunta ya; no repitas sus preguntas. En el draft, si el jugador aún no elige, recomienda entre los "Recomendados por el simulador" (puedes razonar sobre ellos) y deja que la app muestre los botones.
 
 Reglas: una acción por cada dato. "Mi equipo …" = aliados; "equipo contrario/rivales/ellos …" = rivales. Si un nombre no está en el catálogo, elige el más parecido por sonido. Si solo eran datos, "respuesta" puede ser vacía (la app confirma). En "aprendidos" pon cada expresión del texto que NO es el nombre exacto y que tradujiste a un campeón (ej. {"expresion":"maestro yi","id":"masteryi"}).
 

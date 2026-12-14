@@ -110,6 +110,34 @@
     return null;
   }
 
+  // duración: "2:30", "2 30", "1 minuto", "un minuto y medio", "40 segundos"
+  function duracion(txt) {
+    let m = txt.match(/(\d{1,2})\s*[:.]\s*(\d{2})/); if (m) return +m[1] * 60 + +m[2];
+    m = txt.match(/\b(\d{1,2})\s+(\d{1,2})\b(?!\s*(de )?oro)/); if (m && +m[2] < 60) return +m[1] * 60 + +m[2];
+    const n = (w) => (/^\d+$/.test(w) ? +w : NUM[w]);
+    m = txt.match(/\b(\d+|[a-z]+)\s+minutos?(\s+y\s+(medio|\d+|[a-z]+)(\s+segundos?)?)?/);
+    if (m && n(m[1]) != null) return n(m[1]) * 60 + (m[3] ? (m[3] === "medio" ? 30 : n(m[3]) || 0) : 0);
+    m = txt.match(/\b(\d+|[a-z]+)\s+segundos?/); if (m && n(m[1]) != null) return n(m[1]);
+    return null;
+  }
+  // "hace 30 segundos", "hace rato": cuánto antes pasó lo que cuentas
+  function retrasoEn(txt) {
+    const m = txt.match(/\bhace\s+(?:como\s+|unos\s+)?(\d+|[a-z]+)\s+segundos?/); if (m) { const v = /^\d+$/.test(m[1]) ? +m[1] : NUM[m[1]]; if (v != null) return v; }
+    if (/\bhace (un )?rato\b/.test(txt)) return 25;
+    if (/\bhace (un )?minuto\b/.test(txt)) return 60;
+    if (/\b(justo ahora|ahorita|recien|ahora mismo)\b/.test(txt)) return 2;
+    return null;
+  }
+  // "el tiempo va en 12 30", "vamos en el minuto 8", "estamos en 5:20"
+  function tiempoPartida(txt) {
+    const m = txt.match(/\b(?:el tiempo|la partida|el reloj|vamos|estamos|va|llevamos|van)\s+(?:va\s+)?(?:en\s+|por\s+)?(?:el\s+)?(?:minuto\s+)?(\d{1,2})(?:\s*[:.]\s*|\s+y\s+|\s+)?(\d{1,2})?\b(?!\s*(de )?oro|\s*(arriba|abajo))/);
+    if (m && +m[1] <= 60) return +m[1] * 60 + (m[2] ? +m[2] : 0);
+    return null;
+  }
+  const RUNAS_ES = { conquistador: "Conquistador", electrocutar: "Electrocutar", "pies veloces": "Pies veloces", "garras del inmortal": "Garras del inmortal", agarre: "Garras del inmortal",
+    "ritmo letal": "Ritmo letal", "cometa arcano": "Cometa arcano", cometa: "Cometa arcano", aery: "Invocar a Aery", "fase arrolladora": "Fase arrolladora", "cosecha oscura": "Cosecha oscura",
+    "primer golpe": "Primer golpe", replica: "Réplica", "aumento glacial": "Aumento glacial", guardian: "Guardián", "lluvia de cuchillas": "Lluvia de cuchillas", conqueror: "Conquistador", electrocute: "Electrocutar" };
+
   // ---------- intérprete ----------
   function interpretar(texto, ctx) {
     ctx = ctx || {};
@@ -130,6 +158,8 @@
       lado = r.lado; draftCtx = draftCtx || r.draft;
       acciones.push(...r.acciones); dudas.push(...r.dudas);
     }
+    const ret = retrasoEn(t0);
+    if (ret != null) for (const a of acciones) if (["hechizo_rival", "ulti_rival", "muere_rival", "rival_base", "muere_aliado"].includes(a.tipo) && a.valor == null) a.valor = ret;
     const conf = acciones.length ? Math.max(0.3, 1 - dudas.length * 0.25) : 0;
     return { acciones, dudas, confianza: conf };
   }
@@ -152,11 +182,11 @@
     const usados = new Set(); camps.forEach((c) => { for (let k = c.i; k < c.j; k++) usados.add(k); });
     const tiene = (re) => re.test(cl);
     // marcadores de lado
-    if (tiene(/\b(mi equipo|mis aliados|aliados?|nosotros|nuestro equipo|en mi team|mi team|de mi lado|conmigo)\b/)) { lado = "aliado"; draftCtx = true; }
-    if (tiene(/\b(equipo (contrario|rival|enemigo)|el otro equipo|otro equipo|contrarios?|rivales|enemigos?|(el|otro|quinto|cuarto|tercer|ultimo|primer) rival|rival es|ellos llevan|ellos eligieron|ellos tienen|del otro lado)\b/)) { lado = "rival"; draftCtx = true; }
+    if (tiene(/\b(mi equipo|mis aliados|aliados?|nosotros|nuestros?|nuestras?|en mi team|mi team|de mi lado|conmigo|mi aliado)\b/)) { lado = "aliado"; draftCtx = true; }
+    if (tiene(/\b(equipo (contrario|rival|enemigo)|el otro equipo|otro equipo|contrarios?|rivales|enemigos?|rival|enemigo|enemiga|ellos|ellos llevan|ellos eligieron|ellos tienen|del otro lado)\b/)) { lado = "rival"; draftCtx = true; }
     const ban = tiene(/\b(banea|baneo|banearon|baneamos|ban|bans|bloquea|prohib)/);
     // frase de partida (hechizos, muertes, visto…): no es draft aunque nombre un equipo
-    const esEvento = camps.length > 0 && (Object.keys(SUM_DE).some((w) => new RegExp("\\b" + w + "\\b").test(cl)) || tiene(/\b(ulti|definitiva|mate|matamos|murio|muerto|cayo|me mato|me mataron|falta|no esta|desaparecio|volvio|regreso|vi|vimos|anda|gankeando|ganqueando|vida|nivel)\b/));
+    const esEvento = camps.length > 0 && (Object.keys(SUM_DE).some((w) => new RegExp("\\b" + w + "\\b").test(cl)) || tiene(/\b(ulti|definitiva|mate|matamos|mato|mataron|murio|muerto|cayo|me mato|me mataron|falta|no esta|desaparecio|volvio|regreso|vi|vimos|anda|gankeando|ganqueando|vida|nivel|base|vaqueo|vakeo|backeo|bakeo|baqueo|recall|ya tiene|se compro|completo|se hizo|lleva|armo|saco|runa)\b/));
     if (esEvento) draftCtx = false;
 
     // ----- preguntas -----
@@ -171,7 +201,14 @@
     // ----- control de partida -----
     if (tiene(/^(empieza|empezo|empezamos|arranca|arranco|inicia|inicio|comienza|comenzo|start)\b|\b(empieza|empezo) la partida\b/)) acciones.push(A("inicio"));
     const tt = tiempo(cl);
-    if (tt != null && tiene(/\bminuto\b|\d\s*[:.]\s*\d\d|\bva en\b|\bvamos en\b|\breloj\b/)) acciones.push(A("reloj", { valor: tt }));
+    const hayObj = tiene(/\b(dragon|drake|dragona|heraldo|anciano|baron|nashor)\b/);
+    const tp = tiempoPartida(cl);
+    if (!hayObj && tp != null) acciones.push(A("reloj", { valor: tp }));
+    else if (!hayObj && tt != null && tiene(/\bminuto\b|\d\s*[:.]\s*\d\d|\breloj\b/)) acciones.push(A("reloj", { valor: tt }));
+    // orden de pick en el draft
+    if (tiene(/\b(primer pick|first pick|elijo primero|soy primero|me toca primero|pick uno|primera eleccion)\b/)) acciones.push(A("orden_pick", { texto: "primero" }));
+    else if (tiene(/\b(ultimo pick|last pick|elijo ultimo|soy ultimo|me toca ultimo|counter ?pick|elijo al final)\b/)) acciones.push(A("orden_pick", { texto: "ultimo" }));
+    else if (tiene(/\b(elijo en medio|en medio|segundo pick|tercer pick|cuarto pick|elijo segundo|elijo tercero|elijo cuarto)\b/) && (ctx.draft || draftCtx)) acciones.push(A("orden_pick", { texto: "medio" }));
     if (tiene(/\b(nueva partida|otra partida|reinicia|borra todo|empezar de nuevo|remake|rimeik|rimeic|remeik|rehacer)\b/)) acciones.push(A("nueva", { texto: tiene(/\b(remake|rimeik|rimeic|remeik|rehacer)\b/) ? "remake" : null }));
     if (tiene(/\b(gane|ganamos|victoria)\b/) && tiene(/\b(partida|juego|gg)\b|^gane|^ganamos|^victoria/)) acciones.push(A("fin", { texto: "gane" }));
     else if (tiene(/\b(perdi|perdimos|derrota)\b/) && tiene(/\b(partida|juego|gg)\b|^perdi|^perdimos|^derrota/)) acciones.push(A("fin", { texto: "perdi" }));
@@ -183,7 +220,8 @@
       const nuestro = tiene(/\b(nuestro|nuestra|tomamos|matamos|hicimos|lo hicimos|para nosotros|robamos|nos llevamos|mi equipo)\b/);
       const suyo = tiene(/\b(de ellos|suyo|tomaron|mataron|hicieron|se llevaron|robaron|rival|enemigo)\b/);
       if (nuestro || suyo || tiene(/\b(cayo|murio|tomado|hecho|lo hicieron|lo tomaron)\b/)) acciones.push(A("objetivo", { texto: obj, lado: nuestro ? "aliado" : suyo ? "rival" : null }));
-      else if (tt != null || tiene(/\b(sale|aparece|reaparece)\b/)) acciones.push(A("objetivo_hora", { texto: obj, valor: tt }));
+      else if (tiene(/\b(en|dentro de|falta|faltan|queda|quedan)\b/) && duracion(cl) != null) acciones.push(A("objetivo_en", { texto: obj, valor: duracion(cl) }));
+      else if (tt != null && tiene(/\b(sale|aparece|reaparece|a las)\b/)) acciones.push(A("objetivo_hora", { texto: obj, valor: tt }));
     }
 
     // ----- mi estado -----
@@ -228,9 +266,28 @@
         if (tiene(/\b(uso|gasto|tiro|sin|no tiene|ya uso|lanzo)\b/)) acciones.push(A("ulti_rival", { campeon: c0 }));
         else if (tiene(/\b(tiene|ya es 6|lista)\b/)) acciones.push(A("ulti_rival_lista", { campeon: c0 }));
       }
-      if (tiene(/\b(mate|matamos|murio|muerto|cayo|lo mate|la mate|eliminamos|elimine|kill)\b/)) for (const c of camps) acciones.push(A("muere_rival", { campeon: c.id }));
-      if (tiene(/\b(me mato|me mataron|me asesino)\b/)) acciones.push(A("muero", { campeon: c0 }));
-      if (tiene(/\b(falta|no esta|desaparecio|mia|se fue|no lo veo|perdido)\b/)) acciones.push(A("falta", { campeon: c0 }));
+      const aliados = new Set(ctx.ali || []), rivales = new Set(ctx.riv || []);
+      const esBase = tiene(/\b(se fue a (la )?base|fue a (la )?base|vaqueo|vakeo|backeo|bakeo|baqueo|recall|recalleo|regreso a (la )?base|esta en (la )?base|volvio a (la )?base)\b/);
+      if (esBase) acciones.push(A("rival_base", { campeon: c0 }));
+      let killHecho = false;
+      if (tiene(/\b(me mato|me mataron|me asesino)\b/)) { acciones.push(A("muero", { campeon: c0 })); killHecho = true; }
+      // "Lux mató a nuestro mid", "Lux mató a Garen": la víctima va después del verbo
+      const kv = pal.findIndex((w) => /^(mato|mataron|asesino|elimino|mato a|kileo|killeo)$/.test(w));
+      if (!killHecho && kv >= 0 && !/^(me|lo|la)$/.test(pal[kv - 1] || "")) {
+        const victimas = camps.filter((x) => x.i > kv);
+        for (const x of victimas) acciones.push(A(aliados.has(x.id) ? "muere_aliado" : "muere_rival", { campeon: x.id }));
+        if (!victimas.length) { const rol = ROL_EN(pal.slice(kv)); if (rol) acciones.push(A(tiene(/\b(de ellos|rival|enemigo)\b/) ? "muere_rival" : "muere_aliado", { rol })); }
+        killHecho = true;
+      }
+      if (!killHecho && tiene(/\b(mate|matamos|murio|muerto|cayo|lo mate|la mate|eliminamos|elimine|kill)\b/)) for (const c of camps) acciones.push(A(aliados.has(c.id) ? "muere_aliado" : "muere_rival", { campeon: c.id }));
+      if (!esBase && tiene(/\b(falta|no esta|desaparecio|mia|se fue|no lo veo|perdido)\b/)) acciones.push(A("falta", { campeon: c0 }));
+      // objetos que ya completó: "Garen ya tiene Trinity", "se compró armadura de espinas"
+      const mo = cl.match(/\b(ya tiene|se compro|compro|completo|se hizo|lleva|se armo|armo|saco|tiene)\s+(?:el |la |un |una |su |sus )?(.+)$/);
+      if (mo && !sum && !/\b(ulti|definitiva|vida|nivel|flash|destello|runa|oro)\b/.test(mo[2])) {
+        const runa = Object.keys(RUNAS_ES).find((k) => mo[2].includes(k));
+        if (runa) acciones.push(A("runa", { campeon: c0, texto: RUNAS_ES[runa] }));
+        else { const resto = mo[2].split(" ").filter((w) => !campeonesEn([w]).length).join(" ").trim(); if (resto.length >= 3) acciones.push(A("item_rival", { campeon: c0, texto: resto })); }
+      } else { const runa = Object.keys(RUNAS_ES).find((k) => new RegExp("\\b" + k + "\\b").test(cl)); if (runa && tiene(/\b(lleva|tiene|runa|con)\b/)) acciones.push(A("runa", { campeon: c0, texto: RUNAS_ES[runa] })); }
       if (tiene(/\b(volvio|regreso|ya esta|aparecio)\b/) && !sum) acciones.push(A("volvio", { campeon: c0 }));
       const donde = cl.match(/\b(arriba|top|abajo|bot|medio|mid|dragon|baron|rio|mi linea|en mi linea)\b/);
       if (donde && (tiene(/\b(vi|vimos|esta|anda|aparecio|ganqueando|gankeando|visto|visto en)\b/) || tiene(/\bjungla\b/))) {
@@ -241,7 +298,21 @@
       if (tiene(/^(mori|me mataron|muero|me mato la torre|me mato)\b|\b(mori|me mataron)\b/)) acciones.push(A("muero"));
       const j = cl.match(/\bjungla (rival|enemiga|enemigo|de ellos)?\s*(esta |anda |empezo |empieza |va )?(arriba|abajo|top|bot|medio|mid|en mi linea)/);
       if (j) acciones.push(A("visto", { texto: { arriba: "arriba", top: "arriba", abajo: "abajo", bot: "abajo", medio: "medio", mid: "medio" }[j[3]] || "mi_linea", rol: "j" }));
-      if (tiene(/\b(vuelvo a base|me voy a base|voy a base|regreso a base|base)\b/) && !tiene(/\bbase\b.*\bcompr/)) acciones.push(A("base"));
+      if (tiene(/\b(tumbe|tumbamos|tiramos|tire|botamos|bote|derribamos|derribe|rompimos|rompi|destrui|destruimos|tome|tomamos)\b.*\btorre\b|\btorre\b.*\b(nuestra|para nosotros)\b/)) acciones.push(A("torre", { lado: "aliado" }));
+      else if (tiene(/\b(me tumbaron|nos tumbaron|tumbaron|tiraron|perdi|perdimos|cayo|derribaron|rompieron|nos tiraron|me tiraron)\b.*\btorre\b|\btorre\b.*\b(cayo|perdimos|de ellos)\b/)) acciones.push(A("torre", { lado: "rival" }));
+      else if (tiene(/\b(vuelvo a base|me voy a base|voy a base|regreso a base|estoy en base|base)\b/) && !tiene(/\bbase\b.*\bcompr/)) acciones.push(A("base"));
+      // "mataron a nuestro mid", "murió nuestro jungla"
+      if (tiene(/\b(mataron|mato|murio|cayo|asesinaron)\b/) && !tiene(/\b(me mataron|me mato)\b/)) { const rol = ROL_EN(pal); if (rol) acciones.push(A(tiene(/\b(de ellos|rival|enemigo|su)\b/) ? "muere_rival" : "muere_aliado", { rol })); }
+      // gank a mi línea
+      if (tiene(/\b(me gankeo|me ganqueo|me gankearon|me ganquearon|me hizo gank|vino a gankear|vino a ganquear|me cayo la jungla|me cayeron|gank)\b/)) acciones.push(A("visto", { texto: "mi_linea", rol: "j" }));
+      // la jungla gastó un hechizo (sin nombrarla)
+      const sumJ = Object.keys(SUM_DE).find((w) => new RegExp("\\b" + w + "\\b").test(cl));
+      if (sumJ && tiene(/\b(jungla|jungler|jg)\b/) && tiene(/\b(gasto|uso|sin|tiro|quemo)\b/)) acciones.push(A("hechizo_rival", { rol: "j", texto: SUM_DE[sumJ] }));
+      // diferencia de oro de los equipos
+      if (tiene(/\boro\b/) && tiene(/\b(vamos|estamos|van|estan|llevamos|equipo)\b/)) {
+        const lado2 = tiene(/\b(arriba|adelante|ganando|ventaja|mas)\b/) ? "arriba" : tiene(/\b(abajo|atras|perdiendo|desventaja|menos)\b/) ? "abajo" : tiene(/\b(parejo|igual|parejos|iguales)\b/) ? "parejo" : null;
+        if (lado2) { const nn = numeros(cl).filter((x) => x.v >= 100)[0]; acciones.push(A("oro_equipo", { texto: lado2, valor: nn ? nn.v : null })); }
+      }
     }
 
     // ----- draft -----
@@ -272,7 +343,7 @@
       });
     }
     // rol propio sin campeón: "yo voy top"
-    if (!camps.length && tiene(/\b(yo voy|voy|juego|soy)\b/) && ROL_EN(pal)) acciones.push(A("mi_rol", { rol: ROL_EN(pal) }));
+    if (!camps.length && tiene(/\b(yo voy|voy|juego|soy|me toco|me salio|toco|mi rol|mi linea)\b/) && ROL_EN(pal) && !tiene(/\b(mataron|mato|murio|cayo)\b/)) acciones.push(A("mi_rol", { rol: ROL_EN(pal) }));
 
     // palabras que parecen nombres y no se entendieron (para preguntar a Claude)
     if (draftCtx) pal.forEach((w, k) => { if (!usados.has(k) && w.length >= 4 && !NO_CAMPEON.has(w) && !ROL_DE[w] && !/^(equipo|contrario|llevan|eligio|eligieron|tienen|soporte|jungla|rivales?|enemigos?|aliados?|nosotros|ellos|otro|banearon|tambien|nuestro)$/.test(w)) dudas.push(w); });
@@ -283,5 +354,5 @@
     return null;
   }
 
-  window.INTERPRETE = { interpretar, campeonesEn, vida, tiempo, numeros, ROL_DE, SUM_DE };
+  window.INTERPRETE = { interpretar, campeonesEn, vida, tiempo, numeros, duracion, retrasoEn, tiempoPartida, ROL_DE, SUM_DE };
 })();

@@ -28,8 +28,8 @@ import org.json.JSONObject;
 
 /**
  * Burbuja flotante sobre el juego: un círculo dorado que se arrastra.
- * Tocar: abre/cierra el panel del asistente (la web en modo #mini).
- * Mantener presionado: abre el panel y empieza a escuchar.
+ * Tocar: hablar (se pone roja mientras escucha). Mantener presionado: detalles y preguntas rápidas en el globo.
+ * El borde es el semáforo de pelea (verde / amarillo / rojo). El panel completo se abre desde el globo.
  * No captura la pantalla ni lee el juego; los toques fuera del panel pasan al juego.
  */
 public class BurbujaService extends Service {
@@ -46,6 +46,9 @@ public class BurbujaService extends Service {
     private LinearLayout globo, globoOps;
     private TextView globoTxt;
     private WindowManager.LayoutParams pg;
+    private boolean escuchando = false, alerta = false;
+    private String semColor = "ninguno";
+    private int TAM;
     private final Runnable ocultarGlobo = () -> { if (globo != null) globo.setVisibility(View.GONE); };
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -98,7 +101,10 @@ public class BurbujaService extends Service {
         s.setMediaPlaybackRequiresUserGesture(false);
         panel.setWebViewClient(new WebViewClient());
         puente = new Puente(this, panel, null);
-        puente.alAvisar = (t) -> { if (!panelVisible) marcar(true); };
+        puente.alAvisar = (t) -> { if (!panelVisible) { alerta = true; marcar(false); } };
+        puente.alMic = (on) -> { escuchando = on; marcar(false); };
+        puente.alSemaforo = (col) -> { semColor = col; marcar(false); };
+        puente.alPanel = this::mostrarPanel;
         puente.alGlobo = this::mostrarGlobo;
         panel.addJavascriptInterface(puente, "AndroidWR");
         panel.loadUrl(getString(R.string.app_url) + "#mini");
@@ -121,17 +127,18 @@ public class BurbujaService extends Service {
         // ---- burbuja ----
         burbuja = new TextView(this);
         burbuja.setText("🎤");
-        burbuja.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        burbuja.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        TAM = dp(46);
         burbuja.setGravity(Gravity.CENTER);
         marcar(false);
-        pb = new WindowManager.LayoutParams(dp(56), dp(56), tipoVentana(),
+        pb = new WindowManager.LayoutParams(TAM, TAM, tipoVentana(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT);
         pb.gravity = Gravity.TOP | Gravity.START;
         pb.x = dp(8); pb.y = dp(120);
         burbuja.setOnTouchListener(new View.OnTouchListener() {
             float x0, y0; int bx, by; long t0; boolean movio, largo;
-            final Runnable alMantener = () -> { largo = true; hablar(); };
+            final Runnable alMantener = () -> { largo = true; detalles(); };
             public boolean onTouch(View v, MotionEvent ev) {
                 switch (ev.getAction()) {
                     case MotionEvent.ACTION_DOWN:
@@ -146,7 +153,7 @@ public class BurbujaService extends Service {
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         v.removeCallbacks(alMantener);
-                        if (!movio && !largo && System.currentTimeMillis() - cerradoFuera > 400) mostrarPanel(!panelVisible);
+                        if (!movio && !largo) { if (panelVisible) mostrarPanel(false); else if (System.currentTimeMillis() - cerradoFuera > 400) hablar(); }
                         return true;
                 }
                 return false;
@@ -173,7 +180,7 @@ public class BurbujaService extends Service {
         globoTxt.setOnClickListener(v -> globo.setVisibility(View.GONE));
         globo.addView(globoTxt);
         globoOps = new LinearLayout(this);
-        globoOps.setOrientation(LinearLayout.HORIZONTAL);
+        globoOps.setOrientation(LinearLayout.VERTICAL);
         globo.addView(globoOps);
         pg = new WindowManager.LayoutParams(dp(230), WindowManager.LayoutParams.WRAP_CONTENT, tipoVentana(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -187,7 +194,7 @@ public class BurbujaService extends Service {
     private void colocarGlobo() {
         if (globo == null || pg == null) return;
         int ancho = getResources().getDisplayMetrics().widthPixels;
-        pg.x = pb.x + dp(56) / 2 < ancho / 2 ? pb.x + dp(62) : Math.max(0, pb.x - dp(236));
+        pg.x = pb.x + TAM / 2 < ancho / 2 ? pb.x + TAM + dp(6) : Math.max(0, pb.x - pg.width - dp(6));
         pg.y = Math.max(0, pb.y - dp(4));
         try { wm.updateViewLayout(globo, pg); } catch (Exception e) { }
     }
@@ -198,7 +205,11 @@ public class BurbujaService extends Service {
         if (panelVisible || texto == null || texto.isEmpty()) { globo.setVisibility(View.GONE); return; }
         globoTxt.setText(texto);
         globoOps.removeAllViews();
+        pg.width = opciones.length > 3 || texto.length() > 140 ? dp(280) : dp(230);
+        LinearLayout fila = null;
+        int n = 0;
         for (final String op : opciones) {
+            if (n++ % 3 == 0) { fila = new LinearLayout(this); fila.setOrientation(LinearLayout.HORIZONTAL); globoOps.addView(fila); }
             Button b = new Button(this);
             b.setText(op);
             b.setAllCaps(false);
@@ -217,21 +228,25 @@ public class BurbujaService extends Service {
                 globoTxt.setText(op + " ✓");
                 panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.responder(" + JSONObject.quote(op) + ")", null);
             });
-            globoOps.addView(b, lp);
+            fila.addView(b, lp);
         }
         globo.setVisibility(View.VISIBLE);
         colocarGlobo();
-        marcar(false);
+        alerta = false; marcar(false);
         // sin opciones se esconde solo; una pregunta espera hasta 25 s
         long ms = opciones.length > 0 ? 25000 : Math.min(12000, Math.max(5000, texto.length() * 70L));
         if (!texto.startsWith("🎤") && !texto.endsWith("…")) globo.postDelayed(ocultarGlobo, ms);
     }
 
-    private void marcar(boolean alerta) {
+    // relleno: rojo escuchando, naranja con aviso sin leer, dorado normal; borde: semáforo de pelea
+    private void marcar(boolean forzarAlerta) {
+        if (forzarAlerta) alerta = true;
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
-        g.setColor(Color.parseColor(alerta ? "#e5484d" : "#c8aa6e"));
-        g.setStroke(dp(2), Color.parseColor("#0b0e13"));
+        g.setColor(Color.parseColor(escuchando ? "#e5484d" : alerta ? "#f08a24" : "#c8aa6e"));
+        String borde = "verde".equals(semColor) ? "#3ba55c" : "amarillo".equals(semColor) ? "#f2cf6b" : "rojo".equals(semColor) ? "#e5484d" : "#0b0e13";
+        g.setStroke(dp("ninguno".equals(semColor) || "gris".equals(semColor) ? 2 : 4), Color.parseColor(borde));
+        burbuja.setText(escuchando ? "●" : "🎤");
         burbuja.setBackground(g);
         burbuja.setAlpha(0.92f);
     }
@@ -246,7 +261,11 @@ public class BurbujaService extends Service {
         pp.x = Math.max(0, pb.x + dp(62));
         pp.y = Math.max(0, pb.y - dp(20));
         try { wm.updateViewLayout(panel, pp); } catch (Exception e) { }
-        if (ver) { marcar(false); if (globo != null) globo.setVisibility(View.GONE); panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.abrir()", null); }
+        if (ver) { alerta = false; marcar(false); if (globo != null) globo.setVisibility(View.GONE); panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.abrir()", null); }
+    }
+
+    private void detalles() {
+        panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.detalles()", null);
     }
 
     private void hablar() {

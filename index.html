@@ -85,7 +85,8 @@
         <button id="pt-cfg" class="btn-mini" aria-label="Ajustes del asistente">⚙</button>
       </div>
       <div id="pt-aviso-apk" class="pt-aviso" hidden></div>
-      <div id="pt-msg" class="pt-msg">Toca el micrófono y dime el draft. Ejemplo: "Mi equipo: Soraka soporte, Caitlyn ADC, Darius top, Maestro Yi jungla. Rivales: Wukong, Samira, Tryndamere, Alistar. Yo soy Darius."</div>
+      <div id="pt-semaforo" class="pt-sem" hidden></div>
+      <div id="pt-msg" class="pt-msg">Toca el micrófono o "Empezar draft": te pregunto tu rol y cuándo eliges, y te recomiendo picks mientras me dices los del draft.</div>
       <div id="pt-preg" class="pt-preg" hidden></div>
       <div class="pt-mic-fila">
         <button id="pt-mic" class="pt-mic" aria-label="Hablar"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3zM19 11a7 7 0 01-14 0M12 18v3"/></svg></button>
@@ -106,6 +107,7 @@
         <label class="ed-chk"><input type="checkbox" id="pt-hablar"> <span>Responder en voz alta</span></label>
         <label class="ed-chk"><input type="checkbox" id="pt-hechizos"> <span>Llevar los hechizos (Flash…) de los rivales</span></label>
         <label class="ed-chk"><input type="checkbox" id="pt-avisos"> <span>Avisos y preguntas automáticas</span></label>
+        <label class="ed-c"><span>Retraso al contar algo (segundos que asumo que pasaron)</span><input id="pt-retraso" type="number" min="0" max="30" inputmode="numeric"></label>
         <h3>Tiempos de objetivos (mm:ss)</h3>
         <p class="nota">Compruébalos en la Guía de la Grieta del juego: cambian con los parches.</p>
         <div class="ed-grid" id="pt-tiempos"></div>
