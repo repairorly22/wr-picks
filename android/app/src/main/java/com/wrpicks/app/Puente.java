@@ -26,7 +26,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 
 import org.vosk.Recognizer;
-import org.vosk.android.RecognitionListener;
+
 import org.vosk.android.SpeechService;
 import java.util.Locale;
 
@@ -127,7 +127,7 @@ public class Puente {
                 recLocal = new Recognizer(modelo, 16000f);
                 recLocal.setMaxAlternatives(5);
                 ss = new SpeechService(recLocal, 16000f);
-                ss.startListening(new RecognitionListener() {
+                ss.startListening(new org.vosk.android.RecognitionListener() {
                     private void terminar(ArrayList<String> l, String err) {
                         if (finLocal) return; finLocal = true;
                         main.post(Puente.this::pararLocal);
