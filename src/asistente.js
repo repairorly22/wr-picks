@@ -818,7 +818,7 @@
     const resto = pal.length ? B.porLetra(pal[0][0], disp, pal.join("")).filter((id) => !top.includes(id)) : [];
     const ops = top.concat(resto).slice(0, 6);
     if (!ops.length) { pedirLetra(sl); return `No entendí "${textos[0] || ""}".`; }
-    pedirCampeon(sl, `Escuché «${textos[0]}». ¿Cuál es?`, ops, { letra: pal.length ? pal[0][0] : "" });
+    pedirCampeon(sl, `Escuché «${textos[0]}». ¿Cuál es?`, ops, { letra: pal.length ? pal[0][0] : "", oido: textos.slice(0, 3) });
     return "";
   }
   function ponerEnCasilla(sl, id) {
@@ -951,7 +951,17 @@
   }
 
   // ---------- micrófono ----------
-  let escuchando = false, fallosMic = 0;
+  let escuchando = false, fallosMic = 0, gram = null;
+  // palabras con las que se dicen los campeones (nombres, apodos y los que aprendió) + nombres de letras
+  function gramaticaCampeones() {
+    const s = new Set(["letra", "con", "la", "el"]);
+    for (const id of Object.keys(E().campeones)) {
+      const ns = [nom(id)].concat(B.apodos(id), (window.APODOS_EXTRA || {})[id] || []);
+      for (const n of ns) for (const w of sinAc(n).replace(/[^a-zñ ]/g, " ").split(/\s+/)) if (w.length >= 2 || /^[a-z]$/.test(w)) s.add(w);
+    }
+    for (const w of ["a", "be", "ce", "de", "e", "efe", "ge", "hache", "i", "jota", "ka", "ele", "eme", "ene", "o", "pe", "cu", "erre", "ese", "te", "u", "uve", "ve", "doble", "equis", "ye", "zeta", "griega"]) s.add(w);
+    return [...s, "[unk]"];
+  }
   // la burbuja avisa si el reconocimiento no respondió en 15 s
   function micColgado() { if (escuchando) { V.parar(); if (window.VOZ_ANDROID) window.VOZ_ANDROID.error("No te escuché: el reconocimiento de voz no respondió."); } }
   async function escuchar() {
@@ -960,9 +970,11 @@
     // primera vez sin partida: empieza el draft
     if (S.fase === "inicio" || S.fase === "fin") { sincronizar(); empezarDraft(); guardar(); pintar(); }
     const dest = S.slot ? (S.slot.lado === "ali" ? LN[S.slot.l] : "Rival " + (S.slot.i + 1)) + ": " : "";
-    escuchando = true; $("#pt-mic").classList.add("oye"); $("#pt-oye").textContent = "Te escucho…"; globo("🎤 " + dest + "te escucho…", []);
+    // si vas a decir un campeón, el reconocedor solo puede contestar con campeones y letras
+    const soloCamp = S.fase === "draft" && (S.slot || (S.pend && ["elige_camp", "letra"].includes(S.pend.clave)));
+    escuchando = true; $("#pt-mic").classList.add("oye"); $("#pt-oye").textContent = "Te escucho…"; globo("🎤 " + dest + "te escucho… (toca la burbuja para terminar)", []);
     try {
-      const r = await V.escuchar((p) => { $("#pt-oye").textContent = "“" + p + "”"; globo("🎤 “" + p + "”", []); });
+      const r = await V.escuchar((p) => { $("#pt-oye").textContent = "“" + p + "”"; globo("🎤 “" + p + "”  (toca para terminar)", []); }, soloCamp ? { gramatica: gramaticaCampeones() } : null);
       escuchando = false; $("#pt-mic").classList.remove("oye");
       $("#pt-oye").textContent = "“" + r.texto + "”";
       await procesar(r.texto, r.alternativas);
@@ -1017,10 +1029,17 @@
       if (opcion === REPETIR) { S.menu = false; quitarPendiente(p0); return tocarCasilla(sl); }
       if (opcion === MAS && p0.meta) { S.menu = false; opcionesLetra(sl, p0.meta.letra, "", (p0.meta.desde || 0) + 9); return listo(); }
       if (p0.clave === "letra" && p0.opciones.includes(opcion)) { S.menu = false; quitarPendiente(p0); opcionesLetra(sl, opcion.toLowerCase(), ""); return listo(); }
-      if (p0.clave === "elige_camp") { const i = p0.opciones.indexOf(opcion); if (i >= 0) { S.menu = false; quitarPendiente(p0); return listo(ponerEnCasilla(sl, p0.meta.ids[i])); } }
+      if (p0.clave === "elige_camp") { const i = p0.opciones.indexOf(opcion); if (i >= 0) {
+        S.menu = false; quitarPendiente(p0);
+        const id = p0.meta.ids[i];
+        // aprende: la próxima vez que oiga eso, es este campeón
+        for (const o of p0.meta.oido || []) if (o && !B.letraDicha(o)) B.agregarApodo(id, o);
+        gram = null;
+        return listo(ponerEnCasilla(sl, id));
+      } }
     }
     if (opcion === METOCA) { S.menu = false; meToca(); guardar(); pintar(); return; }
-    if (opcion === MIC || opcion === OTRA) { S.menu = false; S.slot = null; return escuchar(); }
+    if (opcion === MIC || opcion === OTRA) { S.menu = false; S.slot = null; if (opcion === MIC) limpiarCola(["elige_camp", "letra"]); return escuchar(); }
     if (opcion === VOLVER) { S.menu = false; limpiarCola(["rec", "casilla"]); guardar(); pintar(); return mostrar(""); }
     if (opcion === EMPDRAFT) { S.menu = false; empezarDraft(); return; }
     if (opcion === PANEL) { S.menu = false; try { window.AndroidWR.panel(true); } catch (e) {} return; }

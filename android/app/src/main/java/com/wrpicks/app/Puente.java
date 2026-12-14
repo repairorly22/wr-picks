@@ -77,7 +77,11 @@ public class Puente {
 
     /** motor: "local" (Vosk, en el teléfono; funciona con el juego en pantalla) o "google". */
     @JavascriptInterface
-    public void escucharCon(final String idioma, final String motor) {
+    public void escucharCon(final String idioma, final String motor) { escucharG(idioma, motor, null); }
+
+    /** Igual, con una lista cerrada de palabras (JSON) para el reconocimiento propio. */
+    @JavascriptInterface
+    public void escucharG(final String idioma, final String motor, final String gramatica) {
         reintentos = 0;
         if (!tieneMic()) { iniciar(idioma, false); return; } // pide el permiso por el camino de siempre
         if ("google".equals(motor)) { iniciar(idioma, false); return; }
@@ -89,7 +93,7 @@ public class Puente {
                 iniciar(idioma, false);
                 return;
             }
-            escucharLocal(modelo);
+            escucharLocal(modelo, gramatica);
         });
     }
 
@@ -119,12 +123,12 @@ public class Puente {
         return l;
     }
 
-    private void escucharLocal(final org.vosk.Model modelo) {
+    private void escucharLocal(final org.vosk.Model modelo, final String gramatica) {
         main.post(() -> {
             pararLocal();
             finLocal = false; parcial = "";
             try {
-                recLocal = new Recognizer(modelo, 16000f);
+                recLocal = gramatica == null || gramatica.isEmpty() ? new Recognizer(modelo, 16000f) : new Recognizer(modelo, 16000f, gramatica);
                 recLocal.setMaxAlternatives(5);
                 ss = new SpeechService(recLocal, 16000f);
                 ss.startListening(new org.vosk.android.RecognitionListener() {
@@ -142,7 +146,7 @@ public class Puente {
                     public void onFinalResult(String h) { terminar(textos(h), "No te escuché. Toca la burbuja y habla apenas se ponga roja."); }
                     public void onError(Exception e) { terminar(null, "Error del micrófono: " + e.getMessage()); }
                     public void onTimeout() { terminar(null, "No te escuché. Toca la burbuja y habla apenas se ponga roja."); }
-                }, 9000);
+                }, 12000); // corta solo al callarte; tocar la burbuja otra vez termina antes
                 mic(true);
             } catch (Exception e) {
                 pararLocal();
