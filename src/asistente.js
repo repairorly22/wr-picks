@@ -525,6 +525,13 @@
     } catch (e) {}
   }
   // las 10 casillas del draft: tu equipo por línea y los rivales por orden de pick
+  // los rivales en sus casillas R1–R5 (los dictados sin casilla ocupan las libres en orden)
+  function slotsRiv() {
+    const a = [null, null, null, null, null];
+    for (const r of S.riv) if (r.s != null && r.s < 5 && !a[r.s]) a[r.s] = r;
+    for (const r of S.riv) if (!a.includes(r)) { const k = a.indexOf(null); if (k >= 0) a[k] = r; }
+    return a;
+  }
   function filasDraft() {
     casillas = {};
     const ali = LIN.map((l) => {
@@ -532,8 +539,9 @@
       const t = (l === S.rol && S.rolOk ? "⭐" : "") + LC[l] + (id ? "·" + corto(id) : "");
       casillas[t] = { lado: "ali", l }; return t;
     });
+    const sr = slotsRiv();
     const riv = [0, 1, 2, 3, 4].map((i) => {
-      const r = S.riv[i], t = "R" + (i + 1) + (r ? "·" + corto(r.id) : "");
+      const r = sr[i], t = "R" + (i + 1) + (r ? "·" + corto(r.id) : "");
       casillas[t] = { lado: "riv", i }; return t;
     });
     return [ali, riv, (S.yo ? [] : [METOCA]).concat([MIC, EMPEZO])];
@@ -766,11 +774,11 @@
       if (sl.l === S.rol && S.rolOk) { S.yo = id; limpiarCola(["rec", "casilla"]); }
       else S.ali[sl.l] = id;
     } else {
-      const ant = S.riv[sl.i];
-      if (ant) S.riv[sl.i] = { id, l: ant.l }; else S.riv.push({ id, l: null });
+      const ant = slotsRiv()[sl.i];
+      if (ant) ant.id = id; else S.riv.push({ id, l: null, s: sl.i });
     }
     volcarDraft();
-    const etiqueta = sl.lado === "ali" ? LN[sl.l] : "Rival " + (sl.lado === "riv" ? Math.min(sl.i, S.riv.length - 1) + 1 : "");
+    const etiqueta = sl.lado === "ali" ? LN[sl.l] : "Rival " + (sl.i + 1);
     const extra = pasoDraft({ yoElegido: sl.lado === "ali" && sl.l === S.rol && S.rolOk });
     return `${etiqueta}: ${nom(id)}.` + (extra ? " " + extra : "");
   }
@@ -789,7 +797,7 @@
     }
   }
   function terminarPartida() {
-    encolar({ clave: "resultado", texto: "¿Cómo terminó?", opciones: ["Gané", "Perdí", "Remake"] }, true);
+    encolar({ clave: "resultado", texto: "¿Cómo terminó?", opciones: ["Gané", "Perdí", "Remake"], dura: 0 }, true);
     mostrar("");
   }
 
@@ -863,7 +871,7 @@
     const mio = (l) => l === S.rol && (S.rolOk || S.yo);
     const fila = (lado, l) => {
       const id = lado === "ali" ? (mio(l) ? S.yo : S.ali[l]) : rl[l];
-      const slot = lado === "ali" ? "ali:" + l : "riv:" + (id ? S.riv.findIndex((r) => r.id === id) : S.riv.length);
+      const slot = lado === "ali" ? "ali:" + l : "riv:" + (id ? slotsRiv().findIndex((r) => r && r.id === id) : slotsRiv().indexOf(null));
       return `<div class="pt-slot ${id ? "" : "vacio"} ${lado === "ali" && mio(l) ? "yo" : ""}" data-slot="${slot}">${id ? UI.img(id) : "<i></i>"}<span>${lado === "ali" ? LN[l] + (mio(l) ? " (tú)" : "") : id ? LN[l] + "?" : "Rival"}</span></div>`;
     };
     $("#pt-draft").innerHTML = S.fase !== "inicio" && (Object.keys(S.ali).length || S.riv.length || S.yo || S.fase === "draft")
@@ -888,7 +896,9 @@
   }
 
   // ---------- micrófono ----------
-  let escuchando = false;
+  let escuchando = false, fallosMic = 0;
+  // la burbuja avisa si el reconocimiento no respondió en 15 s
+  function micColgado() { if (escuchando) { V.parar(); if (window.VOZ_ANDROID) window.VOZ_ANDROID.error("No te escuché: el reconocimiento de voz no respondió."); } }
   async function escuchar() {
     if (apkViejo) { pintarNativo(); decir("Tu app es la versión anterior y no tiene micrófono. Toca \"Descargar APK nuevo\" e instálalo encima.", { callado: true }); return; }
     if (escuchando) { V.parar(); return; }
@@ -903,7 +913,9 @@
       await procesar(r.texto, r.alternativas);
     } catch (e) {
       escuchando = false; $("#pt-mic").classList.remove("oye");
-      $("#pt-oye").textContent = e.message; S.slot = null; mostrar(e.message);
+      fallosMic++;
+      const tip = /escuch|fall|respond/i.test(e.message) && fallosMic % 3 === 1 ? " Si el chat de voz de Wild Rift tiene tu micrófono encendido, apágalo: Android le da el audio al juego y yo oigo silencio." : "";
+      $("#pt-oye").textContent = e.message; S.slot = null; mostrar(e.message + tip);
       try { if (window.AndroidWR && window.AndroidWR.escuchaFin) window.AndroidWR.escuchaFin(); } catch (e2) {}
     }
   }
@@ -922,6 +934,7 @@
   const MENU = { "¿Peleo?": "pelea", "¿Qué hago?": "que_hago", "¿Qué compro?": "compra", "Objetivo": "objetivo", "Plan": "plan" };
   function detalles() {
     sincronizar();
+    if (S.fase === "draft" && !S.t0) { S.menu = false; return mostrar(""); }
     const l = [];
     const s = semaforo(); if (s) l.push((s.color === "verde" ? "🟢 " : s.color === "rojo" ? "🔴 " : "🟡 ") + s.razon);
     if (S.t0) l.push("⏱ " + mmss(reloj()) + (proximoObjetivo() ? ` · ${TN[proximoObjetivo().o]} ${proximoObjetivo().sale - reloj() <= 0 ? "ya" : "en " + mmss(proximoObjetivo().sale - reloj())}` : ""));
@@ -1056,7 +1069,7 @@
   window.ASISTENTE = {
     abrir() { sincronizar(); pintar(); pintarNativo(); },
     avisoNativo(t) { decir(t, { callado: true }); $("#pt-cfg-msg").textContent = t; guardar(); pintar(); },
-    escuchar, procesar, responder, detalles, empezarDraft,
+    escuchar, procesar, responder, detalles, empezarDraft, micColgado,
     estado: () => S,
     _test: { aplicar, pelea, compra, objetivo, queHago, plan, semaforo, recomendados, nuevo: () => { S = nuevo(); guardar(); } },
   };

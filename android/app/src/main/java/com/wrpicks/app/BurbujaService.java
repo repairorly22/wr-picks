@@ -50,6 +50,7 @@ public class BurbujaService extends Service {
     private boolean escuchando = false, alerta = false;
     private String semColor = "ninguno";
     private int TAM;
+    private final Runnable micColgado = () -> { if (escuchando) { escuchando = false; marcar(false); if (panel != null) panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.micColgado && window.ASISTENTE.micColgado()", null); } };
     private final Runnable ocultarGlobo = () -> { if (globo != null) globo.setVisibility(View.GONE); };
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -58,11 +59,12 @@ public class BurbujaService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && "cerrar".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
-        primerPlano();
+        if (intent == null || "cerrar".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
+        try { primerPlano(); }
+        catch (Exception e) { stopSelf(); return START_NOT_STICKY; } // sin permiso para primer plano: mejor no caerse
         if (burbuja == null) crearVistas();
         activa = true;
-        return START_STICKY;
+        return START_NOT_STICKY;
     }
 
     private void primerPlano() {
@@ -103,7 +105,11 @@ public class BurbujaService extends Service {
         panel.setWebViewClient(new WebViewClient());
         puente = new Puente(this, panel, null);
         puente.alAvisar = (t) -> { if (!panelVisible) { alerta = true; marcar(false); } };
-        puente.alMic = (on) -> { escuchando = on; marcar(false); };
+        puente.alMic = (on) -> {
+            escuchando = on; marcar(false);
+            burbuja.removeCallbacks(micColgado);
+            if (on) burbuja.postDelayed(micColgado, 15000);
+        };
         puente.alSemaforo = (col) -> { semColor = col; marcar(false); };
         puente.alPanel = this::mostrarPanel;
         puente.alGlobo = this::mostrarGlobo;
@@ -154,6 +160,7 @@ public class BurbujaService extends Service {
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         v.removeCallbacks(alMantener);
+                        if (movio) { pb.x = entre(pb.x, 0, anchoP() - TAM); pb.y = entre(pb.y, 0, altoP() - TAM); try { wm.updateViewLayout(burbuja, pb); } catch (Exception e) { } colocarGlobo(); }
                         if (!movio && !largo) { if (panelVisible) mostrarPanel(false); else if (System.currentTimeMillis() - cerradoFuera > 400) hablar(); }
                         return true;
                 }
@@ -210,11 +217,21 @@ public class BurbujaService extends Service {
         wm.addView(globo, pg);
     }
 
+    private int anchoP() { return getResources().getDisplayMetrics().widthPixels; }
+    private int altoP() { return getResources().getDisplayMetrics().heightPixels; }
+    private static int entre(int v, int min, int max) { return Math.max(min, Math.min(v, Math.max(min, max))); }
+
     private void colocarGlobo() {
         if (globo == null || pg == null) return;
-        int ancho = getResources().getDisplayMetrics().widthPixels;
-        pg.x = pb.x + TAM / 2 < ancho / 2 ? pb.x + TAM + dp(6) : Math.max(0, pb.x - pg.width - dp(6));
-        pg.y = Math.max(0, pb.y - dp(4));
+        int ancho = anchoP(), alto = altoP();
+        pg.width = Math.min(pg.width, ancho - dp(8));
+        pg.x = pb.x + TAM / 2 < ancho / 2 ? pb.x + TAM + dp(6) : pb.x - pg.width - dp(6);
+        pg.x = entre(pg.x, 0, ancho - pg.width);
+        // alto real del globo: si la burbuja está abajo, el globo crece hacia arriba
+        globo.measure(View.MeasureSpec.makeMeasureSpec(pg.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(alto, View.MeasureSpec.AT_MOST));
+        int h = globo.getMeasuredHeight();
+        int y = pb.y + TAM / 2 > alto / 2 ? pb.y + TAM - h : pb.y - dp(4);
+        pg.y = entre(y, 0, alto - h - dp(4));
         try { wm.updateViewLayout(globo, pg); } catch (Exception e) { }
     }
 
@@ -254,6 +271,7 @@ public class BurbujaService extends Service {
             b.setOnClickListener(v -> {
                 globoOps.removeAllViews();
                 globoTxt.setText(op + " ✓");
+                globo.postDelayed(ocultarGlobo, 4000); // si la app no muestra nada nuevo, se cierra solo
                 panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.responder(" + JSONObject.quote(op) + ")", null);
             });
             fila.addView(b, lp);
@@ -290,8 +308,12 @@ public class BurbujaService extends Service {
         // con el panel abierto puede recibir el teclado; cerrado no roba nada al juego
         if (ver) pp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         else pp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
-        pp.x = Math.max(0, pb.x + dp(62));
-        pp.y = Math.max(0, pb.y - dp(20));
+        int ancho = anchoP(), alto = altoP();
+        pp.width = Math.min(dp(320), ancho - dp(16));
+        pp.height = Math.min(dp(440), alto - dp(16));
+        pp.x = pb.x + TAM / 2 < ancho / 2 ? pb.x + TAM + dp(6) : pb.x - pp.width - dp(6);
+        pp.x = entre(pp.x, dp(4), ancho - pp.width - dp(4));
+        pp.y = entre(pb.y - dp(20), dp(4), alto - pp.height - dp(4));
         try { wm.updateViewLayout(panel, pp); } catch (Exception e) { }
         if (ver) { alerta = false; marcar(false); if (globo != null) globo.setVisibility(View.GONE); panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.abrir()", null); }
     }

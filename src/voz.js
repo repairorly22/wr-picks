@@ -14,7 +14,13 @@
     parcial = onParcial || null;
     return new Promise((ok, mal) => {
       pendiente = { ok, mal };
-      if (AND() && AND().escuchar) { try { AND().escuchar("es-MX"); } catch (e) { fin(null, e.message); } return; }
+      if (AND() && AND().escuchar) {
+        const yo = pendiente;
+        // si el reconocimiento no contesta, no te quedes esperando
+        setTimeout(() => { if (pendiente === yo) { parar(); fin(null, "No te escuché: el reconocimiento de voz no respondió."); } }, 16000);
+        try { AND().escuchar("es-MX"); } catch (e) { fin(null, e.message); }
+        return;
+      }
       if (!SR) return fin(null, "Este navegador no tiene reconocimiento de voz. Usa Chrome o escribe el mensaje.");
       rec = new SR();
       rec.lang = "es-419"; rec.interimResults = true; rec.maxAlternatives = 5; rec.continuous = false;
