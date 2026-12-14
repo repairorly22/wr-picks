@@ -512,14 +512,30 @@
   // globo junto a la burbuja (APK): el mensaje y, si hay pregunta, sus opciones
   const EMPEZO = "▶ Empezó la partida", METOCA = "⭐ Me toca elegir", MIC = "🎤 Hablar", OTRA = "🎤 Otra respuesta", VOLVER = "↩ Volver al draft", EMPDRAFT = "Empezar draft", PANEL = "Abrir panel";
   const LC = { b: "Top", j: "Jg", m: "Mid", a: "ADC", s: "Sup" };
+  const LETRA_B = "🔤 Por letra", REPETIR = "🎤 Repetir", MAS = "Más ▸";
+  const B = window.BUSCAR;
+  // nombre del campeón → id (para poner su imagen en los botones)
+  let idxNom = null;
+  const idDeNombre = (t) => { if (!idxNom) { idxNom = {}; for (const id of Object.keys(E().campeones)) idxNom[nom(id)] = id; } return idxNom[t] || null; };
+  const urlIcono = (id) => { try { return new URL(UI.icono(id), location.href).href; } catch (e) { return ""; } };
   const corto = (id) => nom(id).split(" ")[0].slice(0, 8);
   let casillas = {}; // etiqueta del botón → casilla del draft
   // opciones: lista simple (se reparte de a 3) o lista de filas
+  // id del campeón que muestra un botón (nombre, o casilla llena del draft)
+  function idDeBoton(t) {
+    const id = idDeNombre(t); if (id) return id;
+    const c = casillas[t]; if (!c || !t.includes("·")) return null;
+    if (c.lado === "ali") return c.l === S.rol && S.rolOk ? S.yo : S.ali[c.l];
+    const r = slotsRiv()[c.i]; return r ? r.id : null;
+  }
   function globo(texto, opciones, seg) {
     if (!MINI || !(window.AndroidWR && window.AndroidWR.globo)) return;
     const filas = !opciones || !opciones.length ? [] : Array.isArray(opciones[0]) ? opciones : opciones.reduce((a, o, i) => { if (i % 3 === 0) a.push([]); a[a.length - 1].push(o); return a; }, []);
+    const imgs = {};
+    for (const f of filas) for (const o of f) { const id = idDeBoton(o); if (id) imgs[o] = urlIcono(id); }
     try {
-      if (window.AndroidWR.globoF) window.AndroidWR.globoF(texto, JSON.stringify(filas), seg || 0);
+      if (window.AndroidWR.globoI) window.AndroidWR.globoI(texto, JSON.stringify(filas), seg || 0, JSON.stringify(imgs));
+      else if (window.AndroidWR.globoF) window.AndroidWR.globoF(texto, JSON.stringify(filas), seg || 0);
       else if (window.AndroidWR.globoT) window.AndroidWR.globoT(texto, JSON.stringify([].concat(...filas)), seg || 0);
       else window.AndroidWR.globo(texto, JSON.stringify([].concat(...filas)));
     } catch (e) {}
@@ -558,8 +574,10 @@
     const p = S.pend;
     if (p) {
       const resto = S.cola.length - 1;
-      const ops = (p.opciones || []).reduce((a, o, i) => { if (i % 3 === 0) a.push([]); a[a.length - 1].push(o); return a; }, []);
-      ops.push(S.fase === "draft" && !S.t0 ? [OTRA, VOLVER] : [OTRA]);
+      const porFila = p.clave === "letra" ? 7 : 3;
+      const ops = (p.opciones || []).reduce((a, o, i) => { if (i % porFila === 0) a.push([]); a[a.length - 1].push(o); return a; }, []);
+      if (["elige_camp", "letra", "rec"].includes(p.clave)) { ops.push(p.meta && p.meta.mas ? [MAS, LETRA_B, REPETIR] : [LETRA_B, REPETIR]); ops.push([VOLVER]); }
+      else ops.push(S.fase === "draft" && !S.t0 ? [OTRA, VOLVER] : [OTRA]);
       globo((txt ? txt + "\n\n" : "") + p.texto + (resto > 0 ? `  (+${resto})` : "") + (p.def && p.dura ? `\n(si no contestas: ${p.def})` : ""), ops, restante(p));
       if (pref.hablar) V.hablar((txt ? txt + ". " : "") + p.texto);
       if (!txt) { try { if (window.AndroidWR && window.AndroidWR.aviso && aviso) window.AndroidWR.aviso(p.texto); } catch (e) {} }
@@ -651,6 +669,10 @@
     sincronizar();
     ocupado = true; pintar();
     S.chat.push({ q: "u", texto, t: reloj(), h: ahora() });
+    // con opciones de campeón en pantalla, un nombre suelto es la respuesta (no si nombra otro equipo: "rival Garen")
+    const suelto = texto.split(/\s+/).length <= 3 && !/rival|nuestr|aliad|ban|equipo|ellos|enemig|jungla|top|mid|adc|soporte/i.test(texto);
+    if (!S.slot && suelto && S.fase === "draft" && S.pend && ["elige_camp", "letra"].includes(S.pend.clave)) S.slot = S.pend.meta.sl;
+    else if (!S.slot && suelto && S.fase === "draft" && S.pend && S.pend.clave === "rec" && S.rolOk) S.slot = { lado: "ali", l: S.rol };
     if (S.slot && S.fase === "draft") {
       const sl = S.slot; S.slot = null;
       const msg = llenarCasilla(sl, [texto].concat(alternativas || []));
@@ -765,10 +787,42 @@
     mostrar("");
   }
   // llena la casilla que tocaste con el campeón que dijiste
+  // campeones que aún se pueden elegir (sin baneados ni ya elegidos)
+  const disponibles = () => Object.keys(E().campeones).filter((id) => window.HAB[id] && !S.bans.includes(id) && !esRival(id) && !esAliado(id));
+  function pedirCampeon(sl, texto, ids, meta) {
+    limpiarCola(["elige_camp", "letra"]);
+    encolar({ clave: "elige_camp", texto, opciones: ids.map(nom), meta: Object.assign({ sl, ids }, meta || {}), dura: 0 }, true);
+  }
+  function pedirLetra(sl) {
+    limpiarCola(["elige_camp", "letra"]);
+    const letras = [...new Set(disponibles().map((id) => sinAc(nom(id))[0].toUpperCase()))].sort();
+    encolar({ clave: "letra", texto: "¿Con qué letra empieza?", opciones: letras, meta: { sl }, dura: 0 }, true);
+  }
+  function opcionesLetra(sl, letra, oido, desde) {
+    const ids = B.porLetra(letra, disponibles(), oido);
+    if (!ids.length) { pedirLetra(sl); return; }
+    desde = desde || 0;
+    pedirCampeon(sl, `Con ${letra.toUpperCase()}: ¿cuál es?`, ids.slice(desde, desde + 9), { letra, desde, mas: ids.length > desde + 9 });
+  }
   function llenarCasilla(sl, textos) {
-    let id = null;
-    for (const t of textos) { const cs = I.campeonesEn(sinAc(t || "").replace(/[^a-z0-9 ]/g, " ").split(" ").filter(Boolean)); if (cs.length) { id = cs[0].id; break; } }
-    if (!id) return `No reconocí el campeón en "${textos[0] || ""}". Toca la casilla y repítelo.`;
+    textos = textos.filter(Boolean);
+    const letra = B.letraDicha(textos[0]);
+    if (letra) { opcionesLetra(sl, letra, ""); return ""; }
+    const disp = disponibles(), cand = B.candidatosVoz(textos, disp);
+    const [a, b] = cand;
+    if (a && a[1] >= 2.5 && (!b || b[1] < a[1] - 0.4)) return ponerEnCasilla(sl, a[0]);
+    // dudas: los más parecidos y, después, los que empiezan con la misma letra
+    const oido = sinAc(textos[0] || "").replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+    const pal = oido.split(" ").filter((w) => w.length >= 2 && !/^(el|la|los|las|de|del|con|es|un|una|que|ya)$/.test(w));
+    const top = cand.filter((x) => x[1] >= 1.1).slice(0, 3).map((x) => x[0]);
+    const resto = pal.length ? B.porLetra(pal[0][0], disp, pal.join("")).filter((id) => !top.includes(id)) : [];
+    const ops = top.concat(resto).slice(0, 6);
+    if (!ops.length) { pedirLetra(sl); return `No entendí "${textos[0] || ""}".`; }
+    pedirCampeon(sl, `Escuché «${textos[0]}». ¿Cuál es?`, ops, { letra: pal.length ? pal[0][0] : "" });
+    return "";
+  }
+  function ponerEnCasilla(sl, id) {
+    limpiarCola(["elige_camp", "letra"]);
     quitarDeTodo(id);
     if (sl.lado === "ali") {
       if (sl.l === S.rol && S.rolOk) { S.yo = id; limpiarCola(["rec", "casilla"]); }
@@ -885,7 +939,8 @@
     if (!p && S.fase === "draft" && !S.t0) $("#pt-preg").innerHTML = `<b>Draft en curso.</b>` + (S.yo ? "" : `<button data-r="${METOCA}">${METOCA}</button>`) + `<button data-r="${EMPEZO}">${EMPEZO}</button>`;
     const rest = restante(p);
     if (p) $("#pt-preg").innerHTML = (rest ? `<div class="pt-barra"><i style="animation-duration:${p.dura}s;animation-delay:-${p.dura - rest}s"></i></div>` : "") +
-      `<b>${p.texto}</b>` + opcionesDe(p).map((o) => `<button data-r="${o.replace(/"/g, "&quot;")}" class="${o === p.def ? "def" : ""}">${o}</button>`).join("") +
+      `<b>${p.texto}</b>` + opcionesDe(p).map((o) => `<button data-r="${o.replace(/"/g, "&quot;")}" class="${o === p.def ? "def" : ""}${idDeNombre(o) ? " camp" : ""}">${idDeNombre(o) ? UI.img(idDeNombre(o)) : ""}${o}</button>`).join("") +
+      (["elige_camp", "letra", "rec"].includes(p.clave) ? [p.meta && p.meta.mas ? MAS : null, LETRA_B, REPETIR].filter(Boolean).map((o) => `<button data-r="${o}">${o}</button>`).join("") : "") +
       (S.cola.length > 1 ? `<ol class="pt-cola">${S.cola.slice(1).map((q) => `<li>${q.texto.replace(/</g, "&lt;")}</li>`).join("")}</ol>` : "") +
       `<button data-saltar="1" class="pt-saltar">Saltar</button>`;
     $("#pt-chat").innerHTML = S.chat.slice(-40).map((m) => `<p class="${m.q === "u" ? "tu" : "asis"}">${m.t != null ? `<i>${mmss(m.t)}</i> ` : ""}${m.texto.replace(/</g, "&lt;")}</p>`).join("");
@@ -954,6 +1009,16 @@
   function responder(opcion, auto) {
     sincronizar();
     if (casillas[opcion] && S.fase === "draft" && !(S.pend && (S.pend.opciones || []).includes(opcion))) { S.menu = false; return tocarCasilla(casillas[opcion]); }
+    const p0 = S.pend;
+    if (p0 && ["elige_camp", "letra", "rec"].includes(p0.clave)) {
+      const sl = (p0.meta && p0.meta.sl) || { lado: "ali", l: S.rol };
+      const listo = (msg) => { guardar(); pintar(); mostrar(msg || ""); };
+      if (opcion === LETRA_B) { S.menu = false; quitarPendiente(p0); pedirLetra(sl); return listo(); }
+      if (opcion === REPETIR) { S.menu = false; quitarPendiente(p0); return tocarCasilla(sl); }
+      if (opcion === MAS && p0.meta) { S.menu = false; opcionesLetra(sl, p0.meta.letra, "", (p0.meta.desde || 0) + 9); return listo(); }
+      if (p0.clave === "letra" && p0.opciones.includes(opcion)) { S.menu = false; quitarPendiente(p0); opcionesLetra(sl, opcion.toLowerCase(), ""); return listo(); }
+      if (p0.clave === "elige_camp") { const i = p0.opciones.indexOf(opcion); if (i >= 0) { S.menu = false; quitarPendiente(p0); return listo(ponerEnCasilla(sl, p0.meta.ids[i])); } }
+    }
     if (opcion === METOCA) { S.menu = false; meToca(); guardar(); pintar(); return; }
     if (opcion === MIC || opcion === OTRA) { S.menu = false; S.slot = null; return escuchar(); }
     if (opcion === VOLVER) { S.menu = false; limpiarCola(["rec", "casilla"]); guardar(); pintar(); return mostrar(""); }
@@ -1011,6 +1076,7 @@
     $("#pt-aprende").textContent = `Aprendizaje: ${ap.partidas} de ${META_PARTIDAS} partidas con Claude · ${Object.keys(ap.frases).length} frases y ${ap.decisiones.length} decisiones guardadas.`;
     $("#pt-hablar").checked = !!pref.hablar; $("#pt-hechizos").checked = !!pref.hechizos; $("#pt-avisos").checked = !!pref.avisos;
     $("#pt-retraso").value = pref.retraso;
+    $("#pt-motor").value = pref.motorVoz || "local";
     $("#pt-tiempos").innerHTML = ["dragon", "heraldo", "baron", "anciano"].map((o) => {
       const [a, b] = pref.tiempos[o];
       return (o !== "anciano" ? `<label class="ed-c"><span>${TN[o]}: aparece</span><input data-o="${o}" data-i="0" value="${mmss(a)}" inputmode="numeric"></label>` : "") +
@@ -1025,6 +1091,7 @@
   $("#pt-modelo").addEventListener("change", (ev) => { const c = C.cfg(); c.modelo = ev.target.value; C.guardarCfg(c); });
   $("#pt-siempre").addEventListener("change", (ev) => { const c = C.cfg(); c.siempre = ev.target.checked; C.guardarCfg(c); });
   for (const k of ["hablar", "hechizos", "avisos"]) $("#pt-" + k).addEventListener("change", (ev) => { pref[k] = ev.target.checked; guardarPref(); });
+  $("#pt-motor").addEventListener("change", (ev) => { pref.motorVoz = ev.target.value; guardarPref(); });
   $("#pt-retraso").addEventListener("change", (ev) => { const v = Math.max(0, Math.min(30, +ev.target.value || 0)); pref.retraso = v; ev.target.value = v; guardarPref(); });
   $("#pt-tiempos").addEventListener("change", (ev) => {
     const el = ev.target; if (!el.dataset.o) return;

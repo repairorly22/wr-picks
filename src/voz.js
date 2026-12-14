@@ -18,7 +18,9 @@
         const yo = pendiente;
         // si el reconocimiento no contesta, no te quedes esperando
         setTimeout(() => { if (pendiente === yo) { parar(); fin(null, "No te escuché: el reconocimiento de voz no respondió."); } }, 16000);
-        try { AND().escuchar("es-MX"); } catch (e) { fin(null, e.message); }
+        let motor = "local";
+        try { motor = (JSON.parse(localStorage.getItem("wr-asis") || "{}").motorVoz) || "local"; } catch (e) {}
+        try { if (AND().escucharCon) AND().escucharCon("es-MX", motor); else AND().escuchar("es-MX"); } catch (e) { fin(null, e.message); }
         return;
       }
       if (!SR) return fin(null, "Este navegador no tiene reconocimiento de voz. Usa Chrome o escribe el mensaje.");
@@ -46,6 +48,7 @@
     resultado: (json) => { try { const r = JSON.parse(json); fin({ texto: r[0] || "", alternativas: r }, null); } catch (e) { fin(null, "Error de voz"); } },
     parcial: (t) => { if (parcial) parcial(t); },
     error: (m) => fin(null, m),
+    aviso: (m) => { try { if (window.ASISTENTE && window.ASISTENTE.avisoNativo) window.ASISTENTE.avisoNativo(m); } catch (e) {} },
   };
 
   // hablar en voz alta (si está activado)

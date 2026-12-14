@@ -450,3 +450,5 @@ body.mini .pt-mic { width: 64px; height: 64px; }
 .pt-barra i { display: block; height: 100%; background: var(--oro, #c8aa6e); transform-origin: left; animation: pt-vaciar linear forwards; }
 @keyframes pt-vaciar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .pt-preg button.def { outline: 2px solid #c8aa6e; }
+.pt-preg button.camp { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
+.pt-preg button.camp img { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; }

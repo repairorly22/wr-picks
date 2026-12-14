@@ -169,6 +169,7 @@ public class BurbujaService extends Service {
         });
         wm.addView(burbuja, pb);
         crearGlobo();
+        VozLocal.preparar(this, null); // deja listo el reconocimiento propio
     }
 
     // ---- globo: mensaje corto junto a la burbuja, con las opciones para tocar ----
@@ -274,6 +275,8 @@ public class BurbujaService extends Service {
                 globo.postDelayed(ocultarGlobo, 4000); // si la app no muestra nada nuevo, se cierra solo
                 panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.responder(" + JSONObject.quote(op) + ")", null);
             });
+            String url = puente.imagenes.get(op);
+            if (url != null && !url.isEmpty()) Imagenes.poner(b, url, dp(chico ? 22 : 40));
             fila.addView(b, lp);
           }
         }

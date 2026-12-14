@@ -15,6 +15,8 @@ android {
         versionCode codigo
         versionName "1." + codigo
         resValue "string", "app_url", appUrl
+        // reconocimiento de voz propio (Vosk): solo las arquitecturas de los teléfonos actuales
+        ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
     }
     buildTypes {
         release { minifyEnabled false }
@@ -23,4 +25,10 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // Vosk: reconoce la voz en el teléfono (sin Google ni internet). El modelo en español lo agrega el workflow.
+    implementation "net.java.dev.jna:jna:5.13.0@aar"
+    implementation group: "com.alphacephei", name: "vosk-android", version: "0.3.47", ext: "aar"
 }

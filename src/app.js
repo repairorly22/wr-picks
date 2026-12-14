@@ -450,7 +450,7 @@
     get: () => JSON.parse(JSON.stringify(draftSt)),
     set(d) { draftSt = { ali: Object.assign({}, d.ali || {}), rivs: [0, 1, 2, 3, 4].map((i) => (d.rivs || [])[i] || null) }; guardarDraft(); if (!$("#v-draft").hidden) pintarDraft(); },
   };
-  window.UI = { img, tile, filasLetra, objN, sinAcentos, ordenar, irA, refrescar, autoDictado, draft: draftApi };
+  window.UI = { img, icono, tile, filasLetra, objN, sinAcentos, ordenar, irA, refrescar, autoDictado, draft: draftApi };
 
   pintarLinea();
   pintarRejilla();

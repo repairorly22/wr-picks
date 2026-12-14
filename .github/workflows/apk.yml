@@ -20,6 +20,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+      - name: Modelo de voz en español (Vosk)
+        uses: actions/cache@v4
+        with:
+          path: modelo-es.zip
+          key: vosk-model-small-es-0.42
+      - name: Copiar el modelo a la app
+        run: |
+          [ -f modelo-es.zip ] || curl -fsSL -o modelo-es.zip https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip
+          rm -rf tmp-modelo android/app/src/main/assets/model-es
+          mkdir -p tmp-modelo android/app/src/main/assets
+          unzip -q modelo-es.zip -d tmp-modelo
+          mv tmp-modelo/vosk-model-small-es-0.42 android/app/src/main/assets/model-es
+          echo "vosk-model-small-es-0.42" > android/app/src/main/assets/model-es/uuid
+          du -sh android/app/src/main/assets/model-es
       - name: Compilar
         working-directory: android
         run: |

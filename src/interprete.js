@@ -32,13 +32,15 @@
     sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400, quinientos: 500,
     seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900, mil: 1000, media: 0.5, medio: 0.5 };
 
+  // palabras del español que se parecen a un campeón pero se usan en frases normales
+  const COMUNES = new Set(["dario", "karen", "harry", "israel", "emilio", "luciano", "flora", "camila", "victor", "viejo", "ciego", "gallo", "perro", "caballo", "cocodrilo", "robot", "fortuna", "maestro", "ramos", "rumbo", "zorra", "momia", "arbol", "gargola", "lucia", "oriana", "aurora", "diana", "morgan", "catarina", "calista", "silas", "sindra", "talon", "nautilo", "panteon", "nocturno", "serafin", "serafina", "espantapajaros", "escorpion", "dragoncito", "quimico", "armadillo", "demacia", "yummy", "nidale", "casis", "zamira", "trindamiro", "victor", "grabes", "graves", "galeo"]);
   // índice fonético de campeones: fon(nombre/apodo) → id
   let indice = null, indiceN = 0;
   function construirIndice() {
     const ids = Object.keys(window.ESTADISTICAS.campeones).filter((id) => window.HAB[id]);
     if (indice && indiceN === ids.length + JSON.stringify(localStorage.getItem("wr-apodos") || "").length) return indice;
     indice = { fon: new Map(), crudo: new Map() };
-    for (const e of B().campeones(ids)) for (const n of e.nombres) {
+    for (const e of B().campeones(ids).map((x) => ({ id: x.id, nombres: x.nombres.concat(((window.APODOS_EXTRA || {})[x.id] || []).filter((a) => a.length >= 5 && !a.includes(" ") && !COMUNES.has(sinAc(a)))) }))) for (const n of e.nombres) {
       const f = B().fon(n), c = sinAc(n).replace(/[^a-z0-9]/g, "");
       if (f.length >= 3) { if (!indice.fon.has(f)) indice.fon.set(f, e.id); }
       if (c) indice.crudo.set(c, e.id);
