@@ -206,26 +206,35 @@ public class BurbujaService extends Service {
         try { wm.updateViewLayout(globo, pg); } catch (Exception e) { }
     }
 
-    private void mostrarGlobo(String texto, String[] opciones, int segundos) {
+    private void mostrarGlobo(String texto, String[][] filas, int segundos) {
         if (globo == null) return;
         globo.removeCallbacks(ocultarGlobo);
         if (panelVisible || texto == null || texto.isEmpty()) { globo.setVisibility(View.GONE); return; }
         globoTxt.setText(texto);
         globoOps.removeAllViews();
-        pg.width = opciones.length > 3 || texto.length() > 140 ? dp(280) : dp(230);
-        LinearLayout fila = null;
-        int n = 0;
-        for (final String op : opciones) {
-            if (n++ % 3 == 0) { fila = new LinearLayout(this); fila.setOrientation(LinearLayout.HORIZONTAL); globoOps.addView(fila); }
+        int maxFila = 0, total = 0;
+        for (String[] f : filas) { maxFila = Math.max(maxFila, f.length); total += f.length; }
+        pg.width = maxFila >= 4 ? dp(310) : total > 3 || texto.length() > 140 ? dp(280) : dp(230);
+        for (final String[] ops : filas) {
+          LinearLayout fila = new LinearLayout(this);
+          fila.setOrientation(LinearLayout.HORIZONTAL);
+          globoOps.addView(fila);
+          final boolean chico = ops.length >= 4;
+          for (final String op : ops) {
             Button b = new Button(this);
             b.setText(op);
             b.setAllCaps(false);
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, chico ? 10 : 13);
+            b.setSingleLine(chico);
             b.setTextColor(Color.parseColor("#111111"));
             b.setMinHeight(0); b.setMinimumHeight(0); b.setMinWidth(0); b.setMinimumWidth(0);
-            b.setPadding(dp(4), dp(8), dp(4), dp(8));
+            b.setPadding(dp(2), dp(chico ? 6 : 8), dp(2), dp(chico ? 6 : 8));
             GradientDrawable fb = new GradientDrawable();
-            fb.setColor(Color.parseColor("#c8aa6e"));
+            // casillas vacías en gris, llenas en dorado; el micrófono en rojo
+            boolean vacia = chico && !op.contains("·");
+            fb.setColor(Color.parseColor(op.startsWith("🎤") ? "#e5484d" : vacia ? "#3a4556" : "#c8aa6e"));
+            if (vacia) b.setTextColor(Color.parseColor("#e8e6e3"));
+            if (op.startsWith("🎤")) b.setTextColor(Color.WHITE);
             fb.setCornerRadius(dp(16));
             b.setBackground(fb);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -236,6 +245,7 @@ public class BurbujaService extends Service {
                 panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.responder(" + JSONObject.quote(op) + ")", null);
             });
             fila.addView(b, lp);
+          }
         }
         globo.setVisibility(View.VISIBLE);
         colocarGlobo();
@@ -245,7 +255,7 @@ public class BurbujaService extends Service {
         if (segundos > 0) { barra.setVisibility(View.VISIBLE); barra.setScaleX(1f); barra.animate().scaleX(0f).setDuration(segundos * 1000L).setInterpolator(new android.view.animation.LinearInterpolator()).start(); }
         else barra.setVisibility(View.GONE);
         // una pregunta se queda en pantalla hasta que la contestes (o se acabe su tiempo); un mensaje se esconde solo
-        if (opciones.length == 0 && !texto.startsWith("🎤") && !texto.endsWith("…")) globo.postDelayed(ocultarGlobo, Math.min(15000, Math.max(6000, texto.length() * 80L)));
+        if (total == 0 && !texto.startsWith("🎤") && !texto.endsWith("…")) globo.postDelayed(ocultarGlobo, Math.min(15000, Math.max(6000, texto.length() * 80L)));
     }
 
     // relleno: rojo escuchando, naranja con aviso sin leer, dorado normal; borde: semáforo de pelea

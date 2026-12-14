@@ -510,13 +510,33 @@
     }
   }
   // globo junto a la burbuja (APK): el mensaje y, si hay pregunta, sus opciones
-  const EMPEZO = "▶ Empezó la partida";
+  const EMPEZO = "▶ Empezó la partida", METOCA = "⭐ Me toca elegir", MIC = "🎤 Hablar", OTRA = "🎤 Otra respuesta", VOLVER = "↩ Volver al draft", EMPDRAFT = "Empezar draft", PANEL = "Abrir panel";
+  const LC = { b: "Top", j: "Jg", m: "Mid", a: "ADC", s: "Sup" };
+  const corto = (id) => nom(id).split(" ")[0].slice(0, 8);
+  let casillas = {}; // etiqueta del botón → casilla del draft
+  // opciones: lista simple (se reparte de a 3) o lista de filas
   function globo(texto, opciones, seg) {
     if (!MINI || !(window.AndroidWR && window.AndroidWR.globo)) return;
+    const filas = !opciones || !opciones.length ? [] : Array.isArray(opciones[0]) ? opciones : opciones.reduce((a, o, i) => { if (i % 3 === 0) a.push([]); a[a.length - 1].push(o); return a; }, []);
     try {
-      if (window.AndroidWR.globoT) window.AndroidWR.globoT(texto, JSON.stringify(opciones || []), seg || 0);
-      else window.AndroidWR.globo(texto, JSON.stringify(opciones || []));
+      if (window.AndroidWR.globoF) window.AndroidWR.globoF(texto, JSON.stringify(filas), seg || 0);
+      else if (window.AndroidWR.globoT) window.AndroidWR.globoT(texto, JSON.stringify([].concat(...filas)), seg || 0);
+      else window.AndroidWR.globo(texto, JSON.stringify([].concat(...filas)));
     } catch (e) {}
+  }
+  // las 10 casillas del draft: tu equipo por línea y los rivales por orden de pick
+  function filasDraft() {
+    casillas = {};
+    const ali = LIN.map((l) => {
+      const id = l === S.rol && S.rolOk ? S.yo : S.ali[l];
+      const t = (l === S.rol && S.rolOk ? "⭐" : "") + LC[l] + (id ? "·" + corto(id) : "");
+      casillas[t] = { lado: "ali", l }; return t;
+    });
+    const riv = [0, 1, 2, 3, 4].map((i) => {
+      const r = S.riv[i], t = "R" + (i + 1) + (r ? "·" + corto(r.id) : "");
+      casillas[t] = { lado: "riv", i }; return t;
+    });
+    return [ali, riv, (S.yo ? [] : [METOCA]).concat([MIC, EMPEZO])];
   }
   // opciones de la pregunta actual + "Empezó la partida" mientras estás en el draft
   function opcionesDe(p) {
@@ -530,10 +550,14 @@
     const p = S.pend;
     if (p) {
       const resto = S.cola.length - 1;
-      globo((txt ? txt + "\n\n" : "") + p.texto + (resto > 0 ? `  (+${resto})` : "") + (p.def && p.dura ? `\n(si no contestas: ${p.def})` : ""), opcionesDe(p), restante(p));
+      const ops = (p.opciones || []).reduce((a, o, i) => { if (i % 3 === 0) a.push([]); a[a.length - 1].push(o); return a; }, []);
+      ops.push(S.fase === "draft" && !S.t0 ? [OTRA, VOLVER] : [OTRA]);
+      globo((txt ? txt + "\n\n" : "") + p.texto + (resto > 0 ? `  (+${resto})` : "") + (p.def && p.dura ? `\n(si no contestas: ${p.def})` : ""), ops, restante(p));
       if (pref.hablar) V.hablar((txt ? txt + ". " : "") + p.texto);
       if (!txt) { try { if (window.AndroidWR && window.AndroidWR.aviso && aviso) window.AndroidWR.aviso(p.texto); } catch (e) {} }
-    } else globo(txt, opcionesDe(null));
+    } else if (S.fase === "draft" && !S.t0) globo(txt || "Draft: toca una casilla y di el campeón, o 🎤 para dictar varios (\"rivales Brand, Ashe\").", filasDraft());
+    else if (S.fase === "inicio" || S.fase === "fin") globo(txt || "WR Picks listo.", [[EMPDRAFT, PANEL]]);
+    else globo(txt, []);
   }
   function preguntaMinuto() { return { clave: "minuto", texto: "¿En qué minuto va la partida? Dímelo (\"minuto 5 20\") o toca si recién empieza.", opciones: ["Recién empieza (0:00)"] }; }
   function estadoTexto() {
@@ -572,6 +596,11 @@
     const fin = (o) => { quitarPendiente(p); return o || { txt: "" }; };
     switch (p.clave) {
       case "rol": { const l = I.ROL_DE[r] || Object.keys(LN).find((k) => sinAc(LN[k]).toLowerCase() === r); if (l) { aplicar({ tipo: "mi_rol", rol: l }, { txt: [] }); return fin({ draft: true }); } break; }
+      case "casilla": { const l = I.ROL_DE[r] || Object.keys(LN).find((k) => sinAc(LN[k]).toLowerCase() === r); if (l) {
+        quitarPendiente(p); const antes = S.ali[l]; S.rol = l; S.rolOk = true; delete S.ali[l]; if (antes) S.yo = antes; fijarLinea();
+        if (S.yo) return { txt: `Tu línea: ${LN[l]}, con ${nom(S.yo)}.`, draft: true, yoElegido: true };
+        pedirRecomendacion(); return { txt: `Tu línea: ${LN[l]}.` };
+      } break; }
       case "orden": if (/prim|segu|terc|cuar|med|ult/.test(r)) { aplicar({ tipo: "orden_pick", texto: r }, { txt: [] }); return fin({ draft: true }); } break;
       case "rec": { const id = (camps[0] && camps[0].id) || (acciones.find((a) => a.campeon) || {}).campeon; if (id) { aplicar({ tipo: "yo", campeon: id }, { txt: [] }); return fin({ draft: true, yoElegido: true }); } if (no) return fin(); break; }
       case "rival_linea": { const id = camps[0] && camps[0].id; if (id) { for (const x of S.riv) if (x.l === S.rol) x.l = null; const x = S.riv.find((y) => y.id === id); if (x) x.l = S.rol; else S.riv.push({ id, l: S.rol }); if (S.fase === "partida") { volcarDraft(); return fin({ txt: S.yo ? `Contra ${nom(id)}. ${plan(true)}` : `Contra ${nom(id)}.` }); } return fin({ draft: true }); } break; }
@@ -614,6 +643,12 @@
     sincronizar();
     ocupado = true; pintar();
     S.chat.push({ q: "u", texto, t: reloj(), h: ahora() });
+    if (S.slot && S.fase === "draft") {
+      const sl = S.slot; S.slot = null;
+      const msg = llenarCasilla(sl, [texto].concat(alternativas || []));
+      evento("casilla", { texto, sl });
+      ocupado = false; guardar(); pintar(); mostrar(msg); return;
+    }
     const ctx = { pendiente: S.pend, draft: S.fase === "draft" || S.fase === "inicio", ali: Object.values(aliadosPorLinea()), riv: S.riv.map((r) => r.id) };
     let loc = null;
     for (const tx of [texto].concat((alternativas || []).filter((x) => x && x !== texto).slice(0, 3))) {
@@ -687,41 +722,17 @@
   // ---------- fases ----------
   function empezarDraft() {
     archivar(null); S = nuevo("draft");
-    encolar({ clave: "rol", texto: "¿Qué rol te tocó?", opciones: ["Top", "Jungla", "Mid", "ADC", "Soporte"] });
-    encolar({ clave: "orden", texto: "¿Cuándo eliges?", opciones: ["Primero", "En medio", "Último"] });
-    volcarDraft(); guardar();
-    mostrar("Draft: dime los picks según salgan (\"rival Wukong\", \"nuestro jungla Maestro Yi\") y los bans.");
+    volcarDraft(); guardar(); pintar();
+    mostrar("Draft: toca una casilla y di el campeón (o 🎤 para dictar varios). Cuando te toque, toca ⭐.");
   }
   // después de cada cambio del draft
   function pasoDraft(salida) {
-    if (salida && salida.nueva) { encolar({ clave: "rol", texto: "¿Qué rol te tocó?", opciones: ["Top", "Jungla", "Mid", "ADC", "Soporte"] }); return ""; }
     if (S.fase === "inicio") S.fase = "draft";
     const out = [];
-    if (!S.yo) {
-      if (!S.rolOk && !S.cola.some((q) => q.clave === "rol")) encolar({ clave: "rol", texto: "¿Qué rol te tocó?", opciones: ["Top", "Jungla", "Mid", "ADC", "Soporte"] }, true);
-      if (S.rolOk || S.riv.length || Object.keys(S.ali).length) {
-        const rec = textoRecomendados();
-        if (rec.ops.length) { limpiarCola(["rec"]); encolar({ clave: "rec", texto: rec.txt + " ¿Cuál eliges?", opciones: rec.ops }, S.rolOk && S.orden != null); }
-      }
-      return out.join(" ");
-    }
-    limpiarCola(["rec", "rol", "orden"]);
-    if (salida && salida.yoElegido) out.push(`Vas con ${nom(S.yo)}.`);
-    // quién va contra ti, solo si hay duda
-    if (S.riv.length >= 3) {
-      const a = asignacion(), cand = a.candidatos[S.rol];
-      const fija = S.riv.some((r) => r.l === S.rol);
-      if (cand && cand.length >= 2 && !fija && !S.avisados["linea_" + cand.map((x) => x.id).join()]) {
-        S.avisados["linea_" + cand.map((x) => x.id).join()] = 1;
-        encolar({ clave: "rival_linea", texto: `¿Quién va ${LN[S.rol]} contra ti?`, opciones: cand.slice(0, 3).map((x) => nom(x.id)), def: nom(cand[0].id), dura: S.fase === "partida" ? 9 : 0 }, true);
-      }
-    }
+    if (salida && salida.yoElegido && S.yo) { limpiarCola(["rec", "casilla", "rol"]); out.push(`Vas con ${nom(S.yo)}.`); }
+    // el plan contra tu rival, cuando ya se sabe quién es
     const rv = rivalDeLinea();
-    if (rv && !S.avisados["plan_" + rv]) { S.avisados["plan_" + rv] = 1; out.push(plan(S.riv.length < 5)); }
-    if (S.fase === "draft" && S.riv.length >= 5 && Object.keys(S.ali).length >= 4 && !S.avisados.carga) {
-      S.avisados.carga = 1;
-      encolar({ clave: "carga", texto: "Draft listo. Toca cuando empiece la partida (o dime el minuto).", opciones: [EMPEZO] });
-    }
+    if (S.yo && rv && (S.riv.length >= 4 || S.riv.some((r) => r.l === S.rol)) && !S.avisados["plan_" + rv]) { S.avisados["plan_" + rv] = 1; out.push(plan(true)); }
     return out.join(" ");
   }
   function arrancar() {
@@ -732,6 +743,36 @@
     const rv = rivalDeLinea();
     if (!S.yo) return "";
     return rv ? `Vas con ${nom(S.yo)} contra ${nom(rv)}. ${plan(true)}` : `Vas con ${nom(S.yo)}.`;
+  }
+  function pedirRecomendacion() {
+    const rec = textoRecomendados();
+    limpiarCola(["rec"]);
+    if (rec.ops.length) encolar({ clave: "rec", texto: rec.txt + " ¿Cuál eliges?", opciones: rec.ops, dura: 0 }, true);
+  }
+  function meToca() {
+    if (S.yo) return mostrar(`Ya elegiste ${nom(S.yo)}.`);
+    if (S.rolOk) { pedirRecomendacion(); return mostrar(""); }
+    const libres = LIN.filter((l) => !S.ali[l]);
+    encolar({ clave: "casilla", texto: "¿Cuál es tu línea?", opciones: (libres.length ? libres : LIN).map((l) => LN[l]), dura: 0 }, true);
+    mostrar("");
+  }
+  // llena la casilla que tocaste con el campeón que dijiste
+  function llenarCasilla(sl, textos) {
+    let id = null;
+    for (const t of textos) { const cs = I.campeonesEn(sinAc(t || "").replace(/[^a-z0-9 ]/g, " ").split(" ").filter(Boolean)); if (cs.length) { id = cs[0].id; break; } }
+    if (!id) return `No reconocí el campeón en "${textos[0] || ""}". Toca la casilla y repítelo.`;
+    quitarDeTodo(id);
+    if (sl.lado === "ali") {
+      if (sl.l === S.rol && S.rolOk) { S.yo = id; limpiarCola(["rec", "casilla"]); }
+      else S.ali[sl.l] = id;
+    } else {
+      const ant = S.riv[sl.i];
+      if (ant) S.riv[sl.i] = { id, l: ant.l }; else S.riv.push({ id, l: null });
+    }
+    volcarDraft();
+    const etiqueta = sl.lado === "ali" ? LN[sl.l] : "Rival " + (sl.lado === "riv" ? Math.min(sl.i, S.riv.length - 1) + 1 : "");
+    const extra = pasoDraft({ yoElegido: sl.lado === "ali" && sl.l === S.rol && S.rolOk });
+    return `${etiqueta}: ${nom(id)}.` + (extra ? " " + extra : "");
   }
   function pasoInicioPartida() {
     S.fase = "partida";
@@ -819,18 +860,21 @@
   function pintar() {
     pintarReloj(); pintarSemaforo();
     const rl = rivalesPorLinea();
+    const mio = (l) => l === S.rol && (S.rolOk || S.yo);
     const fila = (lado, l) => {
-      const id = lado === "ali" ? (l === S.rol ? S.yo : S.ali[l]) : rl[l];
-      return `<div class="pt-slot ${id ? "" : "vacio"} ${lado === "ali" && l === S.rol ? "yo" : ""}">${id ? UI.img(id) : "<i></i>"}<span>${LN[l]}${lado === "ali" && l === S.rol ? " (tú)" : ""}</span></div>`;
+      const id = lado === "ali" ? (mio(l) ? S.yo : S.ali[l]) : rl[l];
+      const slot = lado === "ali" ? "ali:" + l : "riv:" + (id ? S.riv.findIndex((r) => r.id === id) : S.riv.length);
+      return `<div class="pt-slot ${id ? "" : "vacio"} ${lado === "ali" && mio(l) ? "yo" : ""}" data-slot="${slot}">${id ? UI.img(id) : "<i></i>"}<span>${lado === "ali" ? LN[l] + (mio(l) ? " (tú)" : "") : id ? LN[l] + "?" : "Rival"}</span></div>`;
     };
     $("#pt-draft").innerHTML = S.fase !== "inicio" && (Object.keys(S.ali).length || S.riv.length || S.yo || S.fase === "draft")
       ? `<div class="pt-eq"><b>Tu equipo</b>${LIN.map((l) => fila("ali", l)).join("")}</div><div class="pt-eq"><b>Rivales</b>${LIN.map((l) => fila("riv", l)).join("")}</div>` +
+        (S.fase === "draft" && !S.t0 ? `<p class="nota">Toca una casilla y di el campeón.</p>` : "") +
         (S.bans.length ? `<p class="nota">Bans: ${S.bans.map(nom).join(", ")}</p>` : "")
       : "";
     // la pregunta actual con botones y, debajo, la lista de las que siguen
     const p = S.pend;
     $("#pt-preg").hidden = !p && !(S.fase === "draft" && !S.t0);
-    if (!p && S.fase === "draft" && !S.t0) $("#pt-preg").innerHTML = `<b>Draft en curso: dime los picks y bans.</b><button data-r="${EMPEZO}">${EMPEZO}</button>`;
+    if (!p && S.fase === "draft" && !S.t0) $("#pt-preg").innerHTML = `<b>Draft en curso.</b>` + (S.yo ? "" : `<button data-r="${METOCA}">${METOCA}</button>`) + `<button data-r="${EMPEZO}">${EMPEZO}</button>`;
     const rest = restante(p);
     if (p) $("#pt-preg").innerHTML = (rest ? `<div class="pt-barra"><i style="animation-duration:${p.dura}s;animation-delay:-${p.dura - rest}s"></i></div>` : "") +
       `<b>${p.texto}</b>` + opcionesDe(p).map((o) => `<button data-r="${o.replace(/"/g, "&quot;")}" class="${o === p.def ? "def" : ""}">${o}</button>`).join("") +
@@ -850,7 +894,8 @@
     if (escuchando) { V.parar(); return; }
     // primera vez sin partida: empieza el draft
     if (S.fase === "inicio" || S.fase === "fin") { sincronizar(); empezarDraft(); guardar(); pintar(); }
-    escuchando = true; $("#pt-mic").classList.add("oye"); $("#pt-oye").textContent = "Te escucho…"; globo("🎤 Te escucho…", []);
+    const dest = S.slot ? (S.slot.lado === "ali" ? LN[S.slot.l] : "Rival " + (S.slot.i + 1)) + ": " : "";
+    escuchando = true; $("#pt-mic").classList.add("oye"); $("#pt-oye").textContent = "Te escucho…"; globo("🎤 " + dest + "te escucho…", []);
     try {
       const r = await V.escuchar((p) => { $("#pt-oye").textContent = "“" + p + "”"; globo("🎤 “" + p + "”", []); });
       escuchando = false; $("#pt-mic").classList.remove("oye");
@@ -858,7 +903,7 @@
       await procesar(r.texto, r.alternativas);
     } catch (e) {
       escuchando = false; $("#pt-mic").classList.remove("oye");
-      $("#pt-oye").textContent = e.message; globo(e.message, []);
+      $("#pt-oye").textContent = e.message; S.slot = null; mostrar(e.message);
       try { if (window.AndroidWR && window.AndroidWR.escuchaFin) window.AndroidWR.escuchaFin(); } catch (e2) {}
     }
   }
@@ -892,8 +937,15 @@
     globo(l.join("\n") || "Toca la burbuja para hablar.", ops);
   }
   // responder (botones de la app o del globo)
+  function tocarCasilla(sl) { S.slot = sl; guardar(); escuchar(); }
   function responder(opcion, auto) {
     sincronizar();
+    if (casillas[opcion] && S.fase === "draft" && !(S.pend && (S.pend.opciones || []).includes(opcion))) { S.menu = false; return tocarCasilla(casillas[opcion]); }
+    if (opcion === METOCA) { S.menu = false; meToca(); guardar(); pintar(); return; }
+    if (opcion === MIC || opcion === OTRA) { S.menu = false; S.slot = null; return escuchar(); }
+    if (opcion === VOLVER) { S.menu = false; limpiarCola(["rec", "casilla"]); guardar(); pintar(); return mostrar(""); }
+    if (opcion === EMPDRAFT) { S.menu = false; empezarDraft(); return; }
+    if (opcion === PANEL) { S.menu = false; try { window.AndroidWR.panel(true); } catch (e) {} return; }
     if (opcion === EMPEZO || (S.menu && opcion === "Empezó (0:00)")) { S.menu = false; if (S.pend && S.pend.clave === "carga") quitarPendiente(); arrancar(); return; }
     if (S.menu) {
       S.menu = false;
@@ -919,6 +971,11 @@
     const resp = r0 === "si" ? "si" : r0 === "no" ? "no" : r0 === "no se" || r0 === "no vi" ? "no se" : r0;
     conOcupado(() => { S.chat.push({ q: "u", texto: (auto ? "(asumido) " : "") + opcion, t: reloj(), h: ahora() }); return ejecutar(opcion, [{ tipo: "respuesta", campeon: null, rol: null, lado: null, valor: null, texto: resp }], "", null); });
   }
+  $("#pt-draft").addEventListener("click", (ev) => {
+    const d = ev.target.closest("[data-slot]"); if (!d || S.fase !== "draft" || S.t0) return;
+    const [lado, v] = d.dataset.slot.split(":");
+    tocarCasilla(lado === "ali" ? { lado, l: v } : { lado, i: Math.max(0, +v) });
+  });
   $("#pt-preg").addEventListener("click", (ev) => {
     if (ev.target.closest("[data-saltar]")) { sincronizar(); quitarPendiente(); guardar(); pintar(); mostrar(""); return; }
     const b = ev.target.closest("[data-r]"); if (b) { S.menu = false; responder(b.dataset.r); }
@@ -994,7 +1051,7 @@
   $("#pt-burbuja-top").addEventListener("click", () => $("#pt-burbuja").click());
 
   // modo burbuja (APK): solo el asistente, compacto
-  if (MINI) { document.body.classList.add("mini"); UI.irA("partida"); }
+  if (MINI) { document.body.classList.add("mini"); UI.irA("partida"); setTimeout(() => { sincronizar(); mostrar(""); }, 1500); }
   setInterval(tick, 1000);
   window.ASISTENTE = {
     abrir() { sincronizar(); pintar(); pintarNativo(); },

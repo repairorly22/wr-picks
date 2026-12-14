@@ -32,7 +32,7 @@ import java.util.Locale;
  */
 public class Puente {
     public interface Aviso { void aviso(String texto); }
-    public interface Globo { void globo(String texto, String[] opciones, int segundos); }
+    public interface Globo { void globo(String texto, String[][] filas, int segundos); }
     public interface Bandera { void cambio(boolean on); }
     public interface Texto { void cambio(String t); }
 
@@ -219,10 +219,37 @@ public class Puente {
     @JavascriptInterface
     public void globoT(final String texto, final String opcionesJson, final int segundos) {
         if (alGlobo == null) return;
-        String[] op = new String[0];
-        try { JSONArray a = new JSONArray(opcionesJson); op = new String[a.length()]; for (int k = 0; k < a.length(); k++) op[k] = a.getString(k); } catch (Exception e) { }
-        final String[] ops = op;
-        main.post(() -> alGlobo.globo(texto, ops, segundos));
+        // lista simple: filas de a 3
+        ArrayList<String[]> f = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(opcionesJson);
+            for (int k = 0; k < a.length(); k += 3) {
+                String[] fila = new String[Math.min(3, a.length() - k)];
+                for (int j = 0; j < fila.length; j++) fila[j] = a.getString(k + j);
+                f.add(fila);
+            }
+        } catch (Exception e) { }
+        final String[][] filas = f.toArray(new String[0][]);
+        main.post(() -> alGlobo.globo(texto, filas, segundos));
+    }
+
+    /** Globo con las opciones ya repartidas en filas (casillas del draft, botón de micrófono…). */
+    @JavascriptInterface
+    public void globoF(final String texto, final String filasJson, final int segundos) {
+        if (alGlobo == null) return;
+        ArrayList<String[]> f = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(filasJson);
+            for (int k = 0; k < a.length(); k++) {
+                JSONArray r = a.getJSONArray(k);
+                if (r.length() == 0) continue;
+                String[] fila = new String[r.length()];
+                for (int j = 0; j < r.length(); j++) fila[j] = r.getString(j);
+                f.add(fila);
+            }
+        } catch (Exception e) { }
+        final String[][] filas = f.toArray(new String[0][]);
+        main.post(() -> alGlobo.globo(texto, filas, segundos));
     }
 
     /** Color del semáforo de pelea en el borde de la burbuja (verde, amarillo, rojo, gris, ninguno). */
