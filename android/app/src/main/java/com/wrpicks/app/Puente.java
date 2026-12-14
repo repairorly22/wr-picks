@@ -32,7 +32,7 @@ import java.util.Locale;
  */
 public class Puente {
     public interface Aviso { void aviso(String texto); }
-    public interface Globo { void globo(String texto, String[] opciones); }
+    public interface Globo { void globo(String texto, String[] opciones, int segundos); }
     public interface Bandera { void cambio(boolean on); }
     public interface Texto { void cambio(String t); }
 
@@ -65,8 +65,23 @@ public class Puente {
         return Build.VERSION.SDK_INT < 23 || ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
     }
 
+    private String parcial = "";
+    private int reintentos = 0;
+
     @JavascriptInterface
-    public void escuchar(final String idioma) {
+    public void escuchar(final String idioma) { reintentos = 0; iniciar(idioma, false); }
+
+    // códigos de error que suelen ser del servicio de Google (no tuyos): se reintenta una vez con un reconocedor nuevo
+    private static boolean errorServicio(int c) { return c == 4 || c == 5 || c == 8 || c == 11 || c == 10; }
+
+    private void entregar(ArrayList<String> l) {
+        mic(false);
+        JSONArray a = new JSONArray();
+        if (l != null) for (String s : l) a.put(s);
+        js("window.VOZ_ANDROID && window.VOZ_ANDROID.resultado(" + JSONObject.quote(a.toString()) + ")");
+    }
+
+    private void iniciar(final String idioma, final boolean enDispositivo) {
         if (!tieneMic()) {
             if (act != null && Build.VERSION.SDK_INT >= 23) {
                 main.post(() -> act.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 7));
@@ -77,8 +92,11 @@ public class Puente {
         main.post(() -> {
             try {
                 if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { error("Este teléfono no tiene reconocimiento de voz (instala o actualiza la app de Google)."); return; }
-                if (rec != null) { rec.destroy(); rec = null; }
-                rec = SpeechRecognizer.createSpeechRecognizer(ctx);
+                try { if (tts != null) tts.stop(); } catch (Exception e) { }
+                if (rec != null) { try { rec.cancel(); } catch (Exception e) { } rec.destroy(); rec = null; }
+                parcial = "";
+                boolean local = enDispositivo && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx);
+                rec = local ? SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx) : SpeechRecognizer.createSpeechRecognizer(ctx);
                 rec.setRecognitionListener(new RecognitionListener() {
                     boolean fin = false;
                     public void onReadyForSpeech(Bundle b) { }
@@ -89,21 +107,30 @@ public class Puente {
                     public void onEvent(int t, Bundle b) { }
                     public void onError(int codigo) {
                         if (fin) return; fin = true;
-                        String m = codigo == SpeechRecognizer.ERROR_NO_MATCH || codigo == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "No te escuché. Toca el micrófono y vuelve a intentar."
+                        // si alcanzó a oír algo, eso vale como respuesta
+                        if (!parcial.isEmpty()) { ArrayList<String> l = new ArrayList<>(); l.add(parcial); entregar(l); return; }
+                        if (errorServicio(codigo) && reintentos < 2) {
+                            reintentos++;
+                            js("window.VOZ_ANDROID && window.VOZ_ANDROID.parcial && window.VOZ_ANDROID.parcial('…')");
+                            main.postDelayed(() -> iniciar(idioma, reintentos == 2), 350);
+                            return;
+                        }
+                        String m = codigo == SpeechRecognizer.ERROR_NO_MATCH || codigo == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "No te escuché. Toca la burbuja y habla apenas se ponga roja."
                             : codigo == SpeechRecognizer.ERROR_NETWORK || codigo == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "Sin conexión para reconocer la voz."
                             : codigo == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? "Falta el permiso de micrófono."
+                            : errorServicio(codigo) ? "El reconocimiento de voz de Google falló (" + codigo + "). Vuelve a tocar; si sigue, actualiza la app de Google."
                             : "Error de voz (" + codigo + ").";
                         error(m);
                     }
                     public void onResults(Bundle b) {
-                        if (fin) return; fin = true; mic(false);
+                        if (fin) return; fin = true;
                         ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                        JSONArray a = new JSONArray();
-                        if (l != null) for (String s : l) a.put(s);
-                        js("window.VOZ_ANDROID && window.VOZ_ANDROID.resultado(" + JSONObject.quote(a.toString()) + ")");
+                        if ((l == null || l.isEmpty() || l.get(0).trim().isEmpty()) && !parcial.isEmpty()) { l = new ArrayList<>(); l.add(parcial); }
+                        entregar(l);
                     }
                     public void onPartialResults(Bundle b) {
                         ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        if (l != null && !l.isEmpty() && !l.get(0).trim().isEmpty()) parcial = l.get(0);
                         if (l != null && !l.isEmpty()) js("window.VOZ_ANDROID && window.VOZ_ANDROID.parcial(" + JSONObject.quote(l.get(0)) + ")");
                     }
                 });
@@ -113,6 +140,10 @@ public class Puente {
                 i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
                 i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                 i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
+                // da tiempo a terminar la frase (en juego uno habla entrecortado)
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1500L);
                 rec.startListening(i);
                 mic(true);
             } catch (Exception e) { error("Error de voz: " + e.getMessage()); }
@@ -182,12 +213,16 @@ public class Puente {
 
     /** Mensaje (y opciones de respuesta) en el globo junto a la burbuja. Solo hace algo dentro de la burbuja. */
     @JavascriptInterface
-    public void globo(final String texto, final String opcionesJson) {
+    public void globo(final String texto, final String opcionesJson) { globoT(texto, opcionesJson, 0); }
+
+    /** Igual que globo, con una barrita que se vacía en `segundos` (luego la web toma la respuesta por defecto). */
+    @JavascriptInterface
+    public void globoT(final String texto, final String opcionesJson, final int segundos) {
         if (alGlobo == null) return;
         String[] op = new String[0];
         try { JSONArray a = new JSONArray(opcionesJson); op = new String[a.length()]; for (int k = 0; k < a.length(); k++) op[k] = a.getString(k); } catch (Exception e) { }
         final String[] ops = op;
-        main.post(() -> alGlobo.globo(texto, ops));
+        main.post(() -> alGlobo.globo(texto, ops, segundos));
     }
 
     /** Color del semáforo de pelea en el borde de la burbuja (verde, amarillo, rojo, gris, ninguno). */

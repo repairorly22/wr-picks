@@ -45,6 +45,7 @@ public class BurbujaService extends Service {
     private long cerradoFuera = 0;
     private LinearLayout globo, globoOps;
     private TextView globoTxt;
+    private View barra;
     private WindowManager.LayoutParams pg;
     private boolean escuchando = false, alerta = false;
     private String semColor = "ninguno";
@@ -174,10 +175,16 @@ public class BurbujaService extends Service {
         g.setCornerRadius(dp(12));
         g.setStroke(dp(1), Color.parseColor("#c8aa6e"));
         globo.setBackground(g);
+        barra = new View(this);
+        barra.setBackgroundColor(Color.parseColor("#c8aa6e"));
+        barra.setPivotX(0);
+        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(3));
+        lb.setMargins(0, 0, 0, dp(6));
+        globo.addView(barra, lb);
         globoTxt = new TextView(this);
         globoTxt.setTextColor(Color.parseColor("#e8e6e3"));
         globoTxt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        globoTxt.setOnClickListener(v -> globo.setVisibility(View.GONE));
+        globoTxt.setOnClickListener(v -> { if (globoOps.getChildCount() == 0) globo.setVisibility(View.GONE); });
         globo.addView(globoTxt);
         globoOps = new LinearLayout(this);
         globoOps.setOrientation(LinearLayout.VERTICAL);
@@ -199,7 +206,7 @@ public class BurbujaService extends Service {
         try { wm.updateViewLayout(globo, pg); } catch (Exception e) { }
     }
 
-    private void mostrarGlobo(String texto, String[] opciones) {
+    private void mostrarGlobo(String texto, String[] opciones, int segundos) {
         if (globo == null) return;
         globo.removeCallbacks(ocultarGlobo);
         if (panelVisible || texto == null || texto.isEmpty()) { globo.setVisibility(View.GONE); return; }
@@ -233,9 +240,12 @@ public class BurbujaService extends Service {
         globo.setVisibility(View.VISIBLE);
         colocarGlobo();
         alerta = false; marcar(false);
-        // sin opciones se esconde solo; una pregunta espera hasta 25 s
-        long ms = opciones.length > 0 ? 25000 : Math.min(12000, Math.max(5000, texto.length() * 70L));
-        if (!texto.startsWith("🎤") && !texto.endsWith("…")) globo.postDelayed(ocultarGlobo, ms);
+        // barrita de tiempo: al vaciarse, la app toma la respuesta más lógica
+        barra.animate().cancel();
+        if (segundos > 0) { barra.setVisibility(View.VISIBLE); barra.setScaleX(1f); barra.animate().scaleX(0f).setDuration(segundos * 1000L).setInterpolator(new android.view.animation.LinearInterpolator()).start(); }
+        else barra.setVisibility(View.GONE);
+        // una pregunta se queda en pantalla hasta que la contestes (o se acabe su tiempo); un mensaje se esconde solo
+        if (opciones.length == 0 && !texto.startsWith("🎤") && !texto.endsWith("…")) globo.postDelayed(ocultarGlobo, Math.min(15000, Math.max(6000, texto.length() * 80L)));
     }
 
     // relleno: rojo escuchando, naranja con aviso sin leer, dorado normal; borde: semáforo de pelea

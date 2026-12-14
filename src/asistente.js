@@ -23,6 +23,7 @@
   let pref = Object.assign({ hablar: false, hechizos: true, avisos: true, retraso: 5, tiempos: TIEMPOS }, leer("wr-asis", {}));
   pref.tiempos = Object.assign({}, TIEMPOS, pref.tiempos || {});
   const guardarPref = () => escribir("wr-asis", pref);
+  if (!pref.sinVoz2) { pref.hablar = false; pref.sinVoz2 = 1; guardarPref(); }
 
   // ---------- estado de la partida ----------
   const nuevo = (fase) => ({ v: 2, rev: (typeof S !== "undefined" && S && S.rev) || 0, fase: fase || "inicio", yo: null, rol: R.getLinea(), rolOk: false, orden: null, ali: {}, riv: [], bans: [], t0: null,
@@ -160,12 +161,13 @@
   function encolar(p, primero) {
     const k = p.clave + "|" + JSON.stringify(p.meta || {});
     if (S.cola.some((x) => x.clave + "|" + JSON.stringify(x.meta || {}) === k)) return;
-    const q = Object.assign({ h: ahora(), dura: S.fase === "partida" ? 45 : 0, meta: {} }, p);
+    const q = Object.assign({ h: ahora(), dura: S.fase === "partida" ? (p.def ? 9 : 20) : 0, meta: {} }, p);
     if (primero) S.cola.unshift(q); else S.cola.push(q);
     S.pend = S.cola[0];
   }
   // quita la pregunta p (por defecto la primera) si sigue en la cola
   function quitarPendiente(p) { const i = p ? S.cola.indexOf(p) : 0; if (i >= 0) S.cola.splice(i, 1); S.pend = S.cola[0] || null; if (S.pend) S.pend.h = ahora(); }
+  const restante = (q) => (q && q.dura ? Math.max(0, Math.ceil(q.dura - (ahora() - q.h) / 1000)) : 0);
   function limpiarCola(claves) { S.cola = S.cola.filter((q) => !claves.includes(q.clave)); S.pend = S.cola[0] || null; }
 
   // ---------- aplicar acciones ----------
@@ -410,7 +412,7 @@
   function compra() {
     if (!S.yo) return { txt: "Dime cuál elegiste primero." };
     const oro = reciente(S.yoEst.oroH, 90) ? S.yoEst.oro : null;
-    if (oro == null) return { preguntar: { clave: "oro", texto: "¿Cuánto oro tienes?", opciones: ["Menos de 1000", "1000-2000", "2000-3000", "Más de 3000"] } };
+    if (oro == null) return { preguntar: { clave: "oro", texto: "¿Cuánto oro tienes?", opciones: ["Menos de 1000", "1000-2000", "2000-3000", "Más de 3000"], def: "1000-2000" } };
     const hechos = (S.yoEst.compras || []).slice();
     const lista = buildDe(S.yo, true), botas = lista.filter((o) => M.BOTAS.has(o)), resto = lista.filter((o) => !M.BOTAS.has(o));
     const orden = resto.slice(0, 1).concat(botas.slice(0, 1), resto.slice(1));
@@ -442,7 +444,7 @@
     if (!cerca) out.push(rivMuerto ? `${nom(rv)} muerto: empuja y quita placas mientras tu equipo pelea el objetivo.` : "Queda lejos: empuja tu línea para que tu rival no pueda ir, o usa Teleport si lo tienes.");
     else if (oleada === "no") out.push("Primero empuja tu oleada, luego ve al río y pon visión.");
     else if (oleada === "si" || falta < 30) out.push("Ve ya, pon visión en el río y espera a tu jungla.");
-    else return { txt: out.join(" "), preguntar: { clave: "oleada", texto: "¿Tu oleada está empujada?", opciones: ["Sí", "No"] } };
+    else return { txt: out.join(" "), preguntar: { clave: "oleada", texto: "¿Tu oleada está empujada?", opciones: ["Sí", "No"], def: "Sí" } };
     return { txt: out.join(" ") };
   }
   function queHago() {
@@ -474,11 +476,11 @@
       case "mate": {
         // asume lo más probable y lo avisa: tú corriges
         if (miNivel() >= 6 && S.yo) { S.yoEst.sinUlti = ahora() + cdUlti(S.yo) * 1000; out.push(`Asumo que usaste la ulti (vuelve en ~${Math.round(cdUlti(S.yo))} s).`); }
-        preg.push({ clave: "mi_flash", texto: "¿Gastaste Destello?", opciones: ["Sí", "No"] });
-        preg.push({ clave: "como_quede", texto: "¿Cómo quedaste?", opciones: ["Bien", "Media vida", "Muy bajo"], meta: { id: tras.id } });
+        preg.push({ clave: "mi_flash", texto: "¿Gastaste Destello?", opciones: ["Sí", "No"], def: "No" });
+        preg.push({ clave: "como_quede", texto: "¿Cómo quedaste?", opciones: ["Bien", "Media vida", "Muy bajo"], meta: { id: tras.id }, def: "Media vida" });
         break;
       }
-      case "muero": preg.push({ clave: "que_gasto", texto: `¿Qué gastó ${tras.id ? nom(tras.id) : "él"}?`, opciones: ["Destello", "Ulti", "Los dos", "Nada"], meta: { id: tras.id } }); out.push("Aprovecha para comprar."); preg.push(compra().preguntar || null); break;
+      case "muero": preg.push({ clave: "que_gasto", texto: `¿Qué gastó ${tras.id ? nom(tras.id) : "él"}?`, opciones: ["Destello", "Ulti", "Los dos", "Nada"], meta: { id: tras.id }, def: "Nada" }); out.push("Aprovecha para comprar."); preg.push(compra().preguntar || null); break;
       case "muerte_rival": out.push(`${nom(tras.id)} fuera: ${S.rol === "j" ? "invade o toma objetivo" : "ayuda a presionar su línea o toma un objetivo cercano"}.`); break;
       case "muere_aliado": {
         const l = tras.id && Object.keys(aliadosPorLinea()).find((k) => aliadosPorLinea()[k] === tras.id);
@@ -508,9 +510,19 @@
     }
   }
   // globo junto a la burbuja (APK): el mensaje y, si hay pregunta, sus opciones
-  function globo(texto, opciones) {
+  const EMPEZO = "▶ Empezó la partida";
+  function globo(texto, opciones, seg) {
     if (!MINI || !(window.AndroidWR && window.AndroidWR.globo)) return;
-    try { window.AndroidWR.globo(texto, JSON.stringify(opciones || [])); } catch (e) {}
+    try {
+      if (window.AndroidWR.globoT) window.AndroidWR.globoT(texto, JSON.stringify(opciones || []), seg || 0);
+      else window.AndroidWR.globo(texto, JSON.stringify(opciones || []));
+    } catch (e) {}
+  }
+  // opciones de la pregunta actual + "Empezó la partida" mientras estás en el draft
+  function opcionesDe(p) {
+    const o = (p && p.opciones ? p.opciones.slice() : []);
+    if (S.fase === "draft" && !S.t0 && !(p && p.clave === "carga")) o.push(EMPEZO);
+    return o;
   }
   // muestra la respuesta y la pregunta pendiente (si hay) en la app y en el globo
   function mostrar(txt, aviso) {
@@ -518,10 +530,10 @@
     const p = S.pend;
     if (p) {
       const resto = S.cola.length - 1;
-      globo((txt ? txt + "\n\n" : "") + p.texto + (resto > 0 ? `  (+${resto})` : ""), p.opciones || []);
+      globo((txt ? txt + "\n\n" : "") + p.texto + (resto > 0 ? `  (+${resto})` : "") + (p.def && p.dura ? `\n(si no contestas: ${p.def})` : ""), opcionesDe(p), restante(p));
       if (pref.hablar) V.hablar((txt ? txt + ". " : "") + p.texto);
       if (!txt) { try { if (window.AndroidWR && window.AndroidWR.aviso && aviso) window.AndroidWR.aviso(p.texto); } catch (e) {} }
-    } else globo(txt, []);
+    } else globo(txt, opcionesDe(null));
   }
   function preguntaMinuto() { return { clave: "minuto", texto: "¿En qué minuto va la partida? Dímelo (\"minuto 5 20\") o toca si recién empieza.", opciones: ["Recién empieza (0:00)"] }; }
   function estadoTexto() {
@@ -562,9 +574,9 @@
       case "rol": { const l = I.ROL_DE[r] || Object.keys(LN).find((k) => sinAc(LN[k]).toLowerCase() === r); if (l) { aplicar({ tipo: "mi_rol", rol: l }, { txt: [] }); return fin({ draft: true }); } break; }
       case "orden": if (/prim|segu|terc|cuar|med|ult/.test(r)) { aplicar({ tipo: "orden_pick", texto: r }, { txt: [] }); return fin({ draft: true }); } break;
       case "rec": { const id = (camps[0] && camps[0].id) || (acciones.find((a) => a.campeon) || {}).campeon; if (id) { aplicar({ tipo: "yo", campeon: id }, { txt: [] }); return fin({ draft: true, yoElegido: true }); } if (no) return fin(); break; }
-      case "rival_linea": { const id = camps[0] && camps[0].id; if (id) { for (const x of S.riv) if (x.l === S.rol) x.l = null; const x = S.riv.find((y) => y.id === id); if (x) x.l = S.rol; return fin({ draft: true }); } break; }
+      case "rival_linea": { const id = camps[0] && camps[0].id; if (id) { for (const x of S.riv) if (x.l === S.rol) x.l = null; const x = S.riv.find((y) => y.id === id); if (x) x.l = S.rol; else S.riv.push({ id, l: S.rol }); if (S.fase === "partida") { volcarDraft(); return fin({ txt: S.yo ? `Contra ${nom(id)}. ${plan(true)}` : `Contra ${nom(id)}.` }); } return fin({ draft: true }); } break; }
       case "carga": case "minuto": case "empezar": {
-        if (/recien|empez|0:00|ya|si/.test(r)) { const s = { txt: [] }; empezarReloj(0, s); return fin({ txt: s.txt.join(" "), inicio: true }); }
+        if (/recien|empez|0:00|ya|si/.test(r)) { const s = { txt: [] }; empezarReloj(pref.retraso, s); return fin({ txt: s.txt.join(" "), inicio: true }); }
         const tt = I.tiempo(r) != null ? I.tiempo(r) : (() => { const n = I.numeros(r); return n.length >= 2 ? n[0].v * 60 + n[1].v : n.length === 1 && n[0].v <= 40 ? n[0].v * 60 : null; })();
         if (tt != null) { const s = { txt: [] }; empezarReloj(tt, s); return fin({ txt: s.txt.join(" "), inicio: true }); }
         if (/aun|todavia|cargando|no/.test(r)) return fin({ txt: "Ok. Cuando veas el reloj en 0:00, toca la burbuja y di \"empezó\"." });
@@ -653,7 +665,7 @@
     }
     // 2) el draft cambió: recomendaciones y lo que falta preguntar
     if (salida.draft) { volcarDraft(); const r = pasoDraft(salida); if (r) out.push(r); }
-    if (salida.inicio) pasoInicioPartida();
+    if (salida.inicio) { pasoInicioPartida(); const ri = resumenInicio(); if (ri) out.push(ri); }
     out.push(...salida.txt);
     if (salida.sinReloj && !S.t0) encolar(preguntaMinuto(), true);
     // 3) preguntas que hiciste
@@ -701,25 +713,38 @@
       const fija = S.riv.some((r) => r.l === S.rol);
       if (cand && cand.length >= 2 && !fija && !S.avisados["linea_" + cand.map((x) => x.id).join()]) {
         S.avisados["linea_" + cand.map((x) => x.id).join()] = 1;
-        encolar({ clave: "rival_linea", texto: `¿Quién va ${LN[S.rol]} contra ti?`, opciones: cand.slice(0, 3).map((x) => nom(x.id)) }, true);
+        encolar({ clave: "rival_linea", texto: `¿Quién va ${LN[S.rol]} contra ti?`, opciones: cand.slice(0, 3).map((x) => nom(x.id)), def: nom(cand[0].id), dura: S.fase === "partida" ? 9 : 0 }, true);
       }
     }
     const rv = rivalDeLinea();
     if (rv && !S.avisados["plan_" + rv]) { S.avisados["plan_" + rv] = 1; out.push(plan(S.riv.length < 5)); }
     if (S.fase === "draft" && S.riv.length >= 5 && Object.keys(S.ali).length >= 4 && !S.avisados.carga) {
       S.avisados.carga = 1;
-      encolar({ clave: "carga", texto: "Draft listo. Cuando cargue la partida y veas el reloj en 0:00, toca \"Empezó\" (o dime el minuto).", opciones: ["Empezó", "Aún cargando"] });
+      encolar({ clave: "carga", texto: "Draft listo. Toca cuando empiece la partida (o dime el minuto).", opciones: [EMPEZO] });
     }
     return out.join(" ");
   }
-  function pasoInicioPartida() {
+  function arrancar() {
+    const s = { txt: [] }; empezarReloj(pref.retraso, s); pasoInicioPartida();
+    mostrar(s.txt.join(" ") + " " + resumenInicio()); guardar(); pintar();
+  }
+  function resumenInicio() {
     const rv = rivalDeLinea();
+    if (!S.yo) return "";
+    return rv ? `Vas con ${nom(S.yo)} contra ${nom(rv)}. ${plan(true)}` : `Vas con ${nom(S.yo)}.`;
+  }
+  function pasoInicioPartida() {
     S.fase = "partida";
+    if (!S.yo) { const rec = recomendados(3); encolar({ clave: "rec", texto: "¿Con quién vas?", opciones: rec.map((r) => nom(r.a)), dura: 0 }, true); }
+    const a = asignacion(), cand = a.candidatos && a.candidatos[S.rol];
+    if (S.riv.length >= 2 && cand && cand.length >= 2 && !S.riv.some((r) => r.l === S.rol)) encolar({ clave: "rival_linea", texto: `¿Contra quién vas en ${LN[S.rol]}?`, opciones: cand.slice(0, 3).map((x) => nom(x.id)), def: nom(cand[0].id), dura: 9 }, true);
+    else if (!S.riv.length) encolar({ clave: "rival_linea", texto: `¿Contra quién vas en ${LN[S.rol]}? Dime su nombre.`, opciones: [], dura: 25 });
+    const rv = rivalDeLinea();
     // pantalla de carga: runa clave del rival (si la viste)
     if (rv && !S.runas[rv] && reloj() < 60) {
       const k = (window.RUNAS && window.RUNAS.campeones[rv] && window.RUNAS.campeones[rv].r || [])[0];
       const ops = [k ? RUNA_ES[k] || k : null, "Otra", "No vi"].filter(Boolean);
-      encolar({ clave: "runa", texto: `¿Viste la runa clave de ${nom(rv)}?`, opciones: ops, meta: { id: rv } });
+      encolar({ clave: "runa", texto: `¿Viste la runa clave de ${nom(rv)}?`, opciones: ops, meta: { id: rv }, def: "No vi" });
     }
   }
   function terminarPartida() {
@@ -735,7 +760,10 @@
     if (MINI) { try { localStorage.setItem("wr-burbuja-vivo", String(ahora())); } catch (e) {} }
     else if (ahora() - (+localStorage.getItem("wr-burbuja-vivo") || 0) < 4000) return; // la burbuja se encarga de los avisos
     // preguntas que caducan (en partida): si no contestas, se quitan solas
-    if (S.pend && S.pend.dura && ahora() - S.pend.h > S.pend.dura * 1000) { quitarPendiente(); guardar(); pintar(); if (S.pend) mostrar(""); }
+    if (S.pend && S.pend.dura && ahora() - S.pend.h > S.pend.dura * 1000 && !ocupado) {
+      if (S.pend.def) { const d = S.pend.def; S.menu = false; responder(d, true); }
+      else { quitarPendiente(); guardar(); pintar(); if (S.pend) mostrar(""); }
+    }
     // semáforo de la burbuja
     const s = semaforo(), col = s ? s.color : "ninguno";
     if (col !== ultSem) { ultSem = col; S.semaforo = s; try { if (window.AndroidWR && window.AndroidWR.semaforo) window.AndroidWR.semaforo(col); } catch (e) {} pintarSemaforo(); }
@@ -755,12 +783,12 @@
       const r = objetivo(); if (r.preguntar) encolar(r.preguntar, true); return aviso(r.txt);
     }
     // jungla rival al inicio
-    if (t > 85 && t < 150 && !S.visto.jungla && S.rol !== "j" && puede(10) && una("jg_inicio")) return preg({ clave: "jungla_inicio", texto: "¿La jungla rival empezó arriba o abajo?", opciones: ["Arriba", "Abajo", "No sé"] });
+    if (t > 85 && t < 150 && !S.visto.jungla && S.rol !== "j" && puede(10) && una("jg_inicio")) return preg({ clave: "jungla_inicio", texto: "¿La jungla rival empezó arriba o abajo?", opciones: ["Arriba", "Abajo", "No sé"], def: "No sé" });
     // rival de línea llega a 6
     const rv = rivalDeLinea();
-    if (rv && t > 240 && nivelRival(rv) >= 6 && !((S.rivEst[rv] || {}).nivel >= 6) && puede(15) && una("n6_" + rv)) return preg({ clave: "nivel6", texto: `¿${nom(rv)} ya es nivel 6?`, opciones: ["Sí", "No"], meta: { id: rv } });
+    if (rv && t > 240 && nivelRival(rv) >= 6 && !((S.rivEst[rv] || {}).nivel >= 6) && puede(15) && una("n6_" + rv)) return preg({ clave: "nivel6", texto: `¿${nom(rv)} ya es nivel 6?`, opciones: ["Sí", "No"], meta: { id: rv }, def: "Sí" });
     // diferencia de oro de los equipos (desde el minuto 8, cada ~5 min)
-    if (t > 480 && puede(30) && una("oroeq_" + Math.floor(t / 300))) return preg({ clave: "oro_eq", texto: "¿Cómo van de oro los equipos?", opciones: ["Arriba", "Parejo", "Abajo", "No sé"] });
+    if (t > 480 && puede(30) && una("oroeq_" + Math.floor(t / 300))) return preg({ clave: "oro_eq", texto: "¿Cómo van de oro los equipos?", opciones: ["Arriba", "Parejo", "Abajo", "No sé"], def: "Parejo" });
   }
 
   // ---------- pantalla ----------
@@ -773,7 +801,7 @@
   function pintarReloj() {
     const t = reloj();
     $("#pt-reloj").textContent = t != null ? mmss(t) : "--:--";
-    $("#pt-empezar").textContent = S.fase === "inicio" || S.fase === "fin" ? "Empezar draft" : t != null ? "Reiniciar / terminar" : S.fase === "draft" ? "Empezó (0:00)" : "Empezar (0:00)";
+    $("#pt-empezar").textContent = S.fase === "inicio" || S.fase === "fin" ? "Empezar draft" : t != null ? "Reiniciar / terminar" : "▶ Empezó";
     $("#pt-estado").textContent = (S.yo ? nom(S.yo) + " · " + LN[S.rol] + (rivalDeLinea() ? " vs " + nom(rivalDeLinea()) : "") : S.fase === "draft" ? "Draft · " + LN[S.rol] : "Sin partida") ;
     pintarTimers();
   }
@@ -801,8 +829,11 @@
       : "";
     // la pregunta actual con botones y, debajo, la lista de las que siguen
     const p = S.pend;
-    $("#pt-preg").hidden = !p;
-    if (p) $("#pt-preg").innerHTML = `<b>${p.texto}</b>` + (p.opciones || []).map((o) => `<button data-r="${o.replace(/"/g, "&quot;")}">${o}</button>`).join("") +
+    $("#pt-preg").hidden = !p && !(S.fase === "draft" && !S.t0);
+    if (!p && S.fase === "draft" && !S.t0) $("#pt-preg").innerHTML = `<b>Draft en curso: dime los picks y bans.</b><button data-r="${EMPEZO}">${EMPEZO}</button>`;
+    const rest = restante(p);
+    if (p) $("#pt-preg").innerHTML = (rest ? `<div class="pt-barra"><i style="animation-duration:${p.dura}s;animation-delay:-${p.dura - rest}s"></i></div>` : "") +
+      `<b>${p.texto}</b>` + opcionesDe(p).map((o) => `<button data-r="${o.replace(/"/g, "&quot;")}" class="${o === p.def ? "def" : ""}">${o}</button>`).join("") +
       (S.cola.length > 1 ? `<ol class="pt-cola">${S.cola.slice(1).map((q) => `<li>${q.texto.replace(/</g, "&lt;")}</li>`).join("")}</ol>` : "") +
       `<button data-saltar="1" class="pt-saltar">Saltar</button>`;
     $("#pt-chat").innerHTML = S.chat.slice(-40).map((m) => `<p class="${m.q === "u" ? "tu" : "asis"}">${m.t != null ? `<i>${mmss(m.t)}</i> ` : ""}${m.texto.replace(/</g, "&lt;")}</p>`).join("");
@@ -855,21 +886,21 @@
     if (tm.length) l.push(tm.join(" · "));
     if (S.pend) l.push("❓ " + S.pend.texto + (S.cola.length > 1 ? ` (+${S.cola.length - 1})` : ""));
     const ops = S.fase === "inicio" || S.fase === "fin" ? ["Empezar draft", "Abrir panel"]
-      : S.fase === "draft" ? (S.pend ? ["Responder pregunta"] : []).concat(["Empezó (0:00)", "Plan", "Abrir panel"])
+      : S.fase === "draft" ? (S.pend ? ["Responder pregunta"] : []).concat([EMPEZO, "Plan", "Abrir panel"])
       : (S.pend ? ["Responder pregunta"] : []).concat(["¿Peleo?", "¿Qué hago?", "¿Qué compro?", "Objetivo", "Terminar partida", "Abrir panel"]);
     S.menu = true;
     globo(l.join("\n") || "Toca la burbuja para hablar.", ops);
   }
   // responder (botones de la app o del globo)
-  function responder(opcion) {
+  function responder(opcion, auto) {
     sincronizar();
+    if (opcion === EMPEZO || (S.menu && opcion === "Empezó (0:00)")) { S.menu = false; if (S.pend && S.pend.clave === "carga") quitarPendiente(); arrancar(); return; }
     if (S.menu) {
       S.menu = false;
       if (opcion === "Abrir panel") { try { window.AndroidWR.panel(true); } catch (e) {} return; }
       if (opcion === "Empezar draft") { empezarDraft(); guardar(); pintar(); return; }
       if (opcion === "Terminar partida") { terminarPartida(); guardar(); pintar(); return; }
       if (opcion === "Responder pregunta") { mostrar(""); return; }
-      if (opcion === "Empezó (0:00)") { const s = { txt: [] }; empezarReloj(0, s); pasoInicioPartida(); mostrar(s.txt.join(" ")); guardar(); pintar(); return; }
       if (MENU[opcion]) return preguntaRapida(MENU[opcion], opcion);
     }
     const p = S.pend; if (!p) return;
@@ -886,7 +917,7 @@
     if (p.clave === "claude" && C.principal()) { quitarPendiente(); procesar(opcion, []); return; }
     if (/^otra$/.test(r0) && p.clave === "runa") { mostrar("Dime cuál (\"lleva Electrocutar\")."); return; }
     const resp = r0 === "si" ? "si" : r0 === "no" ? "no" : r0 === "no se" || r0 === "no vi" ? "no se" : r0;
-    conOcupado(() => { S.chat.push({ q: "u", texto: opcion, t: reloj(), h: ahora() }); return ejecutar(opcion, [{ tipo: "respuesta", campeon: null, rol: null, lado: null, valor: null, texto: resp }], "", null); });
+    conOcupado(() => { S.chat.push({ q: "u", texto: (auto ? "(asumido) " : "") + opcion, t: reloj(), h: ahora() }); return ejecutar(opcion, [{ tipo: "respuesta", campeon: null, rol: null, lado: null, valor: null, texto: resp }], "", null); });
   }
   $("#pt-preg").addEventListener("click", (ev) => {
     if (ev.target.closest("[data-saltar]")) { sincronizar(); quitarPendiente(); guardar(); pintar(); mostrar(""); return; }
@@ -895,7 +926,7 @@
   $("#pt-empezar").addEventListener("click", () => {
     sincronizar();
     if (S.fase === "inicio" || S.fase === "fin") { empezarDraft(); guardar(); pintar(); return; }
-    if (!S.t0) { const s = { txt: [] }; empezarReloj(0, s); pasoInicioPartida(); mostrar(s.txt.join(" ")); guardar(); pintar(); return; }
+    if (!S.t0) { if (S.pend && S.pend.clave === "carga") quitarPendiente(); arrancar(); return; }
     encolar({ clave: "reiniciar", texto: "¿Qué hacemos?", opciones: ["Terminar partida", "Remake", "Reloj a 0:00", "Cancelar"], dura: 0 }, true);
     mostrar(""); guardar(); pintar();
   });
