@@ -1,288 +1,107 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0e13">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="WR Picks">
-  <title>WR Picks</title>
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/app-192.png">
-  <link rel="apple-touch-icon" href="icons/app-192.png">
-  <link rel="stylesheet" href="src/estilos.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e13">
+<title>WR Picks</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/app-192.png">
+<link rel="stylesheet" href="src/estilos.css">
 </head>
 <body>
-  <header id="cab">
-    <div class="marca"><span class="logo">WR</span> Picks</div>
-    <div id="lineas" class="lineas">
-      <button data-l="b" class="on">Barón</button><button data-l="j">Jungla</button><button data-l="m">Mid</button><button data-l="a">ADC</button><button data-l="s">Support</button>
+<header class="cab">
+  <div class="buscador">
+    <input id="buscar" type="search" placeholder="Buscar campeón…" autocomplete="off" spellcheck="false">
+    <div id="sugerencias" class="sugerencias" hidden></div>
+  </div>
+  <button id="b-burbuja" class="chico" hidden>Burbuja</button>
+</header>
+
+<nav class="pestanas">
+  <button data-v="draft" class="on">Draft</button>
+  <button data-v="plan">Plan</button>
+  <button data-v="tiers">Tier list</button>
+  <button data-v="tiempos">Tiempos</button>
+</nav>
+
+<main>
+  <!-- DRAFT -->
+  <section id="v-draft" class="vista">
+    <div class="fila-linea">
+      <span class="etq">Mi línea</span>
+      <div id="mi-linea" class="chips"></div>
+      <button id="b-nuevo" class="chico">🔄 Nuevo</button>
     </div>
-    <button id="instalar" class="btn-inst" hidden>Instalar</button>
-  </header>
+    <div class="equipos">
+      <div><h3>Mi equipo</h3><div id="ali" class="casillas"></div></div>
+      <div><h3>Rivales</h3><div id="riv" class="casillas"></div></div>
+    </div>
+    <details class="bans"><summary>Bans <span id="n-bans"></span></summary><div id="bans" class="casillas-ban"></div></details>
+    <h3 id="t-rec">Recomendados</h3>
+    <div id="rec" class="recs"></div>
+    <p class="fuente" id="fuente-rec"></p>
+  </section>
 
-  <main>
-    <!-- GANAR LÍNEA -->
-    <section id="v-linea">
-      <div id="elegir">
-        <p id="nota-linea" class="nota-linea" hidden></p>
-        <div class="buscador">
-          <svg viewBox="0 0 24 24"><path d="M10 3a7 7 0 015.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1110 3zm0 2a5 5 0 100 10 5 5 0 000-10z"/></svg>
-          <input id="buscar" type="search" placeholder="¿Contra quién vas?" autocomplete="off" enterkeyhint="go">
-        </div>
-        <div id="rejilla" class="filas"></div>
-      </div>
-      <div id="duelo" hidden>
-        <div id="rival-sel" class="rival"></div>
-        <div class="filtros">
-          <label class="sw"><input type="checkbox" id="solo-mios"><span></span> Solo mis campeones</label>
-        </div>
-        <ol id="resultados" class="lista"></ol>
-      </div>
-    </section>
+  <!-- PLAN -->
+  <section id="v-plan" class="vista" hidden>
+    <div class="duelo">
+      <button id="plan-yo" class="sel-camp"></button>
+      <span class="vs">vs</span>
+      <button id="plan-riv" class="sel-camp"></button>
+    </div>
+    <div id="plan"></div>
+  </section>
 
-    <!-- FIRST PICK -->
-    <section id="v-fp" hidden>
-      <div class="intro">
-        <h1>First pick</h1>
-        <p id="fp-texto">Los más seguros a ciegas: media contra todos los de tu línea y cuánto sufren en sus peores duelos.</p>
-      </div>
-      <div class="filtros">
-        <label class="sw"><input type="checkbox" id="fp-mios"><span></span> Solo mis campeones</label>
-      </div>
-      <ol id="fp-lista" class="lista"></ol>
-    </section>
+  <!-- TIER LIST -->
+  <section id="v-tiers" class="vista" hidden>
+    <div id="tier-lineas" class="chips"></div>
+    <p class="fuente" id="fuente-tier"></p>
+    <div id="tier"></div>
+  </section>
 
-    <!-- DRAFT POR EQUIPOS -->
-    <section id="v-draft" hidden>
-      <div class="intro">
-        <h1>Draft</h1>
-        <p>Coloca a tu equipo por línea. Los rivales añádelos según los vayas viendo: la app deduce a qué línea va cada uno. Tú juegas <b id="dr-linea"></b> (cámbiala arriba).</p>
-      </div>
-      <div class="equipo"><h2>Tu equipo</h2><div id="dr-ali" class="slots"></div></div>
-      <div class="equipo"><h2>Rivales <small>· línea deducida, toca para corregir</small></h2><div id="dr-riv" class="slots"></div></div>
-      <div class="filtros dr">
-        <label class="sw"><input type="checkbox" id="dr-mios"><span></span> Solo mis campeones</label>
-        <button id="dr-limpiar" class="btn-mini">Vaciar</button>
-      </div>
-      <ol id="dr-lista" class="lista"></ol>
-      <div id="dr-picker" class="picker" hidden>
-        <div class="picker-cab"><input id="dr-buscar" type="search" placeholder="Buscar campeón" autocomplete="off"><button id="dr-quitar" class="btn-mini">Quitar</button><button id="dr-cerrar" class="btn-mini">✕</button></div>
-        <p id="dr-picker-tit" class="picker-tit"></p>
-        <div id="dr-fijar" class="fijar" hidden></div>
-        <div id="dr-rejilla" class="filas"></div>
-      </div>
-    </section>
+  <!-- TIEMPOS -->
+  <section id="v-tiempos" class="vista" hidden>
+    <div class="fila-reloj">
+      <span id="reloj" class="reloj">--:--</span>
+      <button id="b-empezo" class="chico">▶ Empezó</button>
+      <button id="b-menos" class="chico">−30 s</button>
+      <button id="b-mas" class="chico">+30 s</button>
+    </div>
+    <p class="ayuda">Toca cuando el rival use algo; vuelve a tocar para cancelar. Se restan <span id="retraso-v">5</span> s de reacción.</p>
+    <div id="timers"></div>
+    <label class="ajuste">Segundos de reacción <input id="retraso" type="range" min="0" max="10" step="1"></label>
+  </section>
+</main>
 
-    <!-- PARTIDA: asistente de voz -->
-    <section id="v-partida" hidden>
-      <div class="pt-cab">
-        <div class="pt-reloj-caja"><div id="pt-reloj">--:--</div><div id="pt-estado" class="pt-sub">Sin empezar</div></div>
-        <button id="pt-empezar" class="btn-mini">Empezar (0:00)</button>
-        <button id="pt-burbuja-top" class="btn-mini" hidden>Burbuja</button>
-        <button id="pt-cfg" class="btn-mini" aria-label="Ajustes del asistente">⚙</button>
-      </div>
-      <div id="pt-aviso-apk" class="pt-aviso" hidden></div>
-      <div id="pt-semaforo" class="pt-sem" hidden></div>
-      <div id="pt-msg" class="pt-msg">Toca el micrófono o "Empezar draft": te pregunto tu rol y cuándo eliges, y te recomiendo picks mientras me dices los del draft.</div>
-      <div id="pt-preg" class="pt-preg" hidden></div>
-      <div class="pt-mic-fila">
-        <button id="pt-mic" class="pt-mic" aria-label="Hablar"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3zM19 11a7 7 0 01-14 0M12 18v3"/></svg></button>
-        <div id="pt-oye" class="pt-oye">Toca para hablar</div>
-      </div>
-      <form id="pt-form" class="pt-form"><input id="pt-texto" type="text" placeholder="…o escríbelo aquí" autocomplete="off" enterkeyhint="send"><button class="btn-mini">Enviar</button></form>
-      <div class="pt-rapidas">
-        <button data-q="pelea">¿Peleo?</button><button data-q="que_hago">¿Qué hago?</button><button data-q="compra">¿Qué compro?</button><button data-q="objetivo">¿Objetivo?</button><button data-q="plan">Plan</button>
-      </div>
-      <div id="pt-timers" class="pt-timers"></div>
-      <div id="pt-draft" class="pt-draft"></div>
-      <details id="pt-hist" class="pt-hist"><summary>Conversación</summary><div id="pt-chat"></div></details>
-      <div id="pt-ajustes" class="pt-ajustes" hidden>
-        <h3>Ajustes del asistente</h3>
-        <label class="ed-c"><span>Clave de API de Claude (se guarda solo en este teléfono)</span><input id="pt-key" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
-        <label class="ed-c"><span>Modelo</span><select id="pt-modelo"><option value="claude-opus-5-5">Claude Opus 5.5 (mejor)</option><option value="claude-haiku-5-5">Claude Haiku 5.5 (más rápido y barato)</option></select></label>
-        <label class="ed-chk"><input type="checkbox" id="pt-siempre"> <span>Claude principal: interpreta todo lo que digo y toma las decisiones (recomendado las primeras partidas, mientras la app aprende)</span></label>
-        <label class="ed-chk"><input type="checkbox" id="pt-hablar"> <span>Responder en voz alta</span></label>
-        <label class="ed-chk"><input type="checkbox" id="pt-hechizos"> <span>Llevar los hechizos (Flash…) de los rivales</span></label>
-        <label class="ed-chk"><input type="checkbox" id="pt-avisos"> <span>Avisos y preguntas automáticas</span></label>
-        <label class="ed-c"><span>Reconocimiento de voz</span><select id="pt-motor"><option value="local">Propio, en el teléfono (funciona dentro del juego)</option><option value="google">Google (necesita internet; no funciona con el juego en pantalla)</option></select></label>
-        <label class="ed-c"><span>Retraso al contar algo (segundos que asumo que pasaron)</span><input id="pt-retraso" type="number" min="0" max="30" inputmode="numeric"></label>
-        <h3>Tiempos de objetivos (mm:ss)</h3>
-        <p class="nota">Compruébalos en la Guía de la Grieta del juego: cambian con los parches.</p>
-        <div class="ed-grid" id="pt-tiempos"></div>
-        <div class="ed-acc">
-          <button id="pt-probar" class="btn-mini">Probar Claude</button>
-          <button id="pt-burbuja" class="btn-mini" hidden>Activar burbuja flotante</button>
-          <button id="pt-registro" class="btn-mini">Exportar registro de partidas</button>
-          <button id="pt-cerrar-cfg" class="btn-mini">Cerrar</button>
-        </div>
-        <p id="pt-aprende" class="nota"></p>
-        <p id="pt-cfg-msg" class="nota"></p>
-      </div>
-    </section>
+<!-- selector de campeón: letra → campeones -->
+<div id="selector" class="selector" hidden>
+  <div class="sel-caja">
+    <div class="sel-cab"><b id="sel-titulo"></b><button id="sel-cerrar" class="chico">✕</button></div>
+    <input id="sel-buscar" type="search" placeholder="Escribe o toca una letra" autocomplete="off" spellcheck="false">
+    <div id="sel-frec" class="sel-camps"></div>
+    <div id="sel-letras" class="letras"></div>
+    <div id="sel-camps" class="sel-camps"></div>
+    <button id="sel-vaciar" class="chico peligro" hidden>Vaciar casilla</button>
+  </div>
+</div>
 
-    <!-- AJUSTES -->
-    <section id="v-ajustes" hidden>
-      <div class="intro"><h1>Ajustes</h1></div>
-      <div class="menu-aj">
-        <button data-ir="sim"><b>Simulador</b><span>Enfrenta dos campeones con el nivel y los objetos que quieras y mira el duelo</span></button>
-        <button data-ir="mios"><b>Mis campeones</b><span>Los que dominas y los del meta</span></button>
-        <button data-ir="builds"><b>Mis builds</b><span>Tus objetos para cada campeón: se usan en los duelos cuando tú lo juegas</span></button>
-        <button data-ir="editor"><b>Editor de campeones</b><span>Cambia estadísticas, habilidades, hechizos y estilo, o crea un campeón propio</span></button>
-        <button data-ir="copia"><b>Copia de seguridad</b><span>Exporta o importa todos tus cambios en un archivo</span></button>
-      </div>
-      <p id="aj-recalc" class="nota" hidden></p>
-      <p id="aj-version" class="nota"></p>
-    </section>
+<!-- ficha de campeón (buscador) -->
+<div id="ficha" class="selector" hidden><div class="sel-caja" id="ficha-caja"></div></div>
 
-    <!-- MIS BUILDS -->
-    <section id="v-builds" hidden>
-      <button class="volver" data-ir="ajustes">‹ Ajustes</button>
-      <div class="intro"><h1>Mis builds</h1><p>Elige un campeón y ponle tus botas y objetos (en orden de compra). Cuando juegues ese campeón, los duelos y la simulación de línea usan tu build.</p></div>
-      <div id="mb-edit"></div>
-      <div class="buscador"><input id="mb-buscar" type="search" placeholder="Buscar campeón" autocomplete="off"></div>
-      <div id="mb-rejilla" class="filas"></div>
-    </section>
-
-    <!-- EDITOR DE CAMPEONES -->
-    <section id="v-editor" hidden>
-      <button class="volver" data-ir="ajustes">‹ Ajustes</button>
-      <div class="intro"><h1>Editor de campeones</h1><p>Los cambios se guardan solo en este móvil y las actualizaciones no los pisan. Al guardar se recalculan solo los duelos de ese campeón.</p></div>
-      <div id="ed-form"></div>
-      <div class="buscador"><input id="ed-buscar" type="search" placeholder="Buscar campeón para editar" autocomplete="off"></div>
-      <div id="ed-rejilla" class="filas"></div>
-    </section>
-
-    <!-- COPIA DE SEGURIDAD -->
-    <section id="v-copia" hidden>
-      <button class="volver" data-ir="ajustes">‹ Ajustes</button>
-      <div class="intro"><h1>Copia de seguridad</h1><p>Guarda en un archivo tus campeones editados, los creados y tus builds, o cárgalos en otro móvil.</p></div>
-      <p id="cp-resumen" class="nota"></p>
-      <button id="cp-exportar" class="btn btn-oro">Exportar a un archivo</button>
-      <label class="btn" style="margin-top:10px">Importar desde un archivo<input id="cp-importar" type="file" accept=".json,application/json" hidden></label>
-      <p id="cp-msg" class="nota"></p>
-    </section>
-
-    <!-- SIMULADOR -->
-    <section id="v-sim" hidden>
-      <button class="volver" data-ir="ajustes">‹ Ajustes</button>
-      <div class="intro">
-        <h1>Simulador</h1>
-        <p>Elige los dos campeones, su estilo, nivel y objetos. La simulación usa el mismo motor que las recomendaciones.</p>
-      </div>
-      <div class="seg" id="sim-modo">
-        <button data-m="linea" class="on">Línea (7 min)</button>
-        <button data-m="allin">All-in (10 s)</button>
-        <button data-m="trade">Intercambio</button>
-      </div>
-      <p id="sim-nota-modo" class="nota"></p>
-      <div class="sim-lados" id="sim-lados">
-        <div class="sim-lado" id="sim-A"></div>
-        <div class="sim-lado" id="sim-B"></div>
-      </div>
-      <button id="sim-ir" class="btn btn-oro">Simular</button>
-      <div id="sim-res" hidden>
-        <div id="sim-resumen" class="sim-resumen"></div>
-        <div class="rep">
-          <div class="cl-marcador" id="cl-marcador" hidden></div>
-          <div class="rep-vida"><span class="n" id="rep-nA"></span><div class="bar"><i id="rep-hA"></i></div><span id="rep-pA"></span></div>
-          <div class="rep-vida riv"><span class="n" id="rep-nB"></span><div class="bar"><i id="rep-hB"></i></div><span id="rep-pB"></span></div>
-          <div class="cl-pista" id="cl-pista" hidden></div>
-          <div class="rep-pista" id="rep-pista">
-            <div class="rep-linea"></div>
-            <div class="rep-camp" id="rep-cA"></div>
-            <div class="rep-camp riv" id="rep-cB"></div>
-          </div>
-          <div class="rep-cds"><div id="rep-cdA"></div><div id="rep-cdB"></div></div>
-          <div class="rep-info"><span id="rep-dl">Distancia <b id="rep-d"></b></span><span><b id="rep-t"></b></span></div>
-          <input type="range" id="rep-barra" min="0" max="100" value="0" step="1">
-          <div class="rep-ctrl"><button id="rep-play" class="btn-mini">▶ Reproducir</button><button id="rep-vel" class="btn-mini">x1</button></div>
-          <ol id="rep-log" class="rep-log"></ol>
-        </div>
-        <div id="sim-stats" class="sim-stats"></div>
-      </div>
-      <div id="sim-picker" class="picker" hidden>
-        <div class="picker-cab"><input id="sim-buscar" type="search" placeholder="Buscar campeón" autocomplete="off"><button id="sim-cerrar" class="btn-mini">✕</button></div>
-        <div id="sim-rejilla" class="filas"></div>
-      </div>
-    </section>
-
-    <!-- MIS CAMPEONES -->
-    <section id="v-mios" hidden>
-      <button class="volver" data-ir="ajustes">‹ Ajustes</button>
-      <div class="intro">
-        <h1>Mis campeones</h1>
-        <p>Toca para marcar. Los que dominas suman <b>+6</b>; los del meta suman <b>+2</b> y pesan más en el first pick.</p>
-      </div>
-      <div class="seg" id="seg-mios">
-        <button data-c="dominados" class="on">Domino ★</button>
-        <button data-c="meta">Meta 🔥</button>
-      </div>
-      <div id="mios-rejilla" class="rejilla"></div>
-      <div class="info">
-        <p id="info-datos"></p>
-        <button id="recalcular" class="btn">Recalcular todos los duelos</button>
-        <p id="progreso"></p>
-      </div>
-    </section>
-  </main>
-
-  <nav id="tabs">
-    <button data-v="linea" class="on">
-      <svg viewBox="0 0 24 24"><path d="M4 3l12 12M20 3L8 15M13 18l5 0 0-5M11 18l-5 0 0-5M16 16l4 4M8 16l-4 4"/></svg>
-      Ganar línea
-    </button>
-    <button data-v="fp">
-      <svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/></svg>
-      First pick
-    </button>
-    <button data-v="draft">
-      <svg viewBox="0 0 24 24"><path d="M7 11a3 3 0 100-6 3 3 0 000 6zM17 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 2.2-5 5-5s5 2 5 5M12 20c0-3 2.2-5 5-5s5 2 5 5"/></svg>
-      Draft
-    </button>
-    <button data-v="partida">
-      <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3zM19 11a7 7 0 01-14 0M12 18v3"/></svg>
-      Partida
-    </button>
-    <button data-v="ajustes">
-      <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
-      Ajustes
-    </button>
-  </nav>
-  <div id="aviso" hidden></div>
-
-  <script src="data/estadisticas.js"></script>
-  <script src="data/habilidades1.js"></script>
-  <script src="data/habilidades2.js"></script>
-  <script src="data/habilidades3.js"></script>
-  <script src="data/habilidades4.js"></script>
-  <script src="data/habilidades5.js"></script>
-  <script src="data/habilidades6.js"></script>
-  <script src="data/habilidades7.js"></script>
-  <script src="data/habilidades8.js"></script>
-  <script src="data/habilidades9.js"></script>
-  <script src="data/habilidades10.js"></script>
-  <script src="data/habilidades11.js"></script>
-  <script src="data/runas.js"></script>
-  <script src="data/builds.js"></script>
-  <script src="data/objetos_es.js"></script>
-  <script src="data/tiers.js"></script>
-<script src="data/apodos.js"></script>
-  <script src="src/mods.js"></script>
-  <script src="src/motor.js"></script>
-  <script src="src/recomendador.js"></script>
-  <script src="src/equipo.js"></script>
-  <script src="data/matriz.js"></script>
-  <script src="src/buscar.js"></script>
-  <script src="src/interprete.js"></script>
-  <script src="src/voz.js"></script>
-  <script src="src/claude.js"></script>
-  <script src="src/app.js"></script>
-  <script src="src/objetos.js"></script>
-  <script src="src/simulador.js"></script>
-  <script src="src/editor.js"></script>
-  <script src="src/asistente.js"></script>
+<script src="data/estadisticas.js"></script>
+<script src="data/habilidades1.js"></script>
+<script src="data/habilidades2.js"></script>
+<script src="data/habilidades3.js"></script>
+<script src="data/habilidades4.js"></script>
+<script src="data/habilidades5.js"></script>
+<script src="data/habilidades6.js"></script>
+<script src="data/habilidades7.js"></script>
+<script src="data/habilidades8.js"></script>
+<script src="data/habilidades9.js"></script>
+<script src="data/habilidades10.js"></script>
+<script src="data/habilidades11.js"></script>
+<script src="data/meta.js"></script>
+<script src="src/app.js"></script>
 </body>
 </html>

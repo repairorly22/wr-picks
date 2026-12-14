@@ -28,8 +28,8 @@ import org.json.JSONObject;
 
 /**
  * Burbuja flotante sobre el juego: un círculo dorado que se arrastra.
- * Tocar: hablar (se pone roja mientras escucha). Mantener presionado: detalles y preguntas rápidas en el globo.
- * El borde es el semáforo de pelea (verde / amarillo / rojo). El panel completo se abre desde el globo.
+ * Tocar: abre o cierra el panel (draft, plan, tier list y tiempos). Mantener presionado: cierra el aviso.
+ * Los avisos de tiempos (Destello o definitiva lista) salen en un globo junto a la burbuja.
  * No captura la pantalla ni lee el juego; los toques fuera del panel pasan al juego.
  */
 public class BurbujaService extends Service {
@@ -78,7 +78,7 @@ public class BurbujaService extends Service {
         PendingIntent cerrar = PendingIntent.getService(this, 1, new Intent(this, BurbujaService.class).setAction("cerrar"), fl);
         PendingIntent abrir = PendingIntent.getActivity(this, 2, new Intent(this, MainActivity.class), fl);
         Notification n = b.setContentTitle("Asistente WR Picks activo")
-            .setContentText("Toca la burbuja para hablar. Toca aquí para abrir la app.")
+            .setContentText("Toca la burbuja para abrir el panel. Toca aquí para abrir la app.")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(abrir)
             .addAction(new Notification.Action.Builder(null, "Quitar burbuja", cerrar).build())
@@ -133,7 +133,7 @@ public class BurbujaService extends Service {
 
         // ---- burbuja ----
         burbuja = new TextView(this);
-        burbuja.setText("🎤");
+        burbuja.setText("⚔");
         burbuja.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         TAM = dp(46);
         burbuja.setGravity(Gravity.CENTER);
@@ -161,7 +161,7 @@ public class BurbujaService extends Service {
                     case MotionEvent.ACTION_CANCEL:
                         v.removeCallbacks(alMantener);
                         if (movio) { pb.x = entre(pb.x, 0, anchoP() - TAM); pb.y = entre(pb.y, 0, altoP() - TAM); try { wm.updateViewLayout(burbuja, pb); } catch (Exception e) { } colocarGlobo(); }
-                        if (!movio && !largo) { if (panelVisible) mostrarPanel(false); else if (System.currentTimeMillis() - cerradoFuera > 400) hablar(); }
+                        if (!movio && !largo) { if (panelVisible) mostrarPanel(false); else if (System.currentTimeMillis() - cerradoFuera > 400) mostrarPanel(true); }
                         return true;
                 }
                 return false;
@@ -298,7 +298,7 @@ public class BurbujaService extends Service {
         g.setColor(Color.parseColor(escuchando ? "#e5484d" : alerta ? "#f08a24" : "#c8aa6e"));
         String borde = "verde".equals(semColor) ? "#3ba55c" : "amarillo".equals(semColor) ? "#f2cf6b" : "rojo".equals(semColor) ? "#e5484d" : "#0b0e13";
         g.setStroke(dp("ninguno".equals(semColor) || "gris".equals(semColor) ? 2 : 4), Color.parseColor(borde));
-        burbuja.setText(escuchando ? "●" : "🎤");
+        burbuja.setText("⚔");
         burbuja.setBackground(g);
         burbuja.setAlpha(0.92f);
     }
@@ -311,8 +311,9 @@ public class BurbujaService extends Service {
         if (ver) pp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         else pp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         int ancho = anchoP(), alto = altoP();
-        pp.width = Math.min(dp(320), ancho - dp(16));
-        pp.height = Math.min(dp(440), alto - dp(16));
+        boolean horizontal = ancho > alto; // en el juego: más ancho y todo el alto
+        pp.width = Math.min(horizontal ? dp(440) : dp(340), ancho - dp(16));
+        pp.height = horizontal ? alto - dp(16) : Math.min(dp(520), alto - dp(16));
         pp.x = pb.x + TAM / 2 < ancho / 2 ? pb.x + TAM + dp(6) : pb.x - pp.width - dp(6);
         pp.x = entre(pp.x, dp(4), ancho - pp.width - dp(4));
         pp.y = entre(pb.y - dp(20), dp(4), alto - pp.height - dp(4));
@@ -321,14 +322,8 @@ public class BurbujaService extends Service {
     }
 
     private void detalles() {
-        // mantener otra vez con el globo abierto: lo cierra
-        if (globo != null && globo.getVisibility() == View.VISIBLE) { globo.setVisibility(View.GONE); return; }
-        panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.detalles()", null);
-    }
-
-    private void hablar() {
-        // escucha sin abrir el panel: lo que oye y la respuesta salen en el globo
-        panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.escuchar()", null);
+        // mantener presionado: cierra el aviso
+        if (globo != null) globo.setVisibility(View.GONE);
     }
 
     @Override
