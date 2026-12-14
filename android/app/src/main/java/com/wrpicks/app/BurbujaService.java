@@ -178,9 +178,21 @@ public class BurbujaService extends Service {
         barra = new View(this);
         barra.setBackgroundColor(Color.parseColor("#c8aa6e"));
         barra.setPivotX(0);
-        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(3));
-        lb.setMargins(0, 0, 0, dp(6));
-        globo.addView(barra, lb);
+        // cabecera: barrita de tiempo y ✕ para cerrar el globo sin contestar
+        LinearLayout cab = new LinearLayout(this);
+        cab.setOrientation(LinearLayout.HORIZONTAL);
+        cab.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(0, dp(3), 1f);
+        lb.setMargins(0, 0, dp(6), 0);
+        cab.addView(barra, lb);
+        TextView cerrarG = new TextView(this);
+        cerrarG.setText("✕");
+        cerrarG.setTextColor(Color.parseColor("#9aa4b2"));
+        cerrarG.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        cerrarG.setPadding(dp(10), 0, dp(4), dp(2));
+        cerrarG.setOnClickListener(v -> globo.setVisibility(View.GONE));
+        cab.addView(cerrarG, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        globo.addView(cab, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         globoTxt = new TextView(this);
         globoTxt.setTextColor(Color.parseColor("#e8e6e3"));
         globoTxt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -253,7 +265,7 @@ public class BurbujaService extends Service {
         // barrita de tiempo: al vaciarse, la app toma la respuesta más lógica
         barra.animate().cancel();
         if (segundos > 0) { barra.setVisibility(View.VISIBLE); barra.setScaleX(1f); barra.animate().scaleX(0f).setDuration(segundos * 1000L).setInterpolator(new android.view.animation.LinearInterpolator()).start(); }
-        else barra.setVisibility(View.GONE);
+        else barra.setVisibility(View.INVISIBLE);
         // una pregunta se queda en pantalla hasta que la contestes (o se acabe su tiempo); un mensaje se esconde solo
         if (total == 0 && !texto.startsWith("🎤") && !texto.endsWith("…")) globo.postDelayed(ocultarGlobo, Math.min(15000, Math.max(6000, texto.length() * 80L)));
     }
@@ -285,6 +297,8 @@ public class BurbujaService extends Service {
     }
 
     private void detalles() {
+        // mantener otra vez con el globo abierto: lo cierra
+        if (globo != null && globo.getVisibility() == View.VISIBLE) { globo.setVisibility(View.GONE); return; }
         panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.detalles()", null);
     }
 
