@@ -37,24 +37,30 @@
   <button data-v="draft" class="on">Draft</button>
   <button data-v="plan">Plan</button>
   <button data-v="tiers">Tier list</button>
-  <button data-v="tiempos">Tiempos</button>
 </nav>
 
 <main>
   <!-- DRAFT -->
   <section id="v-draft" class="vista">
+    <div class="fila-modo">
+      <div id="modo" class="segmento"><button data-modo="solo">⚔ Solo queue</button><button data-modo="equipo">🛡 Equipo</button></div>
+      <button id="b-nuevo" class="chico">🔄 Nuevo</button>
+    </div>
+    <p id="modo-ayuda" class="ayuda"></p>
     <div class="fila-linea">
       <span class="etq">Mi línea</span>
       <div id="mi-linea" class="chips"></div>
-      <button id="b-nuevo" class="chico">🔄 Nuevo</button>
     </div>
     <div class="equipos">
       <div><h3>Mi equipo</h3><div id="ali" class="casillas"></div></div>
       <div><h3>Rivales</h3><div id="riv" class="casillas"></div></div>
     </div>
     <details class="bans"><summary>Bans <span id="n-bans"></span></summary><div id="bans" class="casillas-ban"></div></details>
+    <div id="sug-bans"></div>
+    <div id="analisis" class="analisis"></div>
     <h3 id="t-rec">Recomendados</h3>
     <div id="rec" class="recs"></div>
+    <div id="rec-equipo"></div>
     <p class="fuente" id="fuente-rec"></p>
   </section>
 
@@ -75,18 +81,6 @@
     <div id="tier"></div>
   </section>
 
-  <!-- TIEMPOS -->
-  <section id="v-tiempos" class="vista" hidden>
-    <div class="fila-reloj">
-      <span id="reloj" class="reloj">--:--</span>
-      <button id="b-empezo" class="chico">▶ Empezó</button>
-      <button id="b-menos" class="chico">−30 s</button>
-      <button id="b-mas" class="chico">+30 s</button>
-    </div>
-    <p class="ayuda">Toca cuando el rival use algo; vuelve a tocar para cancelar. Se restan <span id="retraso-v">5</span> s de reacción.</p>
-    <div id="timers"></div>
-    <label class="ajuste">Segundos de reacción <input id="retraso" type="range" min="0" max="10" step="1"></label>
-  </section>
 </main>
 
 <!-- selector de campeón: letra → campeones -->

@@ -1,4 +1,4 @@
-// WR Picks: draft por inicial, recomendación de picks, plan contra el rival, tier list y tiempos del rival.
+// WR Picks: draft por inicial (modo Solo queue o Equipo), recomendación de picks, análisis de equipos, plan contra el rival y tier list.
 // Datos: SeeMeta (Diamante+, servidor chino) en data/meta.js y la wiki de Wild Rift (clase, tipo de daño, habilidades).
 (function () {
   "use strict";
@@ -52,11 +52,10 @@
   // ---------- estado ----------
   const nuevoDraft = () => ({ linea: leer("wr2-linea", "b"), ali: {}, riv: [null, null, null, null, null], rivL: [null, null, null, null, null], bans: [] });
   let D = leer("wr2-draft", null) || nuevoDraft();
-  let T = leer("wr2-tiempos", null) || { t0: null, x: {}, rango: {}, avisado: {} };
   let P = { yo: null, rv: null }; // elección manual en la pestaña Plan
-  let retraso = leer("wr2-retraso", 5);
-  const guardar = () => { escribir("wr2-draft", D); escribir("wr2-tiempos", T); escribir("wr2-linea", D.linea); };
-  const recargar = () => { D = leer("wr2-draft", null) || D; T = leer("wr2-tiempos", null) || T; };
+  let MODO = leer("wr2-modo", "solo");
+  const guardar = () => { escribir("wr2-draft", D); escribir("wr2-linea", D.linea); escribir("wr2-modo", MODO); };
+  const recargar = () => { D = leer("wr2-draft", null) || D; MODO = leer("wr2-modo", MODO); };
   const usados = () => new Set([...Object.values(D.ali), ...D.riv, ...D.bans].filter(Boolean));
   function quitarDeTodo(id) {
     for (const l of Object.keys(D.ali)) if (D.ali[l] === id) delete D.ali[l];
@@ -97,39 +96,118 @@
     return { wr: +(50 + (wa - wb) / 2).toFixed(1), esp: null, directo: false };
   }
 
-  // ---------- recomendación de picks ----------
-  function danoEquipo() {
-    const d = { f: 0, m: 0 };
-    for (const l of LIN) { if (l === D.linea) continue; const id = D.ali[l]; const t = id && EST[id] && EST[id].adapt; if (t === "f" || t === "m") d[t]++; }
-    return d;
+  // ---------- perfil de cada campeón: daño, frente (aguante) e inicio (control) ----------
+  // Por su clase en la wiki de Wild Rift y su control duro real (habilidades).
+  const PERF = {
+    Assassin: [3, 0, 1], Burst: [3, 0, 1], Marksman: [3, 0, 0], Skirmisher: [3, 1, 0.5], Diver: [2.5, 2, 2], Juggernaut: [2.5, 2, 1],
+    Battlemage: [2.5, 0.5, 0.5], Artillery: [2.5, 0, 0], Specialist: [2, 1, 1], Catcher: [1, 0.5, 2.5], Vanguard: [1, 3, 3],
+    Warden: [0.5, 3, 1.5], Enchanter: [0.5, 0, 0.5], Tank: [1, 3, 2], Fighter: [2.5, 2, 1],
+  };
+  const CLASE_ES = { Assassin: "asesino", Burst: "mago de ráfaga", Marksman: "tirador", Skirmisher: "duelista", Diver: "luchador que se lanza", Juggernaut: "coloso",
+    Battlemage: "mago de batalla", Artillery: "mago de largo alcance", Specialist: "especialista", Catcher: "atrapador", Vanguard: "tanque iniciador", Warden: "tanque protector", Enchanter: "encantador", Tank: "tanque", Fighter: "luchador" };
+  const CC_DURO = new Set(["stun", "root", "knock", "pull", "fear", "taunt", "supp", "charm", "sleep"]);
+  const _perf = {};
+  function perfil(id) {
+    if (_perf[id]) return _perf[id];
+    const e = EST[id] || {}, partes = String(e.rol || "Specialist").split("/").map((x) => x.trim()).filter((x) => PERF[x]);
+    const ps = (partes.length ? partes : ["Specialist"]).map((x) => PERF[x]);
+    let cc = 0; const h = HAB[id] || {};
+    for (const k of ["Q", "W", "E", "R"]) { const a = h[k]; if (a && [a.cc, a.cc2].some((x) => x && CC_DURO.has(x.t))) cc++; }
+    const d = ps.reduce((s, x) => s + x[0], 0) / ps.length, f = Math.max(...ps.map((x) => x[1])), ini = Math.min(3, Math.max(...ps.map((x) => x[2])) + cc * 0.35);
+    return (_perf[id] = { d, f, e: ini, cc, t: e.adapt || null, clase: (partes[0] && CLASE_ES[partes[0]]) || "especialista", melee: e.melee });
   }
-  function recomendar(n) {
-    const l = D.linea, yo = D.ali[l], us = usados(), rival = rivalEn(l), dano = danoEquipo();
+  function analizar(ids) {
+    const a = { n: 0, d: 0, f: 0, e: 0, ad: 0, ap: 0, ids: [] };
+    for (const id of ids) { if (!id) continue; const p = perfil(id); a.n++; a.d += p.d; a.f += p.f; a.e += p.e; if (p.t === "f") a.ad++; if (p.t === "m") a.ap++; a.ids.push(id); }
+    a.dProm = a.n ? a.d / a.n : 0;
+    a.faltaFrente = a.n >= 2 && a.f < 2;
+    a.faltaInicio = a.n >= 2 && a.e < 2.5;
+    a.faltaDano = a.n >= 2 && a.dProm < 2.1;
+    a.faltaTipo = a.ad >= a.ap + 2 ? "m" : a.ap >= a.ad + 2 ? "f" : null;
+    return a;
+  }
+  const aliadosSin = (l) => LIN.filter((x) => x !== l).map((x) => D.ali[x]);
+  const rivales = () => D.riv.filter(Boolean);
+
+  // ---------- recomendación de picks ----------
+  // Solo queue: ganar la línea y matar (daño), sin dejar al equipo sin lo básico.
+  // Equipo: lo que le falta a la composición pesa más que el duelo de línea.
+  function recomendar(l, n, modo) {
+    modo = modo || MODO;
+    const yo = D.ali[l], us = usados(), rival = rivalEn(l), eq = analizar(aliadosSin(l)), en = analizar(rivales());
     const frec = (leer("wr2-frec", { ali: {} }).ali || {})[l] || {};
+    const solo = modo === "solo";
     const cands = Object.keys(META.c).filter((id) => { const x = META.c[id].l[l]; return x && x.pr >= 0.8 && (!us.has(id) || id === yo); });
     return cands.map((id) => {
-      const x = META.c[id].l[l], r = [];
-      let s = (x.wr - 50) * 0.8, d = null;
+      const x = META.c[id].l[l], p = perfil(id), r = [], tags = [];
+      let s = (x.wr - 50) * 0.6, d = null;
       if (rival) {
         d = duelo(id, rival, l);
-        s += (d.wr - 50) * 1.4 + (d.directo && d.esp != null ? (d.wr - d.esp) * 0.5 : 0);
+        s += (d.wr - 50) * (solo ? 1.6 : 0.9) + (d.directo && d.esp != null ? (d.wr - d.esp) * 0.5 : 0);
         r.push(d.directo ? `<b class="${d.wr >= 50 ? "gana" : "pierde"}">${d.wr >= 50 ? "Gana" : "Pierde"} la línea contra ${esc(nom(rival))}: ${d.wr}%</b>${d.esp != null ? ` (esperado ${d.esp}%)` : ""}` : `Sin datos directos contra ${esc(nom(rival))}; por fuerza en la línea ≈ ${d.wr}%`);
       } else {
-        const malos = (x.dif || []).filter((m) => m[1] < 47 && !D.bans.includes(m[0]));
-        s -= malos.length * 0.6;
-        if (malos.length) r.push(`A ciegas: cuidado con ${malos.slice(0, 2).map((m) => esc(nom(m[0])) + " (" + m[1] + "%)").join(", ")}`);
-        else r.push("Buen pick a ciegas: sin counters duros en el parche");
+        const malos = (x.dif || []).filter((m) => m[1] < 47 && !D.bans.includes(m[0]) && !us.has(m[0]));
+        s -= malos.length * (solo ? 0.7 : 0.4);
+        r.push(malos.length ? `A ciegas: cuidado con ${malos.slice(0, 2).map((m) => esc(nom(m[0])) + " (" + m[1] + "%)").join(", ")}` : "Seguro a ciegas: sin counters duros en el parche");
+      }
+      if (solo) {
+        const peso = eq.faltaDano ? 2.4 : 1.4;
+        s += (p.d - 2) * peso;
+        if (p.d >= 2.5) { tags.push(["Daño", "gana"]); r.push(eq.faltaDano ? `Tu equipo pega poco: ${p.clase} que gana partidas por kills` : `Mucho daño (${p.clase}): gana peleas y kills`); }
+        else if (p.d < 1.5) { tags.push(["Poco daño", "pierde"]); r.push(`Aporta control, pero mata poco (${p.clase})`); }
+        if (eq.faltaFrente && p.f >= 2 && p.d >= 2) { s += 1.2; tags.push(["Aguanta", ""]); r.push("Tu equipo no tiene frente: este aguanta y además pega"); }
+        if (en.n >= 3 && en.f < 2 && p.d >= 2.5) { s += 0.8; r.push("Su equipo es frágil: con daño los cazas"); }
+      } else {
+        if (eq.faltaFrente && p.f >= 2) { s += 2.2; tags.push(["Frente", "gana"]); r.push("Da el frente (aguante) que le falta al equipo"); }
+        if (eq.faltaInicio && p.e >= 2) { s += 2; tags.push(["Inicio", "gana"]); r.push("Aporta inicio y control para empezar peleas"); }
+        if (eq.faltaDano && p.d >= 2.5) { s += 2; tags.push(["Daño", "gana"]); r.push("Aporta el daño que le falta al equipo"); }
+        if (en.n >= 3 && en.e >= en.n * 1.6 && p.f >= 2) { s += 0.6; r.push("Aguanta la entrada de su equipo"); }
+        if (!eq.faltaFrente && !eq.faltaInicio && !eq.faltaDano && p.d >= 2.5) s += 0.5;
+      }
+      if (p.t && eq.faltaTipo) {
+        if (eq.faltaTipo === p.t) { s += solo ? 1.4 : 1.8; tags.push([p.t === "m" ? "AP" : "AD", "gana"]); r.push(`Tu equipo necesita daño ${p.t === "m" ? "mágico" : "físico"}`); }
+        else { s -= 1.2; r.push(`Tu equipo ya va cargado de daño ${p.t === "m" ? "mágico" : "físico"}`); }
       }
       r.push(`Parche: tier ${esc(x.t)}, ${x.wr}% de victorias en ${LN[l]} (${x.pr}% lo eligen)`);
-      const tipo = EST[id] && EST[id].adapt;
-      if (tipo && dano.f + dano.m >= 2) {
-        const falta = dano.f >= dano.m + 2 ? "m" : dano.m >= dano.f + 2 ? "f" : null;
-        if (falta && falta === tipo) { s += 1.6; r.push(`Tu equipo necesita daño ${tipo === "m" ? "mágico" : "físico"}`); }
-        else if (falta) { s -= 1.2; r.push(`Tu equipo ya va cargado de daño ${tipo === "m" ? "mágico" : "físico"}`); }
-      }
-      if (frec[id]) { s += Math.min(1.5, frec[id] * 0.25); r.push("Lo juegas seguido"); }
-      return { id, s, r, x, d };
+      if (frec[id]) { s += Math.min(1.5, frec[id] * 0.25); tags.push(["Lo juegas", ""]); }
+      return { id, s, r, x, d, tags, p };
     }).sort((a, b) => b.s - a.s).slice(0, n);
+  }
+
+  // bans que más te ayudan en tu línea: los counters de tus campeones y lo más fuerte del parche
+  function sugerirBans() {
+    const l = D.linea, us = usados(), m = {};
+    const frec = (leer("wr2-frec", { ali: {} }).ali || {})[l] || {};
+    const mios = Object.keys(frec).sort((a, b) => frec[b] - frec[a]).slice(0, 3);
+    if (D.ali[l] && !mios.includes(D.ali[l])) mios.unshift(D.ali[l]);
+    for (const id of mios) for (const [o, wr] of ((META.c[id] && META.c[id].l[l] && META.c[id].l[l].dif) || [])) if (wr < 48.5) m[o] = Math.max(m[o] || 0, (50 - wr) * 1.3 + 2);
+    for (const [id, t, wr, prc] of (META.tiers[l] || [])) m[id] = (m[id] || 0) + Math.max(0, wr - 50) * Math.min(1.5, prc / 4);
+    return Object.keys(m).filter((id) => !us.has(id) && m[id] > 1).sort((a, b) => m[b] - m[a]).slice(0, 5)
+      .map((id) => ({ id, por: mios.find((y) => ((META.c[y] && META.c[y].l[l] && META.c[y].l[l].dif) || []).some((z) => z[0] === id && z[1] < 48.5)) }));
+  }
+
+  // lectura de los dos equipos, con consejos claros
+  const nivel = (v, a, b) => (v >= b ? "alto" : v >= a ? "medio" : "bajo");
+  function lecturaEquipos() {
+    const yoId = D.ali[D.linea], eq = analizar(LIN.map((x) => D.ali[x])), en = analizar(rivales());
+    if (eq.n + en.n === 0) return "";
+    const fila = (a) => `<div class="medidores"><span>AD ${a.ad} · AP ${a.ap}</span><span>Daño <b>${nivel(a.dProm, 1.9, 2.5)}</b></span><span>Frente <b>${nivel(a.f, 2, 4)}</b></span><span>Inicio <b>${nivel(a.e, 2.5, 5)}</b></span></div>`;
+    const cons = [];
+    if (en.n >= 2) {
+      if (en.ad >= 3 && en.ap <= 1) cons.push("Rival casi todo daño físico: la armadura rinde el doble (Botas de placas).");
+      if (en.ap >= 3 && en.ad <= 1) cons.push("Rival casi todo daño mágico: resistencia mágica (Botas de mercurio).");
+      if (en.n >= 3 && en.f < 2) cons.push("Su equipo es frágil: si atrapas a uno solo, cae. Juega a kills y emboscadas.");
+      if (en.n >= 3 && en.e >= en.n * 1.6) cons.push("Tienen mucho control y entrada: no camines solo sin visión; pelea agrupado.");
+      if (en.n >= 3 && en.dProm >= 2.6) cons.push("Tienen mucho daño: quien pega primero gana. No regales la primera entrada.");
+    }
+    if (eq.n >= 3) {
+      if (eq.faltaFrente) cons.push(MODO === "solo" ? "Tu equipo no tiene frente: no entres primero; deja que gasten todo en otro y limpia." : "A tu equipo le falta un tanque o luchador que aguante.");
+      if (eq.faltaInicio) cons.push("Tu equipo casi no tiene control: busca peleas cuando ellos fallen sus habilidades.");
+      if (eq.faltaTipo) cons.push(`Tu equipo es casi todo daño ${eq.faltaTipo === "m" ? "físico" : "mágico"}: les será fácil defenderse.`);
+    }
+    const r = rivalEn(D.linea);
+    if (yoId && r) { const d = duelo(yoId, r, D.linea); cons.unshift(`<b class="${d.wr >= 50 ? "gana" : "pierde"}">Tu línea: ${esc(nom(yoId))} vs ${esc(nom(r))} → ${d.wr}%</b> · toca Plan para saber cómo jugarla.`); }
+    return `<div class="caja"><h4>Lectura del draft</h4><div class="lado"><span class="etq">Tu equipo</span>${fila(eq)}</div><div class="lado"><span class="etq">Rival</span>${fila(en)}</div>${cons.length ? `<ul>${cons.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}</div>`;
   }
 
   // ---------- plan contra el rival ----------
@@ -144,7 +222,7 @@
     [/vanguard|warden|tank/i, "Poco daño y mucho control: farmea, empuja y no gastes recursos en él; cuidado cuando venga su jungla."],
     [/catcher/i, "Si te atrapa te matan: quédate detrás de tus súbditos y no camines sin visión."],
     [/enchanter/i, "Protege y cura: pelea cuando gaste su escudo o su curación."],
-    [/specialist/i, "Tiene un estilo propio: mira su kit abajo y anota su definitiva en Tiempos."],
+    [/specialist/i, "Tiene un estilo propio: mira su kit abajo y cuándo usa su definitiva."],
   ];
   const CC = { stun: "aturdimiento", root: "inmovilización", knock: "lanzamiento", pull: "atracción", fear: "miedo", taunt: "provocación", supp: "supresión", charm: "encanto", silence: "silencio", sleep: "sueño" };
   const TECLA = { Q: "1", W: "2", E: "3", R: "R" };
@@ -177,7 +255,7 @@
       if (mY === false && mR) li.push(`Tienes más alcance: castígalo cada vez que vaya a un súbdito y aléjate antes de que te alcance.`);
       for (const k of claves(rv).slice(0, 2)) li.push(`Su <b>${esc(k.n)}</b>${k.cd ? ` (${esc(k.cd)} s)` : ""}${k.cc ? ` aplica ${k.cc}` : ""}${k.cc && k.mov ? " y" : ""}${k.mov ? " lo desplaza" : ""}: cuando la gaste o la falle, tienes ventana para pelear.`);
       const r = habES(rv, "R");
-      if (r) li.push(`Desde nivel 6 respeta su definitiva <b>${esc(r.n)}</b>${r.cd ? ` (${esc(r.cd)} s)` : ""}. Anótala en Tiempos cuando la use.`);
+      if (r) li.push(`Desde nivel 6 respeta su definitiva <b>${esc(r.n)}</b>${r.cd ? ` (${esc(r.cd)} s)` : ""}: si la gasta, tienes ese tiempo para pelear.`);
       const cl = CLASE.find(([re]) => re.test((EST[rv] && EST[rv].rol) || ""));
       if (cl) li.push(cl[1]);
       if (lrv && lrv.sums) li.push(`Suele llevar ${esc(lrv.sums.join(" y "))}. Si gasta Destello, tienes 2:30 de ventana.`);
@@ -209,10 +287,24 @@
     $("#riv").innerHTML = D.riv.map((id, i) => casilla(id, id ? `<span class="tag-l ${D.rivL[i] ? "fijo" : ""}" data-lrival="${i}">${LN[lr[i]] || "?"} ▾</span>` : "Rival " + (i + 1), `data-sel="riv:${i}"`)).join("");
     $("#n-bans").textContent = D.bans.length ? `(${D.bans.length})` : "";
     $("#bans").innerHTML = Array.from({ length: 10 }, (_, i) => `<button data-sel="ban:${i}">${D.bans[i] ? img(D.bans[i], "c") : "+"}</button>`).join("");
-    const rival = rivalEn(D.linea), recs = recomendar(5);
-    $("#t-rec").textContent = `Recomendados para ${LN[D.linea]}` + (rival ? ` contra ${nom(rival)}` : " (a ciegas)");
-    $("#rec").innerHTML = recs.length ? recs.map((r) => `<button class="rec" data-elegir="${r.id}">${img(r.id, "g")}<div class="cuerpo"><div class="tit"><span>${esc(nom(r.id))} ${tierTag(r.x.t)}</span>${r.d ? `<span class="nota ${r.d.wr >= 50 ? "gana" : "pierde"}">${r.d.wr}%</span>` : `<span class="nota">${r.x.wr}%</span>`}</div><ul>${r.r.map((x) => `<li>${x}</li>`).join("")}</ul></div></button>`).join("")
+    // modo
+    document.querySelectorAll("[data-modo]").forEach((b) => b.classList.toggle("on", b.dataset.modo === MODO));
+    $("#modo-ayuda").textContent = MODO === "solo" ? "Solo queue: prioriza ganar tu línea y hacer daño para ganar por kills, sin dejar al equipo sin lo básico."
+      : "Equipo: arma una composición completa (frente, inicio y daño de ambos tipos) y recomienda para cada línea.";
+    // bans sugeridos (solo antes de que haya rival en tu línea)
+    const rival = rivalEn(D.linea);
+    const sb = !rival && D.bans.length < 10 ? sugerirBans() : [];
+    $("#sug-bans").innerHTML = sb.length ? `<div class="caja chica"><h4>Bans que te ayudan en ${LN[D.linea]}</h4><div class="mini-camps">${sb.map((b) => `<button class="mini-camp" data-banear="${b.id}">${img(b.id, "c")}${esc(nom(b.id))}${b.por ? ` <span class="fuente">counter de ${esc(nom(b.por))}</span>` : ""}</button>`).join("")}</div><div class="fuente">Toca para ponerlo en bans.</div></div>` : "";
+    $("#analisis").innerHTML = lecturaEquipos();
+    const recs = recomendar(D.linea, 5);
+    $("#t-rec").textContent = `${MODO === "solo" ? "Para ganar tu línea" : "Para tu equipo"}: ${LN[D.linea]}` + (rival ? ` contra ${nom(rival)}` : " (a ciegas)");
+    $("#rec").innerHTML = recs.length ? recs.map((r, i) => `<button class="rec ${i === 0 ? "top" : ""}" data-elegir="${r.id}">${img(r.id, "g")}<div class="cuerpo"><div class="tit"><span>${esc(nom(r.id))} ${tierTag(r.x.t)}</span>${r.d ? `<span class="nota ${r.d.wr >= 50 ? "gana" : "pierde"}">${r.d.wr}%</span>` : `<span class="nota">${r.x.wr}%</span>`}</div>${r.tags.length ? `<div class="tags">${r.tags.map(([t, c]) => `<span class="tag ${c}">${t}</span>`).join("")}</div>` : ""}<ul>${r.r.slice(0, i === 0 ? 5 : 3).map((x) => `<li>${x}</li>`).join("")}</ul></div></button>`).join("")
       : `<p class="fuente">No hay datos del parche para esta línea.</p>`;
+    // modo equipo: sugerencias para cada línea aliada vacía
+    if (MODO === "equipo") {
+      const vacias = LIN.filter((l) => l !== D.linea && !D.ali[l]);
+      $("#rec-equipo").innerHTML = vacias.length ? `<h3>Para tus aliados</h3>` + vacias.map((l) => `<div class="fila-aliado"><span class="etq">${LN[l]}</span><div class="mini-camps">${recomendar(l, 4, "equipo").map((r) => `<button class="mini-camp" data-elegir-l="${l}:${r.id}">${img(r.id, "c")}${esc(nom(r.id))}${r.tags[0] ? ` <span class="tag ${r.tags[0][1]}">${r.tags[0][0]}</span>` : ""}</button>`).join("")}</div></div>`).join("") : "";
+    } else $("#rec-equipo").innerHTML = "";
     $("#fuente-rec").textContent = fuente() + " Toca un recomendado para ponerlo en tu casilla.";
   }
 
@@ -312,55 +404,6 @@
     $("#tier").innerHTML = (META.tiers[l] || []).map(([id, t, wr, p]) => `<button class="tl-fila" data-ficha="${id}">${tierTag(t)}${img(id, "c")}<span class="nom">${esc(nom(id))}</span><span class="num">${wr}%</span><span class="num">${p}% pick</span></button>`).join("") || `<p class="fuente">Sin datos.</p>`;
   }
 
-  // ---------- tiempos de hechizos y definitivas del rival ----------
-  const SUMCD = { Destello: 150, Prender: 90, "Ignición": 90, Fantasmal: 120, "Extenuación": 120, Barrera: 120, Curar: 120, Limpiar: 110, Teleportar: 180 };
-  const reloj = () => (T.t0 ? (Date.now() - T.t0) / 1000 : null);
-  function cdsR(id) { const r = habES(id, "R"); if (r && r.cd) return r.cd.split("/").map(Number).filter((x) => x > 0); const h = HAB[id] && HAB[id].R; return h ? [].concat(h.cd) : [100]; }
-  function rangoR(id) { if (T.rango[id]) return T.rango[id]; const t = reloj(); return t == null || t < 11 * 60 ? 1 : t < 17 * 60 ? 2 : 3; } // estimado por el minuto
-  function sum2(id, l) { const x = META.c[id] && (META.c[id].l[l] || META.c[id].l[mejorLinea(id)]); const s = ((x && x.sums) || []).find((n) => n !== "Destello" && SUMCD[n]); return s || "Prender"; }
-  function tocarTimer(id, que, cd) {
-    const k = id + "|" + que;
-    if (T.x[k] && T.x[k] > Date.now()) delete T.x[k];
-    else { T.x[k] = Date.now() + (cd - retraso) * 1000; delete T.avisado[k]; }
-    guardar(); pintarTiempos();
-  }
-  function botonTimer(id, que, etq, cd) {
-    const fin = T.x[id + "|" + que], resta = fin ? (fin - Date.now()) / 1000 : null;
-    const cls = resta != null && resta > 0 ? "corre" : resta != null && resta > -20 ? "listo" : "";
-    return `<button class="tb ${cls}" data-t="${id}|${que}|${cd}">${esc(etq)}<small>${cls === "corre" ? mmss(resta) : cls === "listo" ? "listo" : cd + " s"}</small></button>`;
-  }
-  function pintarTiempos() {
-    const t = reloj();
-    $("#reloj").textContent = t != null ? mmss(t) : "--:--";
-    $("#retraso-v").textContent = retraso;
-    const lr = lineasRivales();
-    const filas = D.riv.map((id, i) => ({ id, l: lr[i] })).filter((x) => x.id).sort((a, b) => LIN.indexOf(a.l) - LIN.indexOf(b.l));
-    $("#timers").innerHTML = filas.length ? filas.map(({ id, l }) => {
-      const r = rangoR(id), cds = cdsR(id), cdR = cds[Math.min(r, cds.length) - 1] || cds[0], s2 = l === "j" ? null : sum2(id, l);
-      return `<div class="timer">${img(id, "c")}<span class="nom">${esc(nom(id))}<br><span class="fuente">${LN[l] || ""}</span></span>`
-        + botonTimer(id, "Destello", "Destello", SUMCD.Destello) + (s2 ? botonTimer(id, s2, s2, SUMCD[s2]) : "")
-        + botonTimer(id, "R", "Definitiva", cdR) + `<button class="chico rango" data-rango="${id}">R${r}</button></div>`;
-    }).join("") : `<p class="fuente">Pon a los rivales en el Draft para controlar sus tiempos.</p>`;
-  }
-  function revisarTimers() {
-    const ahora = Date.now();
-    for (const [k, fin] of Object.entries(T.x)) {
-      if (fin <= ahora && !T.avisado[k]) {
-        T.avisado[k] = 1; guardar();
-        const [id, que] = k.split("|");
-        if (!quienAvisa()) continue;
-        avisar(`${nom(id)} ya tiene ${que === "R" ? "la definitiva" : que}`);
-      }
-      if (fin < ahora - 60000) { delete T.x[k]; delete T.avisado[k]; }
-    }
-  }
-  // con la burbuja abierta, avisa ella; si no, la app
-  function quienAvisa() { if (MINI) return true; return Date.now() - (+localStorage.getItem("wr2-mini-vivo") || 0) > 4000; }
-  function avisar(txt) {
-    try { if (AND() && AND().vibrar) AND().vibrar(250); else if (navigator.vibrate) navigator.vibrate(250); } catch (e) {}
-    try { if (AND() && AND().globo) AND().globo("⏱ " + txt, "[]"); } catch (e) {}
-  }
-
   // ---------- plan (pestaña) ----------
   function pintarPlan() {
     const yo = P.yo || D.ali[D.linea] || null, rv = P.rv || rivalEn(D.linea);
@@ -371,8 +414,9 @@
 
   // ---------- general ----------
   let vista = "draft";
-  function todo() { pintarDraft(); if (vista === "plan") pintarPlan(); if (vista === "tiers") pintarTiers(); if (vista === "tiempos") pintarTiempos(); }
+  function todo() { pintarDraft(); if (vista === "plan") pintarPlan(); if (vista === "tiers") pintarTiers(); }
   function irA(v) {
+    if (!["draft", "plan", "tiers"].includes(v)) v = "draft";
     vista = v;
     document.querySelectorAll(".pestanas button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
     document.querySelectorAll(".vista").forEach((s) => (s.hidden = s.id !== "v-" + v));
@@ -413,12 +457,14 @@
     if ((b = q("[data-tl]"))) { lineaTier = b.dataset.tl; return pintarTiers(); }
     if (q("#plan-yo")) return abrirSelector({ tipo: "yo", l: D.linea });
     if (q("#plan-riv")) return abrirSelector({ tipo: "rv" });
-    if (q("#b-nuevo")) { if (confirm("¿Empezar un draft nuevo? Se borran los campeones y los tiempos.")) { const l = D.linea; D = nuevoDraft(); D.linea = l; T = { t0: null, x: {}, rango: {}, avisado: {} }; P = { yo: null, rv: null }; guardar(); todo(); } return; }
-    if ((b = q("[data-t]"))) { const [id, que, cd] = b.dataset.t.split("|"); return tocarTimer(id, que, +cd); }
-    if ((b = q("[data-rango]"))) { const id = b.dataset.rango; T.rango[id] = (rangoR(id) % 3) + 1; guardar(); return pintarTiempos(); }
-    if (q("#b-empezo")) { T.t0 = Date.now() - retraso * 1000; guardar(); return pintarTiempos(); }
-    if (q("#b-menos")) { if (T.t0) T.t0 = Math.min(Date.now(), T.t0 + 30000); guardar(); return pintarTiempos(); }
-    if (q("#b-mas")) { T.t0 = (T.t0 || Date.now()) - 30000; guardar(); return pintarTiempos(); }
+    if ((b = q("#b-nuevo"))) { // dos toques: funciona igual en la app y en la burbuja (sin ventanas de confirmación)
+      if (!b.classList.contains("confirmar")) { b.classList.add("confirmar"); b.textContent = "¿Borrar? Toca otra vez"; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove("confirmar"); b.textContent = "🔄 Nuevo"; }, 3000); return; }
+      clearTimeout(b._t); b.classList.remove("confirmar"); b.textContent = "🔄 Nuevo";
+      const l = D.linea; D = nuevoDraft(); D.linea = l; P = { yo: null, rv: null }; guardar(); todo(); window.scrollTo(0, 0); return;
+    }
+    if ((b = q("[data-modo]"))) { MODO = b.dataset.modo; guardar(); return todo(); }
+    if ((b = q("[data-banear]"))) { const id = b.dataset.banear; quitarDeTodo(id); D.bans.push(id); guardar(); return todo(); }
+    if ((b = q("[data-elegir-l]"))) { const [l, id] = b.dataset.elegirL.split(":"); SEL = { tipo: "ali", l }; return poner(id); }
     if (q("#b-ajustes")) { $("#ajustes").hidden = false; pintarAct(); return buscarAct(); }
     if (q("[data-cerrar-ajustes]") || t.id === "ajustes") { $("#ajustes").hidden = true; return; }
     if (q("#b-buscar-act")) return buscarAct();
@@ -434,8 +480,6 @@
     s.innerHTML = r.map((id) => { const c = META.c[id], l = c && mejorLinea(id); return `<div class="sug" data-ficha="${id}">${img(id, "c")}<span style="flex:1">${esc(nom(id))}</span>${l ? `${LN[l]} ${tierTag(c.l[l].t)}` : ""}</div>`; }).join("");
   });
   $("#buscar").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { const r = buscar(ev.target.value)[0]; if (r) { ev.target.value = ""; $("#sugerencias").hidden = true; ev.target.blur(); abrirFicha(r); } } });
-  $("#retraso").value = retraso;
-  $("#retraso").addEventListener("input", (ev) => { retraso = +ev.target.value; escribir("wr2-retraso", retraso); $("#retraso-v").textContent = retraso; });
 
   function pintarBurbuja() {
     const b = $("#b-burbuja");
@@ -479,11 +523,6 @@
   };
   window.addEventListener("storage", () => { recargar(); todo(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { recargar(); todo(); pintarBurbuja(); } });
-  setInterval(() => {
-    if (MINI) try { localStorage.setItem("wr2-mini-vivo", String(Date.now())); } catch (e) {}
-    revisarTimers();
-    if (vista === "tiempos" && !document.hidden) pintarTiempos();
-  }, 1000);
   if ("serviceWorker" in navigator && location.protocol === "https:" && !AND()) navigator.serviceWorker.register("sw.js").catch(() => {});
   pintarBurbuja();
   // en la app (no en la burbuja): ajustes y revisión de versión nueva al abrir (como mucho cada 3 horas)

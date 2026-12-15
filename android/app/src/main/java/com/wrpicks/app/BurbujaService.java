@@ -28,8 +28,7 @@ import org.json.JSONObject;
 
 /**
  * Burbuja flotante sobre el juego: un círculo dorado que se arrastra.
- * Tocar: abre o cierra el panel (draft, plan, tier list y tiempos). Mantener presionado: cierra el aviso.
- * Los avisos de tiempos (Destello o definitiva lista) salen en un globo junto a la burbuja.
+ * Tocar: abre o cierra el panel (draft, plan y tier list). Arrastrar: el panel abierto se mueve con la burbuja.
  * No captura la pantalla ni lee el juego; los toques fuera del panel pasan al juego.
  */
 public class BurbujaService extends Service {
@@ -51,6 +50,9 @@ public class BurbujaService extends Service {
     private String semColor = "ninguno";
     private int TAM;
     private final Runnable micColgado = () -> { if (escuchando) { escuchando = false; marcar(false); if (panel != null) panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.micColgado && window.ASISTENTE.micColgado()", null); } };
+    private boolean tocandoBurbuja = false;
+    // tocar fuera cierra el panel, salvo que el toque sea en la burbuja (para arrastrarla con el panel abierto)
+    private final Runnable cerrarPorFuera = () -> { if (!tocandoBurbuja && panelVisible) { cerradoFuera = System.currentTimeMillis(); mostrarPanel(false); } };
     private final Runnable ocultarGlobo = () -> { if (globo != null) globo.setVisibility(View.GONE); };
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -102,7 +104,9 @@ public class BurbujaService extends Service {
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
+        s.setTextZoom(90); // el texto grande del sistema no agranda el panel
         panel.setWebViewClient(new WebViewClient());
+        panel.setWebChromeClient(new android.webkit.WebChromeClient()); // sin esto confirm() y alert() no funcionan
         puente = new Puente(this, panel, null);
         puente.alAvisar = (t) -> { if (!panelVisible) { alerta = true; marcar(false); } };
         puente.alMic = (on) -> {
@@ -128,7 +132,7 @@ public class BurbujaService extends Service {
         pp.x = dp(70); pp.y = dp(40);
         panel.setVisibility(View.GONE);
         // tocar fuera del panel lo cierra (el toque sigue llegando al juego)
-        panel.setOnTouchListener((v, ev) -> { if (ev.getAction() == MotionEvent.ACTION_OUTSIDE && panelVisible) { cerradoFuera = System.currentTimeMillis(); mostrarPanel(false); } return false; });
+        panel.setOnTouchListener((v, ev) -> { if (ev.getAction() == MotionEvent.ACTION_OUTSIDE && panelVisible && !tocandoBurbuja) panel.postDelayed(cerrarPorFuera, 150); return false; });
         wm.addView(panel, pp);
 
         // ---- burbuja ----
@@ -149,18 +153,20 @@ public class BurbujaService extends Service {
             public boolean onTouch(View v, MotionEvent ev) {
                 switch (ev.getAction()) {
                     case MotionEvent.ACTION_DOWN:
+                        tocandoBurbuja = true; if (panel != null) panel.removeCallbacks(cerrarPorFuera);
                         x0 = ev.getRawX(); y0 = ev.getRawY(); bx = pb.x; by = pb.y; t0 = System.currentTimeMillis(); movio = false; largo = false;
                         v.postDelayed(alMantener, 450);
                         return true;
                     case MotionEvent.ACTION_MOVE:
                         float dx = ev.getRawX() - x0, dy = ev.getRawY() - y0;
                         if (!movio && Math.hypot(dx, dy) > dp(8)) { movio = true; v.removeCallbacks(alMantener); }
-                        if (movio) { pb.x = bx + (int) dx; pb.y = by + (int) dy; wm.updateViewLayout(burbuja, pb); colocarGlobo(); }
+                        if (movio) { pb.x = bx + (int) dx; pb.y = by + (int) dy; wm.updateViewLayout(burbuja, pb); colocarGlobo(); if (panelVisible) colocarPanel(); }
                         return true;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         v.removeCallbacks(alMantener);
-                        if (movio) { pb.x = entre(pb.x, 0, anchoP() - TAM); pb.y = entre(pb.y, 0, altoP() - TAM); try { wm.updateViewLayout(burbuja, pb); } catch (Exception e) { } colocarGlobo(); }
+                        tocandoBurbuja = false;
+                        if (movio) { pb.x = entre(pb.x, 0, anchoP() - TAM); pb.y = entre(pb.y, 0, altoP() - TAM); try { wm.updateViewLayout(burbuja, pb); } catch (Exception e) { } colocarGlobo(); if (panelVisible) colocarPanel(); }
                         if (!movio && !largo) { if (panelVisible) mostrarPanel(false); else if (System.currentTimeMillis() - cerradoFuera > 400) mostrarPanel(true); }
                         return true;
                 }
@@ -310,15 +316,20 @@ public class BurbujaService extends Service {
         // con el panel abierto puede recibir el teclado; cerrado no roba nada al juego
         if (ver) pp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         else pp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
-        int ancho = anchoP(), alto = altoP();
-        boolean horizontal = ancho > alto; // en el juego: más ancho y todo el alto
-        pp.width = Math.min(horizontal ? dp(440) : dp(340), ancho - dp(16));
-        pp.height = horizontal ? alto - dp(16) : Math.min(dp(520), alto - dp(16));
-        pp.x = pb.x + TAM / 2 < ancho / 2 ? pb.x + TAM + dp(6) : pb.x - pp.width - dp(6);
-        pp.x = entre(pp.x, dp(4), ancho - pp.width - dp(4));
-        pp.y = entre(pb.y - dp(20), dp(4), alto - pp.height - dp(4));
-        try { wm.updateViewLayout(panel, pp); } catch (Exception e) { }
+        colocarPanel();
         if (ver) { alerta = false; marcar(false); if (globo != null) globo.setVisibility(View.GONE); panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.abrir()", null); }
+    }
+
+    // el panel va pegado a la burbuja (al lado con más espacio) y la sigue al arrastrarla
+    private void colocarPanel() {
+        int ancho = anchoP(), alto = altoP();
+        boolean horizontal = ancho > alto; // en el juego: media pantalla de ancho y casi todo el alto
+        pp.width = horizontal ? Math.min(dp(390), ancho / 2) : Math.min(dp(340), ancho - dp(16));
+        pp.height = horizontal ? Math.min(dp(420), alto - dp(12)) : Math.min(dp(520), alto - dp(16));
+        pp.x = pb.x + TAM / 2 < ancho / 2 ? pb.x + TAM + dp(4) : pb.x - pp.width - dp(4);
+        pp.x = entre(pp.x, dp(2), ancho - pp.width - dp(2));
+        pp.y = entre(pb.y - dp(16), dp(2), alto - pp.height - dp(2));
+        try { wm.updateViewLayout(panel, pp); } catch (Exception e) { }
     }
 
     private void detalles() {
