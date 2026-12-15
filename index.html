@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0e13">
+<meta name="theme-color" content="#060914">
 <title>WR Picks</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/app-192.png">
@@ -38,25 +38,26 @@
 <main>
   <!-- DRAFT -->
   <section id="v-draft" class="vista">
-    <div class="fila-modo">
+    <div class="panel controles">
       <div id="modo" class="segmento"><button data-modo="solo">⚔ Solo queue</button><button data-modo="equipo">🛡 Equipo</button></div>
-      <button id="b-nuevo" class="chico">🔄 Nuevo</button>
+      <div class="fila-linea">
+        <div id="mi-linea" class="lineas"></div>
+        <button id="b-nuevo">↺ Nuevo</button>
+      </div>
+      <p id="modo-ayuda" class="ayuda"></p>
     </div>
-    <p id="modo-ayuda" class="ayuda"></p>
-    <div class="fila-linea">
-      <span class="etq">Mi línea</span>
-      <div id="mi-linea" class="chips"></div>
+    <div class="panel tablero">
+      <div class="equipo ali"><div class="eq-t">Mi equipo</div><div id="ali" class="casillas"></div></div>
+      <div class="equipo riv"><div class="eq-t">Rivales</div><div id="riv" class="casillas"></div></div>
+      <div class="bans-fila"><span class="etq">Bans</span><div id="bans" class="casillas-ban"></div></div>
     </div>
-    <div class="equipos">
-      <div><h3>Mi equipo</h3><div id="ali" class="casillas"></div></div>
-      <div><h3>Rivales</h3><div id="riv" class="casillas"></div></div>
+    <div class="zona-rec">
+      <div class="sec-t"><h3 id="t-rec">Recomendados</h3></div>
+      <div id="rec" class="recs"></div>
+      <div id="rec-equipo"></div>
     </div>
-    <h3 id="t-rec">Recomendados</h3>
-    <div id="rec" class="recs"></div>
-    <div id="rec-equipo"></div>
-    <div id="analisis" class="analisis"></div>
+    <div id="analisis"></div>
     <div id="sug-bans"></div>
-    <details class="bans"><summary>Bans <span id="n-bans"></span></summary><div id="bans" class="casillas-ban"></div></details>
     <p class="fuente" id="fuente-rec"></p>
   </section>
 
@@ -87,8 +88,8 @@
     <button id="sel-cerrar" class="chico">✕</button>
   </div>
   <div id="sel-filtros" class="band-filtros"></div>
-  <div id="sel-letras" class="band-letras"></div>
   <div id="sel-camps" class="grilla"></div>
+  <div id="sel-letras" class="band-letras"></div>
 </div>
 
 <!-- ficha de campeón (buscador) -->

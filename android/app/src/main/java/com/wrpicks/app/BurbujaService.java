@@ -98,7 +98,7 @@ public class BurbujaService extends Service {
 
         // ---- panel (la web en modo mini) ----
         panel = new WebView(this);
-        panel.setBackgroundColor(Color.parseColor("#0b0e13"));
+        panel.setBackgroundColor(Color.TRANSPARENT); // la página es transparente: se ve el fondo translúcido de abajo
         WebSettings s = panel.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -120,9 +120,9 @@ public class BurbujaService extends Service {
         panel.addJavascriptInterface(puente, "AndroidWR");
         panel.loadUrl(getString(R.string.app_url) + "#mini");
         GradientDrawable fondo = new GradientDrawable();
-        fondo.setColor(Color.parseColor("#0b0e13"));
-        fondo.setCornerRadius(dp(14));
-        fondo.setStroke(dp(1), Color.parseColor("#c8aa6e"));
+        fondo.setColor(Color.parseColor("#D9080C1C")); // vidrio oscuro al 85 %: se alcanza a ver el juego detrás
+        fondo.setCornerRadius(dp(18));
+        fondo.setStroke(dp(1), Color.parseColor("#40FFFFFF"));
         panel.setBackground(fondo);
         panel.setClipToOutline(true);
         pp = new WindowManager.LayoutParams(dp(320), dp(440), tipoVentana(),

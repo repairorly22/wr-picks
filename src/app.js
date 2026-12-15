@@ -4,7 +4,7 @@
   "use strict";
   const $ = (s) => document.querySelector(s);
   const MINI = /mini/.test(location.hash);
-  if (MINI) document.body.classList.add("mini");
+  if (MINI) { document.body.classList.add("mini"); document.documentElement.classList.add("mini"); }
   const AND = () => window.AndroidWR || null;
   const leer = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v; } catch (e) { return d; } };
   const escribir = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -191,7 +191,12 @@
   function lecturaEquipos() {
     const yoId = D.ali[D.linea], eq = analizar(LIN.map((x) => D.ali[x])), en = analizar(rivales());
     if (eq.n + en.n === 0) return "";
-    const fila = (a) => `<div class="medidores"><span>AD ${a.ad} · AP ${a.ap}</span><span>Daño <b>${nivel(a.dProm, 1.9, 2.5)}</b></span><span>Frente <b>${nivel(a.f, 2, 4)}</b></span><span>Inicio <b>${nivel(a.e, 2.5, 5)}</b></span></div>`;
+    const nv = (v, a, b, n) => { if (!n) return `<span class="nv">—</span>`; const x = nivel(v, a, b); return `<span class="nv ${x}">${x}</span>`; };
+    const tabla = `<div class="comp"><span></span><span class="cab-a">Tu equipo (${eq.n})</span><span class="cab-r">Rival (${en.n})</span>`
+      + `<span class="fila-t">Daño</span>${nv(eq.dProm, 1.9, 2.5, eq.n)}${nv(en.dProm, 1.9, 2.5, en.n)}`
+      + `<span class="fila-t">Frente</span>${nv(eq.f, 2, 4, eq.n)}${nv(en.f, 2, 4, en.n)}`
+      + `<span class="fila-t">Inicio</span>${nv(eq.e, 2.5, 5, eq.n)}${nv(en.e, 2.5, 5, en.n)}`
+      + `<span class="fila-t">AD / AP</span><span class="nv">${eq.ad} / ${eq.ap}</span><span class="nv">${en.ad} / ${en.ap}</span></div>`;
     const cons = [];
     if (en.n >= 2) {
       if (en.ad >= 3 && en.ap <= 1) cons.push("Rival casi todo daño físico: la armadura rinde el doble (Botas de placas).");
@@ -207,7 +212,7 @@
     }
     const r = rivalEn(D.linea);
     if (yoId && r) { const d = duelo(yoId, r, D.linea); cons.unshift(`<b class="${d.wr >= 50 ? "gana" : "pierde"}">Tu línea: ${esc(nom(yoId))} vs ${esc(nom(r))} → ${d.wr}%</b> · toca Plan para saber cómo jugarla.`); }
-    return `<div class="caja"><h4>Lectura del draft</h4><div class="lado"><span class="etq">Tu equipo</span>${fila(eq)}</div><div class="lado"><span class="etq">Rival</span>${fila(en)}</div>${cons.length ? `<ul>${cons.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}</div>`;
+    return `<div class="caja"><h4>Lectura del draft</h4>${tabla}${cons.length ? `<ul class="consejos">${cons.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}</div>`;
   }
 
   // ---------- plan contra el rival ----------
@@ -315,30 +320,38 @@
   const barra = (v, et) => `<div class="barra"><span>${et}</span><i><b style="width:${Math.round(Math.min(3, v) / 3 * 100)}%"></b></i></div>`;
   function tarjetaRec(r, i, rival) {
     const x = r.x, p = r.p, l = D.linea, pct = r.d ? r.d.wr : x.wr;
-    const sufre = (x.dif || []).filter((m) => m[0] !== rival && m[1] < 49.5).slice(0, 2);
-    return `<div class="rec ${i === 0 ? "top" : ""}">
-      <div class="rec-cab">${img(r.id, "g")}<div class="rec-nom"><b>${i === 0 ? "★ " : ""}${esc(nom(r.id))}</b> ${tierTag(x.t)}<div class="fuente">${esc(p.clase)} · ${p.t === "m" ? "daño mágico" : p.t === "f" ? "daño físico" : ""} · ${p.melee ? "cuerpo a cuerpo" : "a distancia"}</div></div>
-        <div class="rec-pct ${pct >= 50 ? "gana" : "pierde"}"><b>${pct}%</b><span>${r.d ? "vs " + esc(nom(rival)) : "en " + LN[l]}</span></div></div>
-      ${r.tags.length ? `<div class="tags">${r.tags.map(([t, c]) => `<span class="tag ${c}">${t}</span>`).join("")}</div>` : ""}
-      <div class="barras">${barra(p.d, "Daño")}${barra(p.f, "Aguante")}${barra(p.e, "Control")}</div>
-      <ul>${r.r.map((y) => `<li>${y}</li>`).join("")}</ul>
-      ${x.obj ? `<div class="rec-build"><span class="etq">Build</span> ${esc(x.obj.slice(0, 3).join(" → "))}${x.sums ? ` · ${esc(x.sums.join(" + "))}` : ""}</div>` : ""}
-      ${sufre.length ? `<div class="rec-build"><span class="etq">Sufre vs</span> ${sufre.map((m) => `${esc(nom(m[0]))} <span class="pierde">${m[1]}%</span>`).join(" · ")}</div>` : ""}
-      <div class="rec-acc"><button class="principal" data-elegir="${r.id}">✔ Elegir</button><button data-plan-con="${r.id}">📋 Plan</button><button data-ficha="${r.id}">ℹ Ficha</button></div>
-    </div>`;
+    const sufre = (x.dif || []).filter((m) => m[0] !== rival && m[1] < 49.5).slice(0, 3);
+    const tipo = p.t === "m" ? "mágico" : p.t === "f" ? "físico" : "mixto";
+    const fila = (et, cont) => `<span class="etq">${et}</span><div>${cont}</div>`;
+    return `<details class="rec ${i === 0 ? "top" : ""}" ${i === 0 ? "open" : ""}>
+      <summary>${img(r.id, "g")}<div class="rec-nom"><div class="n"><span>${i === 0 ? "★ " : ""}${esc(nom(r.id))}</span>${tierTag(x.t)}</div>
+          <div class="cls">${esc(p.clase)} · ${tipo} · ${p.melee ? "melee" : "a distancia"}</div>
+          ${r.tags.length ? `<div class="tags">${r.tags.slice(0, 3).map(([t, c]) => `<span class="tag ${c}">${t}</span>`).join("")}</div>` : ""}</div>
+        <div class="rec-pct ${pct >= 50 ? "gana" : "pierde"}"><b>${pct}%</b><span>${r.d ? "vs " + esc(nom(rival)) : LN[l]}</span></div><span class="flecha">▼</span></summary>
+      <div class="rec-cuerpo">
+        <div class="barras">${barra(p.d, "Daño")}${barra(p.f, "Aguante")}${barra(p.e, "Control")}</div>
+        <ul class="porque">${r.r.map((y) => `<li>${y}</li>`).join("")}</ul>
+        <div class="datos">
+          ${x.obj ? fila("Build", esc(x.obj.slice(0, 3).join(" → "))) : ""}
+          ${x.sums ? fila("Hechizos", esc(x.sums.join(" + "))) : ""}
+          ${sufre.length ? fila("Sufre vs", `<div class="chips-c">${sufre.map((m) => `<span class="mini-c">${img(m[0])}${esc(nom(m[0]))} <b class="pierde">${m[1]}%</b></span>`).join("")}</div>`) : ""}
+        </div>
+        <div class="rec-acc"><button class="principal" data-elegir="${r.id}">✔ Elegir</button><button data-plan-con="${r.id}">📋 Plan</button><button data-ficha="${r.id}">ℹ Ficha</button></div>
+      </div>
+    </details>`;
   }
 
   // ---------- pantalla: draft ----------
   function casilla(id, etq, extra, cls) {
-    return `<button class="casilla ${cls || ""}" ${extra}>${id ? img(id) : `<span class="img letra-img">+</span>`}<span class="nom">${id ? esc(nom(id)) : `<span class="vacia">Elegir</span>`}<br><span class="lin">${etq}</span></span></button>`;
+    return `<button class="casilla ${id ? "" : "vacia"} ${cls || ""}" ${extra}>${id ? img(id) : `<span class="img vacia-img">+</span>`}<span class="c-txt"><b>${id ? esc(nom(id)) : "Elegir"}</b><span class="lin">${etq}</span></span></button>`;
   }
+  const LC = { b: "Top", j: "Jg", m: "Mid", a: "ADC", s: "Sup" };
   function pintarDraft() {
-    $("#mi-linea").innerHTML = LIN.map((l) => `<button data-linea="${l}" class="${l === D.linea ? "on" : ""}">${LN[l]}</button>`).join("");
-    $("#ali").innerHTML = LIN.map((l) => casilla(D.ali[l], l === D.linea ? "⭐ " + LN[l] + " (tú)" : LN[l], `data-sel="ali:${l}"`, l === D.linea ? "yo" : "")).join("");
+    $("#mi-linea").innerHTML = LIN.map((l) => `<button data-linea="${l}" class="${l === D.linea ? "on" : ""}">${LC[l]}</button>`).join("");
+    $("#ali").innerHTML = LIN.map((l) => casilla(D.ali[l], l === D.linea ? "★ " + LN[l] + " · tú" : LN[l], `data-sel="ali:${l}"`, l === D.linea ? "yo" : "")).join("");
     const lr = lineasRivales();
     $("#riv").innerHTML = D.riv.map((id, i) => casilla(id, id ? `<span class="tag-l ${D.rivL[i] ? "fijo" : ""}" data-lrival="${i}">${LN[lr[i]] || "?"} ▾</span>` : "Rival " + (i + 1), `data-sel="riv:${i}"`)).join("");
-    $("#n-bans").textContent = D.bans.length ? `(${D.bans.length})` : "";
-    $("#bans").innerHTML = Array.from({ length: 10 }, (_, i) => `<button data-sel="ban:${i}">${D.bans[i] ? img(D.bans[i], "c") : "+"}</button>`).join("");
+    $("#bans").innerHTML = Array.from({ length: 10 }, (_, i) => `<button class="${D.bans[i] ? "lleno" : ""}" data-sel="ban:${Math.min(i, D.bans.length)}">${D.bans[i] ? img(D.bans[i]) : "+"}</button>`).join("");
     // modo
     document.querySelectorAll("[data-modo]").forEach((b) => b.classList.toggle("on", b.dataset.modo === MODO));
     $("#modo-ayuda").textContent = MODO === "solo" ? "Solo queue: prioriza ganar tu línea y hacer daño para ganar por kills, sin dejar al equipo sin lo básico."
@@ -349,15 +362,15 @@
     $("#sug-bans").innerHTML = sb.length ? `<div class="caja chica"><h4>Bans que te ayudan en ${LN[D.linea]}</h4><div class="mini-camps">${sb.map((b) => `<button class="mini-camp" data-banear="${b.id}">${img(b.id, "c")}${esc(nom(b.id))}${b.por ? ` <span class="fuente">counter de ${esc(nom(b.por))}</span>` : ""}</button>`).join("")}</div><div class="fuente">Toca para ponerlo en bans.</div></div>` : "";
     $("#analisis").innerHTML = lecturaEquipos();
     const recs = recomendar(D.linea, 5);
-    $("#t-rec").textContent = `${MODO === "solo" ? "Para ganar tu línea" : "Para tu equipo"}: ${LN[D.linea]}` + (rival ? ` contra ${nom(rival)}` : " (a ciegas)");
+    $("#t-rec").textContent = `${MODO === "solo" ? "Picks para ganar" : "Picks para el equipo"} · ${LN[D.linea]}` + (rival ? ` vs ${nom(rival)}` : " a ciegas");
     $("#rec").innerHTML = recs.length ? recs.map((r, i) => tarjetaRec(r, i, rival)).join("")
       : `<p class="fuente">No hay datos del parche para esta línea.</p>`;
     // modo equipo: sugerencias para cada línea aliada vacía
     if (MODO === "equipo") {
       const vacias = LIN.filter((l) => l !== D.linea && !D.ali[l]);
-      $("#rec-equipo").innerHTML = vacias.length ? `<h3>Para tus aliados</h3>` + vacias.map((l) => `<div class="fila-aliado"><span class="etq">${LN[l]}</span><div class="mini-camps">${recomendar(l, 4, "equipo").map((r) => `<button class="mini-camp" data-elegir-l="${l}:${r.id}">${img(r.id, "c")}${esc(nom(r.id))}${r.tags[0] ? ` <span class="tag ${r.tags[0][1]}">${r.tags[0][0]}</span>` : ""}</button>`).join("")}</div></div>`).join("") : "";
+      $("#rec-equipo").innerHTML = vacias.length ? `<div class="caja"><h4>Para tus aliados</h4>` + vacias.map((l) => `<div class="fila-aliado"><span class="etq">${LN[l]}</span><div class="mini-camps">${recomendar(l, 4, "equipo").map((r) => `<button class="mini-camp" data-elegir-l="${l}:${r.id}">${img(r.id, "c")}${esc(nom(r.id))}${r.tags[0] ? ` <span class="tag ${r.tags[0][1]}">${r.tags[0][0]}</span>` : ""}</button>`).join("")}</div></div>`).join("") + `</div>` : "";
     } else $("#rec-equipo").innerHTML = "";
-    $("#fuente-rec").textContent = fuente() + " Toca un recomendado para ponerlo en tu casilla.";
+    $("#fuente-rec").textContent = fuente() + " Toca una tarjeta para ver el detalle y ✔ Elegir para ponerlo en tu casilla.";
   }
 
   // ---------- bandeja de campeones: por línea o todos, en orden alfabético ----------
@@ -370,7 +383,10 @@
     // filtro inicial: la línea de la casilla; rivales y bans, todos (o la línea que le falta al rival)
     if (ctx.tipo === "ali") filtroSel = ctx.l;
     else if (ctx.tipo === "yo" || ctx.tipo === "rv") filtroSel = D.linea;
-    else filtroSel = "todos";
+    else if (ctx.tipo === "riv" && MINI) { // en la burbuja no caben los 144: abre en la línea rival que falta
+      const lr = lineasRivales(), ocup = new Set(Object.values(lr));
+      filtroSel = (D.riv[ctx.i] && lr[ctx.i]) || LIN.find((l) => !ocup.has(l)) || "todos";
+    } else filtroSel = "todos";
     const actual = ctx.tipo === "ali" ? D.ali[ctx.l] : ctx.tipo === "riv" ? D.riv[ctx.i] : ctx.tipo === "ban" ? D.bans[ctx.i] : null;
     $("#sel-vaciar").hidden = !actual;
     $("#selector").hidden = false;
@@ -389,17 +405,32 @@
     const base = filtroSel === "todos" ? IDS : IDS.filter((id) => juegaEn(id, filtroSel));
     const letras = [...new Set(base.map(inicial))].sort();
     if (letraSel && !letras.includes(letraSel)) letraSel = null;
-    $("#sel-letras").innerHTML = `<button data-letra="" class="${!letraSel ? "on" : ""}">Todas</button>` + letras.map((L) => `<button data-letra="${L}" class="${L === letraSel ? "on" : ""}">${L}</button>`).join("");
+    const el = $("#sel-letras"), nL = letras.length + 1;
+    el.style.gridTemplateColumns = `repeat(${nL <= 13 ? nL : Math.ceil(nL / 2)}, minmax(0, 1fr))`;
+    el.innerHTML = `<button data-letra="" class="${!letraSel ? "on" : ""}">A-Z</button>` + letras.map((L) => `<button data-letra="${L}" class="${L === letraSel ? "on" : ""}">${L}</button>`).join("");
     const ids = listaSelector();
-    $("#sel-camps").innerHTML = ids.map((id) => `<button class="sc ${us.has(id) && !libre ? "no" : ""} ${fav[id] ? "fav" : ""}" data-pon="${id}">${img(id)}<span>${esc(nom(id))}</span></button>`).join("") || `<span class="sub-t">Sin campeones</span>`;
+    $("#sel-camps").innerHTML = ids.map((id) => `<button class="sc ${us.has(id) && !libre ? "no" : ""} ${fav[id] ? "fav" : ""}" data-pon="${id}">${img(id).replace(' loading="lazy"', ' decoding="async"')}<span>${esc(nom(id))}</span></button>`).join("") || `<span class="sub-t">Sin campeones</span>`;
     ajustarGrilla(ids.length);
   }
-  // casillas lo más grandes posible, pero que entren todas en pantalla sin deslizar (mínimo 52 px para el dedo)
+  // reparte el espacio libre: prueba cada número de columnas y se queda con el que da las casillas más grandes
+  // sin pasarse del ancho ni del alto (todos a la vista, sin deslizar). Solo si quedarían diminutas, desliza.
   function ajustarGrilla(n) {
-    const g = $("#sel-camps"), W = g.clientWidth || window.innerWidth - 16, H = window.innerHeight - g.getBoundingClientRect().top - 8;
-    let tam = 52;
-    for (let s = 96; s >= 52; s -= 2) { const cols = Math.max(1, Math.floor((W + 6) / (s + 6))); if (Math.ceil(n / cols) * (s + 22) <= H) { tam = s; break; } }
-    g.style.setProperty("--tam", tam + "px");
+    const g = $("#sel-camps"); if (!n) return;
+    const W = g.clientWidth, H = g.clientHeight, gap = n > 90 ? 3 : W < 420 ? 5 : 6, min = MINI ? 28 : 32;
+    let s = 0, c = 1;
+    for (let k = 1; k <= n; k++) {
+      const r = Math.ceil(n / k), t = Math.min((W - (k - 1) * gap) / k, (H - (r - 1) * gap) / r);
+      if (t > s) { s = t; c = k; }
+    }
+    s = Math.floor(Math.min(s, 112));
+    const desliza = s < min;
+    if (desliza) { s = min; c = Math.max(1, Math.floor((W + gap) / (s + gap))); }
+    g.classList.toggle("desliza", desliza);
+    g.classList.toggle("sin-nombre", s < 38);
+    g.style.setProperty("--gap", gap + "px");
+    g.style.setProperty("--fs", Math.max(9, Math.min(13, Math.round(s * 0.16))) + "px");
+    g.style.gridTemplateColumns = `repeat(${c}, ${s}px)`;
+    g.style.gridAutoRows = s + "px";
     g.scrollTop = 0;
   }
   function poner(id) {
@@ -508,8 +539,8 @@
     if (q("#plan-yo")) return abrirSelector({ tipo: "yo", l: D.linea });
     if (q("#plan-riv")) return abrirSelector({ tipo: "rv" });
     if ((b = q("#b-nuevo"))) { // dos toques: funciona igual en la app y en la burbuja (sin ventanas de confirmación)
-      if (!b.classList.contains("confirmar")) { b.classList.add("confirmar"); b.textContent = "¿Borrar? Toca otra vez"; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove("confirmar"); b.textContent = "🔄 Nuevo"; }, 3000); return; }
-      clearTimeout(b._t); b.classList.remove("confirmar"); b.textContent = "🔄 Nuevo";
+      if (!b.classList.contains("confirmar")) { b.classList.add("confirmar"); b.textContent = "¿Borrar? Toca otra vez"; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove("confirmar"); b.textContent = "↺ Nuevo"; }, 3000); return; }
+      clearTimeout(b._t); b.classList.remove("confirmar"); b.textContent = "↺ Nuevo";
       const l = D.linea; D = nuevoDraft(); D.linea = l; P = { yo: null, rv: null }; guardar(); todo(); window.scrollTo(0, 0); return;
     }
     if ((b = q("[data-modo]"))) { MODO = b.dataset.modo; guardar(); return todo(); }
