@@ -260,6 +260,8 @@
       if (cl) li.push(cl[1]);
       if (lrv && lrv.sums) li.push(`Suele llevar ${esc(lrv.sums.join(" y "))}. Si gasta Destello, tienes 2:30 de ventana.`);
       out.push(`<div class="caja"><h4>Cómo jugar</h4><ul>${li.map((x) => `<li>${x}</li>`).join("")}</ul></div>`);
+      // fases de la partida
+      out.push(fases(yo, rv, d));
       // tu build
       const ly = META.c[yo] && META.c[yo].l[l];
       if (ly && ly.obj) out.push(`<div class="caja"><h4>Tu build más usada (${esc(nom(yo))})</h4><div>${esc(ly.obj.join(" → "))}</div><div class="fuente">Runas: ${esc((ly.runas || []).join(", "))} · Hechizos: ${esc((ly.sums || []).join(", "))}</div></div>`);
@@ -274,6 +276,56 @@
     if (hab.length) out.push(`<div class="caja"><h4>Kit de ${esc(nom(rv))}</h4>${hab.map((h) => `<div class="hab"><span class="k">${h.k === "1" ? "1" : h.k}</span><div><b>${esc(h.n)}</b> ${h.cd ? `<span class="cd">${esc(h.cd)} s</span>` : ""}<div class="fuente">${esc(h.d)}</div></div></div>`).join("")}</div>`);
     out.push(`<p class="fuente">${fuente()} Consejos generados con esos datos y el kit de cada campeón (wiki de Wild Rift).</p>`);
     return out.join("");
+  }
+
+  // ---------- plan por fases (con el perfil de ambos campeones) ----------
+  function fases(yo, rv, d) {
+    const py = perfil(yo), pr = perfil(rv), mias = claves(yo), suyas = claves(rv), rY = habES(yo, "R"), rR = habES(rv, "R");
+    const escapeR = suyas.find((k) => k.mov), ccY = mias.find((k) => k.cc), gana = d.wr >= 52, pierde = d.wr <= 48;
+    const f1 = [], f6 = [], fm = [], kill = [];
+    // niveles 1-3
+    if (gana) f1.push("Empuja la primera oleada y pelea el nivel 2 antes que él: el primero en subir gana el intercambio.");
+    else if (pierde) f1.push("No pelees el nivel 2: farmea con el último golpe y deja que la oleada vaya hacia tu torre.");
+    else f1.push("Igualdad: farmea, y cuando él vaya por un súbdito, castígalo con un intercambio corto.");
+    if (py.melee && pr.melee === false) f1.push("Al ser a distancia te va a picar: cúbrete con los súbditos y guarda vida para cuando tú puedas entrar.");
+    if (pr.d >= 3 && pr.f < 1) f1.push(`${esc(nom(rv))} es frágil: si te acercas con ventaja de vida, lo puedes matar temprano.`);
+    // nivel 6
+    if (rY) f6.push(`Tu definitiva <b>${esc(rY.n)}</b>${rY.cd ? ` (${esc(rY.cd)} s)` : ""} cambia el duelo: ${py.d >= 2.5 ? "úsala para rematar, no para empezar" : "úsala para pelear junto a tu jungla o para escapar"}.`);
+    if (rR) f6.push(`Respeta la suya: <b>${esc(rR.n)}</b>${rR.cd ? ` (${esc(rR.cd)} s)` : ""}. Si la gasta, es tu momento de pelear.`);
+    if (pierde) f6.push("Pide a tu jungla una emboscada tras nivel 6: con la definitiva, dos contra uno casi siempre es kill.");
+    // primer objeto y medio juego
+    const clase = String((EST[yo] && EST[yo].rol) || "");
+    if (/Skirmisher|Juggernaut|Fighter/.test(clase)) fm.push("Con tu primer objeto ganas los uno contra uno: empuja una línea lateral y obliga a que vengan dos por ti.");
+    else if (/Assassin|Burst/.test(clase)) fm.push("Tras tu primer objeto ve a cazar: rota a mid o a la jungla rival buscando campeones solos.");
+    else if (/Marksman/.test(clase)) fm.push("Tu daño crece con cada objeto: farmea mucho y pelea detrás de tu frente, nunca primero.");
+    else if (/Vanguard|Warden|Tank|Catcher/.test(clase)) fm.push("Agrúpate con tu equipo para dragón y barón: tu trabajo es iniciar la pelea o proteger a tu tirador.");
+    else fm.push("Acompaña a tu equipo en los objetivos (dragón, heraldo) y pelea donde tus habilidades lleguen a varios.");
+    if (pr.f >= 2) fm.push(`${esc(nom(rv))} aguanta mucho más adelante: no gastes todo en él en las peleas grandes; pega a su línea de atrás.`);
+    // cómo conseguir la kill
+    if (ccY) kill.push(`Tu <b>${esc(ccY.n)}</b> (${esc(ccY.cc)}) es tu llave: lánzala cuando ${escapeR ? `ya haya gastado su <b>${esc(escapeR.n)}</b>` : "camine hacia un súbdito"} y sigue con todo tu daño.`);
+    else if (escapeR) kill.push(`Espera a que gaste su <b>${esc(escapeR.n)}</b>${escapeR.cd ? ` (${esc(escapeR.cd)} s)` : ""} antes de ir a por todas: sin ella no se escapa.`);
+    kill.push(py.d >= 2.5 ? "Busca la kill cuando esté por debajo de la mitad de vida y sin Destello; prender (Ignición) te asegura el remate." : "Tu fuerte no es matar solo: guarda el control para que tu jungla haga la kill.");
+    const sec = (t, a) => a.length ? `<div class="fase"><span class="fase-t">${t}</span><ul>${a.map((x) => `<li>${x}</li>`).join("")}</ul></div>` : "";
+    return `<div class="caja"><h4>Plan por fases</h4>
+      <div class="vs-perfil"><div><b>${esc(nom(yo))}</b>${barra(py.d, "Daño")}${barra(py.f, "Aguante")}${barra(py.e, "Control")}</div><div><b>${esc(nom(rv))}</b>${barra(pr.d, "Daño")}${barra(pr.f, "Aguante")}${barra(pr.e, "Control")}</div></div>
+      ${sec("Niveles 1-3", f1)}${sec("Nivel 6", f6)}${sec("Primer objeto en adelante", fm)}${sec("Cómo conseguir la kill", kill)}</div>`;
+  }
+
+  // ---------- tarjeta de recomendación ----------
+  const barra = (v, et) => `<div class="barra"><span>${et}</span><i><b style="width:${Math.round(Math.min(3, v) / 3 * 100)}%"></b></i></div>`;
+  function tarjetaRec(r, i, rival) {
+    const x = r.x, p = r.p, l = D.linea, pct = r.d ? r.d.wr : x.wr;
+    const sufre = (x.dif || []).filter((m) => m[0] !== rival && m[1] < 49.5).slice(0, 2);
+    return `<div class="rec ${i === 0 ? "top" : ""}">
+      <div class="rec-cab">${img(r.id, "g")}<div class="rec-nom"><b>${i === 0 ? "★ " : ""}${esc(nom(r.id))}</b> ${tierTag(x.t)}<div class="fuente">${esc(p.clase)} · ${p.t === "m" ? "daño mágico" : p.t === "f" ? "daño físico" : ""} · ${p.melee ? "cuerpo a cuerpo" : "a distancia"}</div></div>
+        <div class="rec-pct ${pct >= 50 ? "gana" : "pierde"}"><b>${pct}%</b><span>${r.d ? "vs " + esc(nom(rival)) : "en " + LN[l]}</span></div></div>
+      ${r.tags.length ? `<div class="tags">${r.tags.map(([t, c]) => `<span class="tag ${c}">${t}</span>`).join("")}</div>` : ""}
+      <div class="barras">${barra(p.d, "Daño")}${barra(p.f, "Aguante")}${barra(p.e, "Control")}</div>
+      <ul>${r.r.map((y) => `<li>${y}</li>`).join("")}</ul>
+      ${x.obj ? `<div class="rec-build"><span class="etq">Build</span> ${esc(x.obj.slice(0, 3).join(" → "))}${x.sums ? ` · ${esc(x.sums.join(" + "))}` : ""}</div>` : ""}
+      ${sufre.length ? `<div class="rec-build"><span class="etq">Sufre vs</span> ${sufre.map((m) => `${esc(nom(m[0]))} <span class="pierde">${m[1]}%</span>`).join(" · ")}</div>` : ""}
+      <div class="rec-acc"><button class="principal" data-elegir="${r.id}">✔ Elegir</button><button data-plan-con="${r.id}">📋 Plan</button><button data-ficha="${r.id}">ℹ Ficha</button></div>
+    </div>`;
   }
 
   // ---------- pantalla: draft ----------
@@ -298,7 +350,7 @@
     $("#analisis").innerHTML = lecturaEquipos();
     const recs = recomendar(D.linea, 5);
     $("#t-rec").textContent = `${MODO === "solo" ? "Para ganar tu línea" : "Para tu equipo"}: ${LN[D.linea]}` + (rival ? ` contra ${nom(rival)}` : " (a ciegas)");
-    $("#rec").innerHTML = recs.length ? recs.map((r, i) => `<button class="rec ${i === 0 ? "top" : ""}" data-elegir="${r.id}">${img(r.id, "g")}<div class="cuerpo"><div class="tit"><span>${esc(nom(r.id))} ${tierTag(r.x.t)}</span>${r.d ? `<span class="nota ${r.d.wr >= 50 ? "gana" : "pierde"}">${r.d.wr}%</span>` : `<span class="nota">${r.x.wr}%</span>`}</div>${r.tags.length ? `<div class="tags">${r.tags.map(([t, c]) => `<span class="tag ${c}">${t}</span>`).join("")}</div>` : ""}<ul>${r.r.slice(0, i === 0 ? 5 : 3).map((x) => `<li>${x}</li>`).join("")}</ul></div></button>`).join("")
+    $("#rec").innerHTML = recs.length ? recs.map((r, i) => tarjetaRec(r, i, rival)).join("")
       : `<p class="fuente">No hay datos del parche para esta línea.</p>`;
     // modo equipo: sugerencias para cada línea aliada vacía
     if (MODO === "equipo") {
@@ -308,51 +360,47 @@
     $("#fuente-rec").textContent = fuente() + " Toca un recomendado para ponerlo en tu casilla.";
   }
 
-  // ---------- selector de campeón: frecuentes, letras y búsqueda ----------
-  let SEL = null, letraSel = null;
+  // ---------- bandeja de campeones: por línea o todos, en orden alfabético ----------
+  let SEL = null, letraSel = null, filtroSel = null;
+  const juegaEn = (id, l) => { const x = META.c[id] && META.c[id].l[l]; if (x) return x.pr >= 0.3; return !META.c[id] && EST[id] && (EST[id].l || "").includes(l); };
   function abrirSelector(ctx) {
     SEL = ctx; letraSel = null;
-    const t = { ali: () => (ctx.l === D.linea ? "Tu campeón (" + LN[ctx.l] + ")" : "Aliado " + LN[ctx.l]), riv: () => "Rival " + (ctx.i + 1), ban: () => "Ban", yo: () => "Tu campeón (plan)", rv: () => "Rival (plan)" }[ctx.tipo];
+    const t = { ali: () => (ctx.l === D.linea ? "Tu campeón · " + LN[ctx.l] : "Aliado · " + LN[ctx.l]), riv: () => "Rival " + (ctx.i + 1), ban: () => "Ban", yo: () => "Tu campeón (plan)", rv: () => "Rival (plan)" }[ctx.tipo];
     $("#sel-titulo").textContent = t();
-    $("#sel-buscar").value = "";
+    // filtro inicial: la línea de la casilla; rivales y bans, todos (o la línea que le falta al rival)
+    if (ctx.tipo === "ali") filtroSel = ctx.l;
+    else if (ctx.tipo === "yo" || ctx.tipo === "rv") filtroSel = D.linea;
+    else filtroSel = "todos";
     const actual = ctx.tipo === "ali" ? D.ali[ctx.l] : ctx.tipo === "riv" ? D.riv[ctx.i] : ctx.tipo === "ban" ? D.bans[ctx.i] : null;
     $("#sel-vaciar").hidden = !actual;
+    $("#selector").hidden = false;
     pintarSelector();
-    $("#selector").hidden = false; // el teclado sale solo si tocas el buscador
   }
-  function frecuentesPara(ctx) {
-    const f = leer("wr2-frec", { ali: {}, riv: {} }), us = usados();
-    let m = {}, titulo = "Los que más usas";
-    if (ctx.tipo === "ali" || ctx.tipo === "yo") m = (f.ali || {})[ctx.l || D.linea] || {};
-    else if (ctx.tipo === "riv" || ctx.tipo === "rv") m = f.riv || {};
-    let ids = Object.keys(m).filter((id) => !us.has(id)).sort((a, b) => m[b] - m[a]).slice(0, 8);
-    if (ids.length < 4) { // completa con los más elegidos del parche
-      const l = ctx.tipo === "ali" || ctx.tipo === "yo" ? ctx.l || D.linea : null;
-      const lista = l ? (META.tiers[l] || []).slice().sort((a, b) => b[3] - a[3]).map((r) => r[0])
-        : Object.keys(META.c).map((id) => [id, Math.max(0, ...Object.values(META.c[id].l).map((x) => x.pr))]).sort((a, b) => b[1] - a[1]).map((r) => r[0]);
-      for (const id of lista) { if (ids.length >= 8) break; if (!us.has(id) && !ids.includes(id)) ids.push(id); }
-      titulo = Object.keys(m).length ? "Los que más usas y los más elegidos" : "Los más elegidos del parche";
-    }
-    return { ids, titulo };
+  function listaSelector() {
+    const base = filtroSel === "todos" ? IDS : IDS.filter((id) => juegaEn(id, filtroSel));
+    return letraSel ? base.filter((id) => inicial(id) === letraSel) : base;
   }
-  const tarjeta = (id, us) => `<button class="sc ${us.has(id) ? "no" : ""}" data-pon="${id}">${img(id)}<span>${esc(nom(id))}</span></button>`;
   function pintarSelector() {
-    const us = usados(), q = $("#sel-buscar").value.trim();
-    // con letra o búsqueda: los campeones arriba, sin letras ni frecuentes, y un botón para volver
-    const filtrando = !!(q || letraSel);
-    $("#sel-otra").hidden = !filtrando;
-    $("#sel-otra").textContent = q ? "✕ Limpiar búsqueda" : "🔤 Otra letra";
-    if (filtrando) {
-      $("#sel-frec").innerHTML = ""; $("#sel-letras").innerHTML = "";
-      const r = q ? buscar(q).slice(0, 30) : IDS.filter((id) => inicial(id) === letraSel);
-      $("#sel-camps").innerHTML = (letraSel && !q ? `<span class="sub-t">Con ${letraSel}</span>` : "") + (r.length ? r.map((id) => tarjeta(id, us)).join("") : `<span class="sub-t">Sin resultados</span>`);
-      return;
-    }
-    $("#sel-camps").innerHTML = "";
-    const fr = frecuentesPara(SEL);
-    $("#sel-frec").innerHTML = fr.ids.length ? `<span class="sub-t">${fr.titulo}</span>` + fr.ids.map((id) => tarjeta(id, us)).join("") : "";
-    const letras = [...new Set(IDS.map(inicial))].sort();
-    $("#sel-letras").innerHTML = letras.map((L) => `<button data-letra="${L}">${L}</button>`).join("");
+    const us = usados(), libre = SEL.tipo === "yo" || SEL.tipo === "rv";
+    const f = leer("wr2-frec", { ali: {}, riv: {} });
+    const fav = SEL.tipo === "riv" || SEL.tipo === "rv" ? f.riv || {} : (f.ali || {})[filtroSel] || {};
+    $("#sel-filtros").innerHTML = LIN.map((l) => `<button data-filtro="${l}" class="${filtroSel === l ? "on" : ""}">${LN[l]}</button>`).join("")
+      + `<button data-filtro="todos" class="${filtroSel === "todos" ? "on" : ""}">Todos</button>`;
+    const base = filtroSel === "todos" ? IDS : IDS.filter((id) => juegaEn(id, filtroSel));
+    const letras = [...new Set(base.map(inicial))].sort();
+    if (letraSel && !letras.includes(letraSel)) letraSel = null;
+    $("#sel-letras").innerHTML = `<button data-letra="" class="${!letraSel ? "on" : ""}">Todas</button>` + letras.map((L) => `<button data-letra="${L}" class="${L === letraSel ? "on" : ""}">${L}</button>`).join("");
+    const ids = listaSelector();
+    $("#sel-camps").innerHTML = ids.map((id) => `<button class="sc ${us.has(id) && !libre ? "no" : ""} ${fav[id] ? "fav" : ""}" data-pon="${id}">${img(id)}<span>${esc(nom(id))}</span></button>`).join("") || `<span class="sub-t">Sin campeones</span>`;
+    ajustarGrilla(ids.length);
+  }
+  // casillas lo más grandes posible, pero que entren todas en pantalla sin deslizar (mínimo 52 px para el dedo)
+  function ajustarGrilla(n) {
+    const g = $("#sel-camps"), W = g.clientWidth || window.innerWidth - 16, H = window.innerHeight - g.getBoundingClientRect().top - 8;
+    let tam = 52;
+    for (let s = 96; s >= 52; s -= 2) { const cols = Math.max(1, Math.floor((W + 6) / (s + 6))); if (Math.ceil(n / cols) * (s + 22) <= H) { tam = s; break; } }
+    g.style.setProperty("--tam", tam + "px");
+    g.scrollTop = 0;
   }
   function poner(id) {
     const c = SEL; if (!c) return;
@@ -374,6 +422,7 @@
     cerrarSelector(); guardar(); todo();
   }
   function cerrarSelector() { $("#selector").hidden = true; SEL = null; }
+  window.addEventListener("resize", () => { if (SEL) ajustarGrilla(listaSelector().length); });
 
   // ---------- ficha de un campeón (buscador) ----------
   function abrirFicha(id) {
@@ -438,8 +487,8 @@
     if ((b = q("[data-sel]"))) { const [tipo, v] = b.dataset.sel.split(":"); return abrirSelector(tipo === "ali" ? { tipo, l: v } : { tipo, i: +v }); }
     if ((b = q("[data-linea]"))) { D.linea = b.dataset.linea; P = { yo: null, rv: null }; guardar(); return todo(); }
     if ((b = q("[data-elegir]"))) { SEL = { tipo: "ali", l: D.linea }; return poner(b.dataset.elegir); }
-    if ((b = q("[data-letra]"))) { letraSel = b.dataset.letra; $("#sel-buscar").value = ""; $("#sel-buscar").blur(); pintarSelector(); $("#selector .sel-caja").scrollTop = 0; return; }
-    if (q("#sel-otra")) { letraSel = null; $("#sel-buscar").value = ""; $("#sel-buscar").blur(); pintarSelector(); return; }
+    if ((b = q("[data-letra]"))) { letraSel = b.dataset.letra || null; return pintarSelector(); }
+    if ((b = q("[data-filtro]"))) { filtroSel = b.dataset.filtro; letraSel = null; return pintarSelector(); }
     if ((b = q("[data-pon]"))) { if (!b.classList.contains("no") || SEL.tipo === "yo" || SEL.tipo === "rv") poner(b.dataset.pon); return; }
     if (q("#sel-cerrar")) return cerrarSelector();
     if (q("#sel-vaciar")) return vaciar();
@@ -453,7 +502,8 @@
       else { P.rv = id; irA("plan"); }
       return;
     }
-    if ((b = q("[data-ficha]"))) { $("#sugerencias").hidden = true; $("#buscar").value = ""; return abrirFicha(b.dataset.ficha); }
+    if ((b = q("[data-plan-con]"))) { P.yo = b.dataset.planCon; irA("plan"); return; }
+    if ((b = q("[data-ficha]"))) return abrirFicha(b.dataset.ficha);
     if ((b = q("[data-tl]"))) { lineaTier = b.dataset.tl; return pintarTiers(); }
     if (q("#plan-yo")) return abrirSelector({ tipo: "yo", l: D.linea });
     if (q("#plan-riv")) return abrirSelector({ tipo: "rv" });
@@ -470,17 +520,7 @@
     if (q("#b-buscar-act")) return buscarAct();
     if (q("#b-actualizar") || q("#b-act-ya")) return actualizarYa();
     if (q("#b-burbuja")) { try { const on = !(AND().burbujaActiva && AND().burbujaActiva()); AND().burbuja(on); setTimeout(pintarBurbuja, 600); } catch (e) {} return; }
-    if (!q(".buscador")) $("#sugerencias").hidden = true;
   });
-  $("#sel-buscar").addEventListener("input", () => { letraSel = null; pintarSelector(); });
-  $("#sel-buscar").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { const r = buscar(ev.target.value)[0]; if (r) poner(r); } });
-  $("#buscar").addEventListener("input", (ev) => {
-    const r = buscar(ev.target.value).slice(0, 8), s = $("#sugerencias");
-    s.hidden = !r.length;
-    s.innerHTML = r.map((id) => { const c = META.c[id], l = c && mejorLinea(id); return `<div class="sug" data-ficha="${id}">${img(id, "c")}<span style="flex:1">${esc(nom(id))}</span>${l ? `${LN[l]} ${tierTag(c.l[l].t)}` : ""}</div>`; }).join("");
-  });
-  $("#buscar").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { const r = buscar(ev.target.value)[0]; if (r) { ev.target.value = ""; $("#sugerencias").hidden = true; ev.target.blur(); abrirFicha(r); } } });
-
   function pintarBurbuja() {
     const b = $("#b-burbuja");
     if (MINI || !AND() || !AND().burbuja) { b.hidden = true; return; }

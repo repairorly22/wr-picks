@@ -16,7 +16,7 @@ h3 { margin: 14px 0 6px; font-size: 13px; color: var(--sub); text-transform: upp
 .sugerencias { position: absolute; left: 0; right: 0; top: 44px; background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; max-height: 60vh; overflow: auto; z-index: 9; }
 .sug { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--borde); }
 .sug:last-child { border-bottom: 0; }
-.pestanas { position: sticky; top: 54px; z-index: 4; display: flex; gap: 4px; padding: 0 10px 8px; background: var(--bg); }
+.pestanas { flex: 1; display: flex; gap: 4px; }
 .pestanas button { flex: 1; padding: 7px 4px; font-size: 14px; }
 .pestanas button.on { background: var(--oro); color: #111; border-color: var(--oro); font-weight: 600; }
 main { padding: 0 10px 40px; }
@@ -85,7 +85,7 @@ main { padding: 0 10px 40px; }
 /* modo burbuja (ventana chica sobre el juego) */
 body.mini { font-size: 14px; }
 body.mini .cab { padding: 6px 8px; }
-body.mini .pestanas { top: 48px; padding: 0 8px 6px; }
+
 body.mini main { padding: 0 8px 20px; }
 body.mini .casilla { min-height: 44px; padding: 3px 5px; }
 body.mini .img { width: 34px; height: 34px; }
@@ -149,3 +149,62 @@ body.mini .casilla .vacia { display: none; }
 body.mini .casillas { gap: 4px; }
 body.mini .fila-linea .etq { display: none; }
 body.mini h3 { margin: 8px 0 3px; }
+
+/* cabecera con pestañas */
+.cab { align-items: center; background: rgba(11,14,19,.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--borde); }
+main { padding-top: 10px; }
+h3 { margin: 18px 0 8px; }
+.equipos { gap: 12px; }
+.casilla { min-height: 56px; border-radius: 12px; }
+.casilla .nom { font-weight: 600; }
+/* bandeja de campeones (pantalla completa) */
+.bandeja { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column; padding: 8px 8px 6px; padding-top: calc(8px + env(safe-area-inset-top, 0px)); gap: 6px; }
+.bandeja[hidden] { display: none; }
+.band-cab { display: flex; align-items: center; gap: 8px; }
+.band-cab b { flex: 1; font-size: 16px; }
+.band-cab button { padding: 8px 14px; font-size: 14px; }
+.band-filtros { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.band-filtros button { padding: 8px 2px; font-size: 13px; font-weight: 600; }
+.band-filtros button.on { background: var(--oro); color: #111; border-color: var(--oro); }
+.band-letras { display: flex; flex-wrap: wrap; gap: 4px; }
+.band-letras button { flex: 1 0 30px; min-width: 30px; padding: 6px 0; font-weight: 700; font-size: 14px; border-radius: 8px; }
+.band-letras button:first-child { flex: 0 0 auto; padding: 6px 10px; font-size: 12px; }
+.band-letras button.on { background: var(--oro); color: #111; border-color: var(--oro); }
+.grilla { --tam: 64px; flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tam), 1fr)); gap: 6px; align-content: start; padding-bottom: 6px; }
+.grilla .sc { padding: 3px 2px; border-radius: 12px; gap: 2px; background: var(--panel); }
+.grilla .sc .img { width: calc(var(--tam) - 10px); height: calc(var(--tam) - 10px); border-radius: 10px; }
+.grilla .sc span { font-size: 11px; }
+.grilla .sc.fav { border-color: var(--oro); }
+.grilla .sc.no { opacity: .25; pointer-events: none; }
+/* tarjetas de recomendación */
+.recs { gap: 10px; }
+.rec { display: block; padding: 10px 12px; border-radius: 14px; }
+.rec-cab { display: flex; align-items: center; gap: 10px; }
+.rec-nom { flex: 1; min-width: 0; font-size: 16px; }
+.rec-pct { text-align: right; line-height: 1.1; }
+.rec-pct b { font-size: 22px; display: block; }
+.rec-pct span { font-size: 11px; color: var(--sub); }
+.barras, .vs-perfil > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 4px; }
+.barra { font-size: 11px; color: var(--sub); }
+.barra i { display: block; height: 5px; border-radius: 3px; background: var(--panel2); margin-top: 2px; overflow: hidden; }
+.barra i b { display: block; height: 100%; background: linear-gradient(90deg, var(--oro), #f6d58e); }
+.rec ul { margin: 6px 0 4px; font-size: 13px; }
+.rec-build { font-size: 12px; color: var(--txt); margin-top: 4px; }
+.rec-build .etq { display: inline-block; min-width: 64px; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
+.rec-acc { display: flex; gap: 6px; margin-top: 10px; }
+.rec-acc button { flex: 1; padding: 9px 4px; font-size: 13px; }
+.rec-acc button.principal { flex: 1.4; background: var(--oro); color: #111; border-color: var(--oro); font-weight: 700; }
+/* plan por fases */
+.vs-perfil { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.vs-perfil > div { grid-template-columns: 1fr; gap: 3px; margin: 0 0 8px; }
+.fase { border-left: 3px solid var(--oro); padding: 2px 0 2px 10px; margin: 8px 0; }
+.fase-t { font-weight: 700; font-size: 13px; color: var(--oro); }
+.fase ul { margin: 3px 0 0; padding-left: 16px; font-size: 13px; }
+body.mini .bandeja { padding: 6px; }
+body.mini .band-cab button, body.mini .band-filtros button { padding: 6px 2px; font-size: 12px; }
+body.mini .rec-nom { font-size: 14px; }
+body.mini .rec-pct b { font-size: 18px; }
+body.mini .rec-acc button { padding: 7px 2px; font-size: 12px; }
+.band-letras { display: grid; grid-template-columns: repeat(11, 1fr); }
+.band-letras button, .band-letras button:first-child { min-width: 0; padding: 5px 0; font-size: 13px; }
+.band-letras button:first-child { grid-column: span 2; font-size: 11px; }
