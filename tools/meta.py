@@ -20,10 +20,39 @@ def bajar(url):
 
 
 def texto(h):
-    t = re.sub(r"<script.*?</script>", "", h, flags=re.S)
+    t = re.sub(r"<(script|style).*?</\1>", "", h, flags=re.S)
     t = html.unescape(re.sub(r"<[^>]+>", "|", t))
     t = re.sub(r"\s+", " ", t)
     return re.sub(r"(\| ?)+", "|", t)
+
+
+def sets_linea(h, nombre, c):
+    i = h.find(f"Build de {nombre}<")
+    if i < 0: i = h.find(f">Build de {nombre}")
+    j = h.find("Las opciones más comunes", i)
+    if i < 0 or j < 0: return
+    s = re.sub(r"<(script|style).*?</\1>", "", h[i:j], flags=re.S)
+    s = re.sub(r'<img[^>]*alt="([^"]*)"[^>]*>', r"|IMG:\1|", s)
+    toks = [x.strip() for x in html.unescape(re.sub(r"<[^>]+>", "|", s)).split("|") if x.strip()]
+    linea, parte, imgs, wr = None, None, [], None
+    for t in toks:
+        if t in LINEA: linea = LINEA[t]; continue
+        if t in ("Objetos principales", "Runas", "Hechizos de invocador"): parte = {"Objetos principales": "builds", "Runas": "runasS", "Hechizos de invocador": "sumsS"}[t]; imgs, wr = [], None; continue
+        if t.startswith("IMG:"):
+            if t[4:].strip(): imgs.append(t[4:].strip())
+            continue
+        m = re.fullmatch(r"([0-9.]+)%", t)
+        if m: wr = float(m.group(1)); continue
+        m = re.fullmatch(r"([0-9.]+)% de las partidas", t)
+        if m and imgs and wr is not None and linea in c["l"] and parte:
+            c["l"][linea].setdefault(parte, []).append([imgs, wr, float(m.group(1))])
+            imgs, wr = [], None
+
+
+def mejor_set(sets, base, k=20.0, minimo=8.0):
+    # winrate ajustado por cuántas partidas lo respaldan: un set raro con 60% no gana a uno usado con 55%
+    ok = [x for x in sets if x[2] >= minimo] or sets
+    return max(ok, key=lambda x: (x[1] * x[2] + base * k) / (x[2] + k)) if ok else None
 
 
 def id_de(slug):
@@ -43,10 +72,11 @@ def main():
         h = bajar(f"{BASE}/champions/{slug}")
         tt = texto(h)
         cid = id_de(slug)
-        m = re.search(r"\|Todos los campeones\|([^|]+)\|([^|]+)\|", tt)
+        m = re.search(r"\|Campeones\|([^|]+)\|Build y counters de \1\|", tt)
         nombre = m.group(1).strip() if m else slug
         nombres[nombre] = cid
-        c = {"n": nombre, "t": m.group(2).strip() if m else "", "l": {}, "hab": []}
+        tm = re.search(r"\|" + re.escape(nombre) + r"\|([^|]+)\|, \|", tt)
+        c = {"n": nombre, "t": tm.group(1).strip() if tm else "", "l": {}, "hab": []}
         # líneas: tier, winrate y selección
         for lm in re.finditer(r"(Línea del Barón|Jungla|Línea central|Línea del Dragón|Soporte): tier ([A-Z+]+), winrate ([0-9.]+)%, tasa de selección ([0-9.]+)%", tt):
             c["l"][LINEA[lm.group(1)]] = {"t": lm.group(2), "wr": float(lm.group(3)), "pr": float(lm.group(4)), "dif": [], "fac": []}
@@ -71,6 +101,8 @@ def main():
                     c["l"][l]["obj"] = [x.strip() for x in lm.group(2).split(",")]
                     c["l"][l]["runas"] = [x.strip() for x in lm.group(3).split(",")][:2]
                     c["l"][l]["sums"] = [x.strip() for x in lm.group(4).split(",")]
+        # builds completas por línea: sets de 3 objetos, de runas y de hechizos, cada uno con su winrate y % de partidas
+        sets_linea(h, nombre, c)
         # habilidades con su enfriamiento
         i = tt.find(f"|Habilidades de {nombre}|")
         j = tt.find("|Preguntas frecuentes|", i)
@@ -83,6 +115,20 @@ def main():
         print(f"{k + 1}/{len(slugs)} {cid}: líneas {''.join(c['l'])}, hab {len(c['hab'])}", flush=True)
         time.sleep(1.2)
 
+    # si la web cambió y no se leyó bien, no se toca nada
+    con_counters = sum(1 for c in campeones.values() if any(x["dif"] for x in c["l"].values()))
+    con_hab = sum(1 for c in campeones.values() if c["hab"])
+    if con_counters < len(campeones) * 0.8 or con_hab < len(campeones) * 0.8:
+        raise SystemExit(f"Lectura incompleta ({con_counters} con counters, {con_hab} con habilidades de {len(campeones)}): la web cambió, no se toca nada")
+    # la build que se muestra: el set completo con mejor winrate ajustado (no el más común de cada casilla por separado)
+    for c in campeones.values():
+        for l, x in c["l"].items():
+            b = mejor_set(x.get("builds", []), x["wr"])
+            if b: x["obj"] = b[0]
+            r = mejor_set(x.get("runasS", []), x["wr"])
+            if r: x["runas"] = r[0]
+            sm = mejor_set(x.get("sumsS", []), x["wr"], k=40.0, minimo=15.0)
+            if sm: x["sums"] = sm[0]
     # nombres de rivales -> id
     sin = set()
     for c in campeones.values():

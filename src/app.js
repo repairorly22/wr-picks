@@ -140,24 +140,52 @@
   // ---------- recomendación de picks ----------
   // Solo queue: ganar la línea y matar (daño), sin dejar al equipo sin lo básico.
   // Equipo: lo que le falta a la composición pesa más que el duelo de línea.
+  // ---------- lo que aprende de ti: tus partidas (Gané / Perdí) y los rivales que marcaste como counter ----------
+  const hist = () => leer("wr2-hist", []);
+  function personal(id, l) {
+    const h = hist().filter((x) => x.yo === id && x.l === l), g = h.filter((x) => x.gano).length;
+    return { n: h.length, g, p: h.length - g, wr: Math.round(((g + 2) / (h.length + 4)) * 100) };
+  }
+  const contraTi = (yo, rv, l) => hist().filter((x) => x.yo === yo && x.rv === rv && x.l === l);
+  const miCounters = () => leer("wr2-counters", {});
+  const esMiCounter = (l, yo, rv) => !!(yo && rv && miCounters()[l + ":" + yo + ":" + rv]);
+  // a ciegas: quién de lo que más se juega en tu línea (y sigue libre) le gana de verdad, pesado por cuánto lo eligen
+  function riesgoCiegas(id, l, us) {
+    let tot = 0, mal = 0; const peores = [];
+    for (const [e, , , prc] of META.tiers[l] || []) {
+      if (e === id || us.has(e) || prc < 1) continue;
+      tot += prc;
+      const mio = esMiCounter(l, id, e), d = duelo(id, e, l), w = mio ? 40 : d.directo ? d.wr : null;
+      if (w != null && w < 49.5) { mal += prc * (50 - w); peores.push([e, w, prc, mio]); }
+    }
+    peores.sort((a, b) => b[2] * (50 - b[1]) - a[2] * (50 - a[1]));
+    return { pen: tot ? (mal / tot) * 4 : 0, peores };
+  }
+
   function recomendar(l, n, modo) {
     modo = modo || MODO;
     const yo = D.ali[l], us = usados(), rival = rivalEn(l), eq = analizar(aliadosSin(l)), en = analizar(rivales());
     const frec = (leer("wr2-frec", { ali: {} }).ali || {})[l] || {};
     const solo = modo === "solo", mios = pool();
     const cands = Object.keys(META.c).filter((id) => { const x = META.c[id].l[l]; return x && x.pr >= 0.8 && (!us.has(id) || id === yo); });
-    return cands.map((id) => {
+    const lista = cands.map((id) => {
       const x = META.c[id].l[l], p = perfil(id), r = [], tags = [];
-      let s = (x.wr - 50) * 0.6, d = null;
+      // fuerza en la partida (no solo en la línea): el winrate real del parche en Diamante+
+      let s = (x.wr - 50) * 0.9, d = null;
       if (rival) {
         d = duelo(id, rival, l);
-        s += (d.wr - 50) * (solo ? 1.6 : 0.9) + (d.directo && d.esp != null ? (d.wr - d.esp) * 0.5 : 0);
+        // sin partidas de este cruce el "estimado" solo repite la fuerza de cada uno: pesa poco
+        s += d.directo ? (d.wr - 50) * (solo ? 1.2 : 0.8) + (d.esp != null ? (d.wr - d.esp) * 0.4 : 0) : (d.wr - 50) * 0.3;
+        if (esMiCounter(l, id, rival)) { s -= 6; r.push(`<b class="pierde">Marcaste que ${esc(nom(rival))} te hace counter con ${esc(nom(id))}</b>`); }
+        const cr = contraTi(id, rival, l); if (cr.length) { const g = cr.filter((z) => z.gano).length; s += (g - (cr.length - g)) * 1.2; r.push(`Tus partidas de ${esc(nom(id))} vs ${esc(nom(rival))}: ${g} ganadas, ${cr.length - g} perdidas`); }
         const qu = l === "s" ? "el duelo de soportes" : l === "j" ? "el cruce de junglas" : l === "a" ? "el duelo de tiradores" : "la línea";
         r.push(d.directo ? `<b class="${d.wr >= 50 ? "gana" : "pierde"}">${d.wr >= 50 ? "Gana" : "Pierde"} ${qu} contra ${esc(nom(rival))}: ${d.wr}%</b>${d.esp != null ? ` (esperado ${d.esp}%)` : ""}` : `Sin datos directos contra ${esc(nom(rival))}; por fuerza ≈ ${d.wr}%`);
       } else {
-        const malos = (x.dif || []).filter((m) => m[1] < 47 && !D.bans.includes(m[0]) && !us.has(m[0]));
-        s -= malos.length * (solo ? 0.7 : 0.4);
-        r.push(malos.length ? `A ciegas: cuidado con ${malos.slice(0, 2).map((m) => esc(nom(m[0])) + " (" + m[1] + "%)").join(", ")}` : "Seguro a ciegas: sin counters duros en el parche");
+        const rc = riesgoCiegas(id, l, us);
+        s -= rc.pen * (solo ? 1 : 0.6);
+        const top = rc.peores.slice(0, 3).map(([e, w, , mio]) => esc(nom(e)) + (mio ? " (tú lo marcaste)" : ` (${w}%)`));
+        if (rc.pen >= 1.2) { tags.push(["Counteable", "pierde"]); r.push(`<b class="pierde">A ciegas es arriesgado:</b> ${top.join(", ")} le ganan y se juegan mucho. Mejor elígelo cuando ya veas a tu rival`); }
+        else r.push(top.length ? `A ciegas: cuidado con ${top.join(", ")}` : "Seguro a ciegas: lo que más se juega en tu línea no le gana claro");
       }
       // línea del dragón: 2 contra 2 (estilo de soporte y pareja con el tirador)
       if (l === "s") {
@@ -195,8 +223,20 @@
       r.push(`Parche: tier ${esc(x.t)}, ${x.wr}% de victorias en ${LN[l]} (${x.pr}% lo eligen)`);
       if (mios.has(id)) { s += 4; tags.unshift(["★ Tuyo", "gana"]); }
       else if (frec[id]) { s += Math.min(1.5, frec[id] * 0.25); tags.push(["Lo juegas", ""]); }
+      // tus resultados con él en esta línea pesan más que cualquier estadística general
+      const pe = personal(id, l);
+      if (pe.n) { s += (pe.wr - 50) * 0.15 * Math.min(1, pe.n / 3); tags.unshift([`Tú ${pe.g}-${pe.p}`, pe.g >= pe.p ? "gana" : "pierde"]); r.unshift(`Tus partidas con ${esc(nom(id))} en ${LN[l]}: ${pe.g} ganadas, ${pe.p} perdidas`); }
       return { id, s, r, x, d, tags, p };
-    }).sort((a, b) => b.s - a.s).slice(0, n);
+    }).sort((a, b) => b.s - a.s);
+    // en solo queue, entre los 3 primeros siempre va uno que cargue partidas (mucho daño), si está cerca
+    if ((modo || MODO) === "solo" && l !== "s" && lista.length > 3) {
+      const carry = (y) => y.p.d >= 2.7;
+      if (!lista.slice(0, 3).some(carry)) {
+        const k = lista.findIndex((y, i) => i >= 3 && carry(y) && y.s >= lista[2].s - 3);
+        if (k > 0) { const [c] = lista.splice(k, 1); c.tags.unshift(["Carry", "gana"]); c.r.unshift("Opción para cargar la partida: mucho daño para ganar por kills"); lista.splice(2, 0, c); }
+      }
+    }
+    return lista.slice(0, n);
   }
 
   // bans que más te ayudan en tu línea: los counters de tus campeones y lo más fuerte del parche
@@ -359,10 +399,10 @@
       else if (l === "j") out.push(planJungla(yo, rv, d));
       else out.push(planSolo(yo, rv, l, d));
       const ly = META.c[yo] && META.c[yo].l[l];
-      if (ly && ly.obj) out.push(`<div class="caja"><h4>Tu build más usada (${esc(nom(yo))})</h4><div>${esc(ly.obj.join(" → "))}</div><div class="fuente">Runas: ${esc((ly.runas || []).join(", "))} · Hechizos: ${esc((ly.sums || []).join(", "))}</div></div>`);
+      if (ly && ly.obj) out.push(`<div class="caja"><h4>Tu build más usada (${esc(nom(yo))})</h4><div>${esc(ly.obj.join(" → "))}</div><div class="fuente">Runas: ${esc(runasTxt(ly.runas))} · Hechizos: ${esc((ly.sums || []).join(", "))}</div></div>`);
     }
     if (lrv) {
-      out.push(`<div class="caja"><h4>${esc(nom(rv))} en el parche</h4><div>Tier ${tierTag(lrv.t)} · ${lrv.wr}% de victorias · ${lrv.pr}% lo eligen</div>${lrv.obj ? `<div class="fuente">Arma: ${esc(lrv.obj.join(" → "))}. Runas: ${esc((lrv.runas || []).join(", "))}.</div>` : ""}`
+      out.push(`<div class="caja"><h4>${esc(nom(rv))} en el parche</h4><div>Tier ${tierTag(lrv.t)} · ${lrv.wr}% de victorias · ${lrv.pr}% lo eligen</div>${lrv.obj ? `<div class="fuente">Arma: ${esc(lrv.obj.join(" → "))}. Runas: ${esc(runasTxt(lrv.runas))}.</div>` : ""}`
         + (lrv.dif && lrv.dif.length ? `<h4 style="margin-top:8px">Le cuesta contra</h4><div class="mini-camps">${lrv.dif.map(([id, wr]) => `<button class="mini-camp" data-ficha="${id}">${img(id, "c")}${esc(nom(id))} <span class="gana">${(100 - wr).toFixed(1)}%</span></button>`).join("")}</div>` : "")
         + `</div>`);
     }
@@ -539,7 +579,7 @@
         <ul class="porque">${r.r.map((y) => `<li>${y}</li>`).join("")}</ul>
         <div class="datos">
           ${(() => { const ar = armado(r.id, l); if (!ar) return ""; return fila(ar.nuevos.size ? "Armado vs ellos" : "Armado", textoArmado(ar, true))
-            + fila("Hechizos", esc(ar.hech.join(" + ")) + (ar.cambio ? ` <span class="fuente">(${esc(ar.cambio)} por este equipo)</span>` : "")) + (ar.runas.length ? fila("Runas", esc(ar.runas.join(", "))) : ""); })()}
+            + fila("Hechizos", esc(ar.hech.join(" + ")) + (ar.cambio ? ` <span class="fuente">(${esc(ar.cambio)} por este equipo)</span>` : "")) + (ar.runas.length ? fila("Runas", esc(runasTxt(ar.runas))) : "") + linkTop(r.id); })()}
           ${sufre.length ? fila("Sufre vs", `<div class="chips-c">${sufre.map((m) => `<span class="mini-c">${img(m[0])}${esc(nom(m[0]))} <b class="pierde">${m[1]}%</b></span>`).join("")}</div>`) : ""}
         </div>
         <div class="rec-acc"><button class="principal" data-elegir="${r.id}">✔ Elegir</button><button data-plan-con="${r.id}">📋 Plan</button><button data-ficha="${r.id}">ℹ Ficha</button><button class="b-pool ${pool().has(r.id) ? "on" : ""}" data-pool="${r.id}" title="Es de mis campeones">${pool().has(r.id) ? "★" : "☆"}</button></div>
@@ -725,11 +765,17 @@
     if (cambio) { const i = hech.findIndex((x) => x !== "Destello"); hech[i >= 0 ? i : hech.length - 1] = cambio; }
     const runas = (ly.runas || []).slice();
     for (const t of a.runas) { const m = /<b>(Inquebrantable|Garras del inmortal)<\/b>/.exec(t); if (m && !runas.includes(m[1])) runas.push(m[1] + " (secundaria)"); }
+    if (runas.length > 5) runas.splice(5 - runas.filter((x) => /secundaria/.test(x)).length, runas.length - 5); // reemplaza una menor, no alarga
     return { items, nuevos: new Set([botas, ...extra].filter(Boolean)), hech, cambio, runas };
   }
   // ícono del objeto (icons/obj) junto a su nombre
   const objSlug = (n) => (window.OBJ_ICO || {})[n] || null;
   const icoObj = (n) => { const s = objSlug(n); return s ? `<img class="io" src="${(window.ICONOS_OBJ && window.ICONOS_OBJ[s]) || "icons/obj/" + s + ".jpg"}" alt="" loading="lazy">` : ""; };
+  const runasTxt = (r, corto) => { if (!r || !r.length) return "—"; if (corto) return [r[0], r[1], ...r.slice(2).filter((x) => /secundaria/.test(x))].filter(Boolean).join(", "); return r[0] + (r.length > 1 ? " (" + r.slice(1).join(", ") + ")" : ""); };
+  // otras builds completas que también ganan (sets de 3 objetos con su winrate y % de partidas)
+  const otrasBuilds = (ly) => ((ly && ly.builds) || []).filter((b) => !ly.obj || b[0].join() !== ly.obj.join()).sort((a, b) => b[2] - a[2]).slice(0, 2);
+  const slugWeb = (id) => nom(id).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f'.]/g, "").replace(/&/g, "and").trim().replace(/\s+/g, "-");
+  const linkTop = (id) => (!MINI || (AND() && AND().abrirWeb)) ? `<button class="ext" data-web="https://wrchina.gg/c/${slugWeb(id)}">Builds reales de los top del servidor chino ↗</button>` : "";
   const textoArmado = (ar, html) => ar.items.map((n) => (html ? `<span class="obj">${icoObj(n)}${ar.nuevos.has(n) ? `<b class="gana">${esc(n)}</b>` : esc(n)}</span>` : ar.nuevos.has(n) ? n + "*" : n)).join(html ? '<span class="sep">→</span>' : " → ");
 
   // la tarjeta
@@ -738,11 +784,17 @@
   function pintarGanar() {
     const yo = D.ali[D.linea] || null, rv = rivalEn(D.linea), lt = lecturaTiempo(), fo = focos(yo);
     $("#v-draft").classList.toggle("con-pick", !!yo);
-    if (!yo && !lt && !fo) { $("#ganar").innerHTML = ""; return; }
+    const pend = leer("wr2-pendiente", null);
+    const preg = pend ? `<div class="caja resultado"><b>¿Cómo te fue con ${esc(nom(pend.yo))}${pend.rv ? " vs " + esc(nom(pend.rv)) : ""}?</b><span class="fuente">La app aprende de tus partidas para recomendarte mejor.</span><div class="chips"><button class="gana" data-res="1">✔ Gané</button><button class="pierde" data-res="0">✖ Perdí</button><button data-res="x">Omitir</button></div></div>` : "";
+    if (!yo && !lt && !fo) { $("#ganar").innerHTML = preg; return; }
     const h = [];
     const f = fraseTuya(yo, rv, D.linea);
     if (f) h.push(`<div class="g-tuya"><span class="g-et">Tú vs ${esc(nom(rv))}</span>${f}</div>`);
     else if (yo) h.push(`<div class="g-tuya"><span class="g-et">Tú</span>Marca a tu rival de ${LN[D.linea]} para saber cómo ganarle.</div>`);
+    if (yo && rv) {
+      const mc = esMiCounter(D.linea, yo, rv), cr = contraTi(yo, rv, D.linea), g = cr.filter((z) => z.gano).length;
+      h.push(`<div class="g-yo"><button class="${mc ? "on" : ""}" data-micounter="${D.linea}:${yo}:${rv}">⚠ ${mc ? `Marcado: ${esc(nom(rv))} te hace counter` : `¿${esc(nom(rv))} te hace counter? Márcalo`}</button>${cr.length ? `<span class="fuente">Tú vs ${esc(nom(rv))}: ${g}-${cr.length - g}</span>` : ""}</div>`);
+    }
     if (lt) {
       h.push(`<div class="g-eq"><p><b class="g-a">Tu equipo</b> ${lt.nosotros}</p>${lt.ellos ? `<p><b class="g-r">Ellos</b> ${lt.ellos}</p>` : ""}</div>`);
       h.push(`<div class="g-fases"><div><span>Temprano</span>${lt.fases.t}</div><div><span>Medio</span>${lt.fases.m}</div><div><span>Tarde</span>${lt.fases.f}</div></div>`);
@@ -764,11 +816,13 @@
       const a = ajustes(yo, D.linea);
       const ar = armado(yo, D.linea);
       h.push(`<details class="g-sub" data-g="build" ${GOPEN.build ? "open" : ""}><summary>🛠 Build, hechizos y runas contra ellos</summary>`
-        + (ar ? `<div class="g-armado"><span class="etq">Tu armado</span> ${textoArmado(ar, true)}<div class="fuente">${esc(ar.hech.join(" + "))} · ${esc(ar.runas.join(", "))}${ar.nuevos.size ? " · en verde: por este equipo" : ""}</div></div>` : "")
+        + (ar ? `<div class="g-armado"><span class="etq">Tu armado</span> ${textoArmado(ar, true)}<div class="fuente">${esc(ar.hech.join(" + "))} · ${esc(runasTxt(ar.runas))}${ar.nuevos.size ? " · en verde: por este equipo" : ""}</div>`
+          + (() => { const ob = otrasBuilds(META.c[yo].l[D.linea]); return ob.length ? `<div class="fuente">Otras que ganan: ${ob.map((b) => `${b[0].map((n) => icoObj(n) + esc(n)).join(" + ")} (${b[1]}%, ${b[2]}% la usa)`).join(" · ")}</div>` : ""; })()
+          + linkTop(yo) + `</div>` : "")
         + (a.items.length ? `<ul class="g-items">${a.items.map(([n, p]) => `<li>${icoObj(n)}<b>${esc(n)}</b><span class="fuente">${p}</span></li>`).join("")}</ul>` : `<p class="fuente" style="margin:4px 0">Tu build de siempre sirve contra este equipo.</p>`)
         + `<ul class="porque">${a.sums.map((x) => `<li>${x}</li>`).join("")}${a.runas.map((x) => `<li>${x}</li>`).join("")}</ul></details>`);
     }
-    $("#ganar").innerHTML = `<div class="caja ganar"><h4>🎯 Cómo ganar</h4>${h.join("")}</div>`;
+    $("#ganar").innerHTML = preg + `<div class="caja ganar"><h4>🎯 Cómo ganar</h4>${h.join("")}</div>`;
   }
 
   // ---------- letrero junto a la burbuja: consejos cortos que van rotando (se apaga con 💬) ----------
@@ -789,7 +843,7 @@
       const ar = armado(yo, D.linea);
       if (ar) {
         out.push(`Tu armado: ${listaObj(ar.items)}.`);
-        out.push(`Hechizos: ${ar.hech.join(" + ")}${ar.cambio ? ` (${ar.cambio} por este equipo)` : ""} · Runas: ${ar.runas.join(", ")}.`);
+        out.push(`Hechizos: ${ar.hech.join(" + ")}${ar.cambio ? ` (${ar.cambio} por este equipo)` : ""} · Runas: ${runasTxt(ar.runas, true)}.`);
       }
     } else {
       const recs = recomendar(D.linea, 3);
@@ -797,7 +851,7 @@
         const r0 = recs[0], pct = r0.d ? r0.d.wr : r0.x.wr, ar = armado(r0.id, D.linea);
         out.push(`Pick recomendado: ${nom(r0.id)} (${pct}%${rv ? " vs " + nom(rv) : ""})${recs.length > 1 ? ". Otras: " + recs.slice(1).map((r) => nom(r.id)).join(", ") : ""}.`);
         if (ar) out.push(`Armado de ${nom(r0.id)}: ${listaObj(ar.items)}.`);
-        if (ar) out.push(`${nom(r0.id)}: ${ar.hech.join(" + ")} · Runas: ${ar.runas.join(", ")}.`);
+        if (ar) out.push(`${nom(r0.id)}: ${ar.hech.join(" + ")} · Runas: ${runasTxt(ar.runas, true)}.`);
       }
     }
     const fo = focos(yo);
@@ -976,8 +1030,9 @@
       h.push(`<div class="caja"><h4>${LN[l]} ${tierTag(x.t)} <span class="fuente">${x.wr}% victorias · ${x.pr}% lo eligen</span></h4>`
         + (x.dif.length ? `<div class="fuente">Le cuesta contra:</div><div class="mini-camps">${x.dif.map(([o, wr]) => `<button class="mini-camp" data-ficha="${o}">${img(o, "c")}${esc(nom(o))} <span class="pierde">${wr}%</span></button>`).join("")}</div>` : "")
         + (x.fac.length ? `<div class="fuente" style="margin-top:6px">Le va bien contra:</div><div class="mini-camps">${x.fac.map(([o, wr]) => `<button class="mini-camp" data-ficha="${o}">${img(o, "c")}${esc(nom(o))} <span class="gana">${wr}%</span></button>`).join("")}</div>` : "")
-        + (x.obj ? `<div class="fuente" style="margin-top:6px">Build: ${esc(x.obj.join(" → "))} · ${esc((x.runas || []).join(", "))} · ${esc((x.sums || []).join(", "))}</div>` : "") + `</div>`);
+        + (x.obj ? `<div class="fuente" style="margin-top:6px">Build: ${x.obj.map((n) => icoObj(n) + esc(n)).join(" → ")} · ${esc(runasTxt(x.runas))} · ${esc((x.sums || []).join(", "))}</div>` : "") + `</div>`);
     }
+    if (c) h.push(`<div class="caja">${linkTop(id)}</div>`);
     if (c && c.hab.length) h.push(`<div class="caja"><h4>Habilidades</h4>${c.hab.map((x) => `<div class="hab"><span class="k">${x.k}</span><div><b>${esc(x.n)}</b> ${x.cd ? `<span class="cd">${esc(x.cd)} s</span>` : ""}<div class="fuente">${esc(x.d)}</div></div></div>`).join("")}</div>`);
     if (!c) h.push(`<p class="fuente">Sin estadísticas del parche para este campeón.</p>`);
     $("#ficha-caja").innerHTML = h.join("");
@@ -1059,8 +1114,18 @@
     if ((b = q("#b-nuevo"))) { // dos toques: funciona igual en la app y en la burbuja (sin ventanas de confirmación)
       if (!b.classList.contains("confirmar")) { b.classList.add("confirmar"); b.textContent = "¿Borrar? Toca otra vez"; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove("confirmar"); b.textContent = "↺ Nuevo"; }, 3000); return; }
       clearTimeout(b._t); b.classList.remove("confirmar"); b.textContent = "↺ Nuevo";
-      const l = D.linea; D = nuevoDraft(); D.linea = l; P = { yo: null, rv: null }; guardar(); todo(); window.scrollTo(0, 0); return;
+      pendiente(D); const l = D.linea; D = nuevoDraft(); D.linea = l; P = { yo: null, rv: null }; guardar(); todo(); window.scrollTo(0, 0); return;
     }
+    if ((b = q("[data-res]"))) {
+      const pd = leer("wr2-pendiente", null);
+      if (pd && b.dataset.res !== "x") { const hs = hist(); hs.push({ t: Date.now(), l: pd.l, yo: pd.yo, rv: pd.rv || null, gano: b.dataset.res === "1" }); escribir("wr2-hist", hs.slice(-300)); avisar(b.dataset.res === "1" ? "✔ Anotado: ganaste con " + nom(pd.yo) : "✖ Anotado: perdiste con " + nom(pd.yo), 1800); }
+      escribir("wr2-pendiente", null); return todo();
+    }
+    if ((b = q("[data-micounter]"))) {
+      const k = b.dataset.micounter, m = miCounters(); if (m[k]) delete m[k]; else m[k] = Date.now(); escribir("wr2-counters", m);
+      const [, yo, rv] = k.split(":"); avisar(m[k] ? `⚠ Anotado: ${nom(rv)} te hace counter con ${nom(yo)}. No te lo recomendaré contra él y a ciegas pesará como riesgo.` : "Quitado de tus counters", 2600); return todo();
+    }
+    if ((b = q("[data-web]"))) { const u = b.dataset.web; try { if (AND() && AND().abrirWeb) AND().abrirWeb(u); else window.open(u, "_blank", "noopener"); } catch (e) {} return; }
     if ((b = q("[data-modo]"))) { MODO = b.dataset.modo; guardar(); return todo(); }
     if ((b = q("[data-banear]"))) { const id = b.dataset.banear; quitarDeTodo(id); D.bans.push(id); guardar(); return todo(); }
     if ((b = q("[data-elegir-l]"))) { const [l, id] = b.dataset.elegirL.split(":"); SEL = { tipo: "ali", l }; return poner(id); }
@@ -1109,6 +1174,13 @@
   }
   // Cada captura de la MISMA partida completa el draft (no lo borra): lo que no se ve o está tapado se conserva,
   // y la línea de cada fila se recuerda de capturas anteriores (al elegir, el juego cambia la línea por el nombre).
+  // la partida que termina: si elegiste campeón, luego se pregunta si ganaste
+  function pendiente(viejo) {
+    const yo = viejo && viejo.ali && viejo.ali[viejo.linea];
+    if (!yo) return;
+    let rv = null; try { const m = lineasRivales(); for (const i in m) if (m[i] === viejo.linea) rv = viejo.riv[i]; } catch (e) {}
+    escribir("wr2-pendiente", { t: Date.now(), l: viejo.linea, yo, rv });
+  }
   function aplicarLectura(r) {
     const campeon = (x) => (x.textos || []).map(porNombre).find(Boolean) || x.id || null;
     const filas = r.ali.map((x, k) => ({ k, id: campeon(x), rol: x.rol, tapado: x.tapado }));
@@ -1158,7 +1230,7 @@
         const { nd, n, yo, misma } = aplicarLectura(res);
         // una captura que no es del draft (en partida, el chat…) no toca nada
         if (!yo && n.nuevos < (auto ? 3 : 1)) return fin(auto ? "" : "No reconocí el draft en tu última captura. Tómala en la selección de campeones, con los bans y las casillas a la vista.", 5500);
-        const l = D.linea; D = nd; P = { yo: null, rv: null }; guardar(); todo();
+        pendiente(D); const l = D.linea; D = nd; P = { yo: null, rv: null }; guardar(); todo();
         const viejo = r.edad > 900 ? ` (ojo: la captura es de hace ${Math.round(r.edad / 60)} min)` : "";
         const tap = n.tapados ? ` · ${n.tapados} casilla${n.tapados > 1 ? "s" : ""} tapada${n.tapados > 1 ? "s" : ""} (se dejó lo anterior)` : "";
         fin(`📷 ${misma ? "Draft actualizado" : "Draft nuevo"}: ${n.b} bans · ${n.a} aliados · ${n.r} rivales · tú: ${LN[D.linea]}${D.linea !== l ? " (cambió)" : ""}${tap}${viejo}.`, 5500);

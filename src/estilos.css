@@ -346,3 +346,12 @@ body.mini .g-tuya, body.mini .g-eq p { font-size: 12px; }
 .obj { white-space: nowrap; }
 .sep { margin: 0 3px; opacity: .6; }
 .g-items li > .io { float: left; margin: 1px 6px 0 0; width: 1.9em; height: 1.9em; }
+
+/* lo que aprende de ti: cómo te fue y tus counters */
+.resultado { display: flex; flex-direction: column; gap: 6px; border-color: rgba(200,170,110,.6); }
+.resultado .chips button.gana { color: #5fd49a; }
+.resultado .chips button.pierde { color: #ff7b7b; }
+.g-yo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.g-yo button { font-size: .85em; padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(255,123,123,.45); background: rgba(255,123,123,.08); color: inherit; }
+.g-yo button.on { background: rgba(255,123,123,.28); border-color: #ff7b7b; }
+button.ext { display: inline-block; margin-top: 6px; font-size: .85em; padding: 4px 9px; border-radius: 8px; border: 1px solid rgba(200,170,110,.5); background: transparent; color: #c8aa6e; }

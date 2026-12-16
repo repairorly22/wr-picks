@@ -376,6 +376,13 @@ public class Puente {
     @JavascriptInterface
     public void escuchaFin() { mic(false); }
 
+    /** Abre una página externa (builds de los top) en el navegador del teléfono, sin salir de la app ni del panel. */
+    @JavascriptInterface
+    public void abrirWeb(final String url) {
+        if (url == null || !url.startsWith("https://")) return;
+        try { Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url)); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); ctx.startActivity(i); } catch (Exception e) { }
+    }
+
     /** El letrero sabe dibujar íconos de objetos: {o:icono} dentro del texto. */
     @JavascriptInterface
     public boolean letreroIconos() { return true; }
