@@ -379,3 +379,10 @@ button.ext { display: inline-block; margin-top: 6px; font-size: .85em; padding: 
 .botra .fuente { font-size: 11px; }
 .botra-i .fuente { margin-left: 4px; }
 .g-h5 { margin: 10px 0 4px; font-size: 12px; color: var(--sub); text-transform: uppercase; letter-spacing: .04em; }
+
+/* al vaciar con tu campeón elegido: Gané / Perdí / Rehacer / Cancelar */
+.fin-partida { margin-top: 8px; padding: 10px; border: 1px solid rgba(242, 193, 97, .5); border-radius: var(--r2); background: rgba(242, 193, 97, .08); display: flex; flex-direction: column; gap: 4px; }
+.fin-partida[hidden] { display: none; }
+.fin-bot { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
+.fin-bot .gana { border-color: rgba(78, 227, 168, .5); background: rgba(78, 227, 168, .12); font-weight: 700; }
+.fin-bot .pierde { border-color: rgba(255, 122, 122, .5); background: rgba(255, 122, 122, .12); font-weight: 700; }

@@ -1134,6 +1134,20 @@
     if ((b = q("[data-tl]"))) { lineaTier = b.dataset.tl; return pintarTiers(); }
     if (q("#plan-yo")) return abrirSelector({ tipo: "yo", l: D.linea });
     if (q("#plan-riv")) return abrirSelector({ tipo: "rv" });
+    if ((b = q("#b-nuevo")) && D.ali[D.linea]) { // ya elegiste campeón: antes de vaciar, ¿cómo te fue?
+      const f = $("#fin-partida"), pt = partidaDe(D);
+      if (!f.hidden) { f.hidden = true; return; }
+      f.innerHTML = `<b>¿Cómo te fue con ${esc(nom(pt.yo))}${pt.rv ? " vs " + esc(nom(pt.rv)) : ""}?</b><span class="fuente">Se anota y se empieza un draft nuevo.</span>`
+        + `<div class="fin-bot"><button class="gana" data-fin="1">✔ Gané</button><button class="pierde" data-fin="0">✖ Perdí</button><button data-fin="r" title="Vacía sin anotar: remake o partida que no cuenta">↺ Rehacer sin anotar</button><button data-fin="c">Cancelar</button></div>`;
+      f.hidden = false; return;
+    }
+    if ((b = q("[data-fin]"))) {
+      const f = $("#fin-partida"), v = b.dataset.fin; f.hidden = true;
+      if (v === "c") return;
+      if (v === "1" || v === "0") { const pt = partidaDe(D); anotar(pt, v === "1"); }
+      escribir("wr2-pendiente", null);
+      const l = D.linea; D = nuevoDraft(); D.linea = l; P = { yo: null, rv: null }; guardar(); todo(); window.scrollTo(0, 0); return;
+    }
     if ((b = q("#b-nuevo"))) { // dos toques: funciona igual en la app y en la burbuja (sin ventanas de confirmación)
       if (!b.classList.contains("confirmar")) { b.classList.add("confirmar"); b.textContent = "¿Borrar? Toca otra vez"; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove("confirmar"); b.textContent = "↺ Nuevo"; }, 3000); return; }
       clearTimeout(b._t); b.classList.remove("confirmar"); b.textContent = "↺ Nuevo";
@@ -1141,7 +1155,7 @@
     }
     if ((b = q("[data-res]"))) {
       const pd = leer("wr2-pendiente", null);
-      if (pd && b.dataset.res !== "x") { const hs = hist(); hs.push({ t: Date.now(), l: pd.l, yo: pd.yo, rv: pd.rv || null, gano: b.dataset.res === "1" }); escribir("wr2-hist", hs.slice(-300)); avisar(b.dataset.res === "1" ? "✔ Anotado: ganaste con " + nom(pd.yo) : "✖ Anotado: perdiste con " + nom(pd.yo), 1800); }
+      if (pd && b.dataset.res !== "x") anotar(pd, b.dataset.res === "1");
       escribir("wr2-pendiente", null); return todo();
     }
     if ((b = q("[data-micounter]"))) {
@@ -1198,11 +1212,16 @@
   // Cada captura de la MISMA partida completa el draft (no lo borra): lo que no se ve o está tapado se conserva,
   // y la línea de cada fila se recuerda de capturas anteriores (al elegir, el juego cambia la línea por el nombre).
   // la partida que termina: si elegiste campeón, luego se pregunta si ganaste
-  function pendiente(viejo) {
+  function partidaDe(viejo) {
     const yo = viejo && viejo.ali && viejo.ali[viejo.linea];
-    if (!yo) return;
+    if (!yo) return null;
     let rv = null; try { const m = lineasRivales(); for (const i in m) if (m[i] === viejo.linea) rv = viejo.riv[i]; } catch (e) {}
-    escribir("wr2-pendiente", { t: Date.now(), l: viejo.linea, yo, rv });
+    return { t: Date.now(), l: viejo.linea, yo, rv };
+  }
+  function pendiente(viejo) { const pt = partidaDe(viejo); if (pt) escribir("wr2-pendiente", pt); }
+  function anotar(pt, gano) {
+    const hs = hist(); hs.push({ t: Date.now(), l: pt.l, yo: pt.yo, rv: pt.rv || null, gano }); escribir("wr2-hist", hs.slice(-300));
+    avisar(gano ? "✔ Anotado: ganaste con " + nom(pt.yo) : "✖ Anotado: perdiste con " + nom(pt.yo), 1800);
   }
   function aplicarLectura(r) {
     const campeon = (x) => (x.textos || []).map(porNombre).find(Boolean) || x.id || null;
