@@ -152,17 +152,33 @@
       if (rival) {
         d = duelo(id, rival, l);
         s += (d.wr - 50) * (solo ? 1.6 : 0.9) + (d.directo && d.esp != null ? (d.wr - d.esp) * 0.5 : 0);
-        r.push(d.directo ? `<b class="${d.wr >= 50 ? "gana" : "pierde"}">${d.wr >= 50 ? "Gana" : "Pierde"} la línea contra ${esc(nom(rival))}: ${d.wr}%</b>${d.esp != null ? ` (esperado ${d.esp}%)` : ""}` : `Sin datos directos contra ${esc(nom(rival))}; por fuerza en la línea ≈ ${d.wr}%`);
+        const qu = l === "s" ? "el duelo de soportes" : l === "j" ? "el cruce de junglas" : l === "a" ? "el duelo de tiradores" : "la línea";
+        r.push(d.directo ? `<b class="${d.wr >= 50 ? "gana" : "pierde"}">${d.wr >= 50 ? "Gana" : "Pierde"} ${qu} contra ${esc(nom(rival))}: ${d.wr}%</b>${d.esp != null ? ` (esperado ${d.esp}%)` : ""}` : `Sin datos directos contra ${esc(nom(rival))}; por fuerza ≈ ${d.wr}%`);
       } else {
         const malos = (x.dif || []).filter((m) => m[1] < 47 && !D.bans.includes(m[0]) && !us.has(m[0]));
         s -= malos.length * (solo ? 0.7 : 0.4);
         r.push(malos.length ? `A ciegas: cuidado con ${malos.slice(0, 2).map((m) => esc(nom(m[0])) + " (" + m[1] + "%)").join(", ")}` : "Seguro a ciegas: sin counters duros en el parche");
       }
+      // línea del dragón: 2 contra 2 (estilo de soporte y pareja con el tirador)
+      if (l === "s") {
+        const es = estiloSop(id); tags.push([SOP[es].t, ""]);
+        const suS = rival ? estiloSop(rival) : null, v = vent(es, suS);
+        if (v[0]) { s += v[0] * 1.3; r.push(`${v[0] > 0 ? "Por estilo le gana" : "Por estilo sufre"} a ${esc(nom(rival))}: ${v[1]}`); }
+        const sn = sinergia(D.ali.a, id);
+        if (sn) { s += sn.v * 1.6; if (sn.v >= 1) tags.push(["Pareja", "gana"]); r.push(textoSinergia(sn, D.ali.a, id)); }
+        const suA = rivalEn("a"), ea = estiloAdc(suA);
+        if (ea === "agresivo" && (es === "encantador" || es === "protector")) { s += 0.6; r.push(`Aguanta la presión temprana de ${esc(nom(suA))}`); }
+        if (ea === "escala" && (es === "iniciador" || es === "atrapador")) { s += 0.6; r.push(`Castiga temprano a ${esc(nom(suA))}, que es débil al principio`); }
+      }
+      if (l === "a" && D.ali.s) {
+        const sn = sinergia(id, D.ali.s);
+        if (sn) { s += sn.v * 1.6; if (sn.v >= 1) tags.push(["Pareja", "gana"]); r.push(textoSinergia(sn, id, D.ali.s)); }
+      }
       if (solo) {
-        const peso = eq.faltaDano ? 2.4 : 1.4;
+        const peso = (eq.faltaDano ? 2.4 : 1.4) * (l === "s" ? 0.35 : 1);
         s += (p.d - 2) * peso;
         if (p.d >= 2.5) { tags.push(["Daño", "gana"]); r.push(eq.faltaDano ? `Tu equipo pega poco: ${p.clase} que gana partidas por kills` : `Mucho daño (${p.clase}): gana peleas y kills`); }
-        else if (p.d < 1.5) { tags.push(["Poco daño", "pierde"]); r.push(`Aporta control, pero mata poco (${p.clase})`); }
+        else if (p.d < 1.5 && l !== "s") { tags.push(["Poco daño", "pierde"]); r.push(`Aporta control, pero mata poco (${p.clase})`); }
         if (eq.faltaFrente && p.f >= 2 && p.d >= 2) { s += 1.2; tags.push(["Aguanta", ""]); r.push("Tu equipo no tiene frente: este aguanta y además pega"); }
         if (en.n >= 3 && en.f < 2 && p.d >= 2.5) { s += 0.8; r.push("Su equipo es frágil: con daño los cazas"); }
       } else {
@@ -228,7 +244,7 @@
     [/juggernaut/i, "Es fuerte en peleas largas cuerpo a cuerpo: pégale y aléjate; no te quedes peleando a su lado."],
     [/diver/i, "Entra con desplazamientos: guarda tu control o tu escape para cuando salte encima."],
     [/skirmisher/i, "Gana los duelos largos y escala con objetos: presiónalo temprano, no lo dejes farmear gratis."],
-    [/assassin|burst/i, "Mucho daño en una sola entrada: cuida tu vida a nivel 3 y 6. Si gasta su combo y no te mata, pelea."],
+    [/assassin|burst/i, "Mucho daño en una sola entrada: cuida tu vida a nivel 2-3 y desde el 5 (definitiva). Si gasta su combo y no te mata, pelea."],
     [/marksman/i, "Fuerte a distancia y débil si lo alcanzas: castiga sus errores de posición."],
     [/battlemage/i, "Daño constante en área: no pelees dentro de sus zonas; entra cuando gaste sus habilidades."],
     [/artillery/i, "Te castiga desde muy lejos: acércate por arbustos y entra cuando falle su habilidad larga."],
@@ -250,36 +266,100 @@
     }
     return out;
   }
+  // ---------- estilos por rol (guías de Wild Rift, parche 7.3: wildriftmeta, wildriftcore) ----------
+  // Soporte: iniciador, protector, atrapador, encantador o mago. Sale de su clase en la wiki, con ajustes a mano.
+  const SOP_FIJO = { rakan: "iniciador", galio: "iniciador", sett: "iniciador", pyke: "atrapador", senna: "mago", karma: "encantador", seraphine: "mago",
+    taric: "protector", tahmkench: "protector", bard: "atrapador", zilean: "encantador", morgana: "atrapador", zyra: "mago", swain: "mago", veigar: "mago" };
+  function estiloSop(id) {
+    if (!id) return null;
+    if (SOP_FIJO[id]) return SOP_FIJO[id];
+    const r = String((EST[id] && EST[id].rol) || "").split("/")[0].trim();
+    return { Vanguard: "iniciador", Tank: "iniciador", Juggernaut: "iniciador", Diver: "iniciador", Fighter: "iniciador", Warden: "protector", Catcher: "atrapador",
+      Assassin: "atrapador", Enchanter: "encantador" }[r] || "mago";
+  }
+  const SOP = {
+    iniciador: { n: "iniciador (tanque que entra)", t: "Iniciador",
+      trabajo: "Tu trabajo es abrir peleas: entra solo cuando tu tirador esté cerca para seguirte, sepas dónde anda su jungla y tengas por dónde salir. Amenazar la entrada ya les quita farmeo, aunque no entres.",
+      contra: "Su soporte busca entrar sobre ustedes: no se paren juntos (su entrada puede atrapar a los dos) y no se acerquen a su oleada cuando él esté cerca. Si gasta o falla su entrada, es su turno de pegar.",
+      pelea: "Entra sobre su tirador o su mago, no sobre su tanque, y solo si tu equipo puede seguirte: un tanque que entra solo muere solo." },
+    protector: { n: "protector (tanque que cuida)", t: "Protector",
+      trabajo: "Tu trabajo es cuidar a tu tirador: párate entre él y la amenaza y guarda tu control para quien se lance sobre él, no para el primero que veas.",
+      contra: "Su soporte protege y aguanta: no gastes tus habilidades en él. Busca a su tirador por los lados (sus escudos tapan los proyectiles de frente) y pelea cuando haya usado su escudo o su control.",
+      pelea: "Quédate pegado a tu tirador. Si va con ventaja, protégelo primero; inicia tú solo si su tirador queda mal parado." },
+    atrapador: { n: "atrapador (gancho)", t: "Atrapador",
+      trabajo: "Tu trabajo es atrapar al que esté mal parado: busca ángulos desde arbustos y la niebla mientras tu tirador empuja. Si no hay buen ángulo, no lances por lanzar: rota a mid o prepara el dragón.",
+      contra: "Su soporte vive de atrapar: quédate detrás de tus súbditos (los ganchos chocan con ellos), no camines sin visión y, cuando falle, tienen unos segundos para pegarle.",
+      pelea: "Busca atrapar a uno antes de la pelea y gana el objetivo con un jugador de ventaja. Si tu definitiva está en espera, mejor reagrúpense que pelear largo." },
+    encantador: { n: "encantador (escudos y curas)", t: "Encantador",
+      trabajo: "Tu trabajo es mantener vivo a tu tirador: no gastes escudos ni curas en el primer golpecito; guárdalos para el daño que de verdad lo puede matar (la entrada de su soporte o de su jungla).",
+      contra: "Su soporte cura y protege: ignóralo y presiona a su tirador. Haz que gaste el escudo en un golpe pequeño y entra justo después. Prender (Ignición) les corta las curas.",
+      pelea: "Ponte detrás de tu tirador y lejos del peligro. Protege a quien esté a punto de morir (no siempre es el tirador) y reacciona a su entrada, no a cada golpe." },
+    mago: { n: "mago de daño (poke)", t: "Mago",
+      trabajo: "Tu trabajo es castigar con daño desde lejos: pégales cuando vayan a farmear y oblígalos a volver a base. No robes súbditos a tu tirador y no te adelantes: eres frágil.",
+      contra: "Su soporte pega fuerte desde lejos, pero es frágil: no se queden recibiendo daño. Cuando falle o gaste su habilidad principal, acérquense; si pueden alcanzarlo, él es el blanco.",
+      pelea: "Desgasta antes de la pelea y protege primero a tu tirador; cuando ellos entren, suelta todo tu daño sobre quien entró." },
+  };
+  // quién gana la línea por estilo: el iniciador alcanza al mago, el encantador desarma al iniciador, el mago desgasta al encantador
+  const VENT = {
+    iniciador: { mago: [1, "un mago frágil sufre cuando lo alcanzas"], encantador: [-1, "sus escudos y curas desarman tu entrada"], protector: [-1, "su protector aguanta y bloquea tu entrada"] },
+    protector: { atrapador: [1, "tu escudo y tu control frenan sus ganchos"], iniciador: [1, "aguantas su entrada y la castigas"], mago: [-1, "su daño desde lejos te desgasta y no lo alcanzas"] },
+    atrapador: { mago: [1, "un mago sin escapes es fácil de atrapar"], encantador: [1, "su encantador se mueve poco: un gancho y cae"], protector: [-1, "su protector bloquea tus ganchos"] },
+    encantador: { iniciador: [1, "tus escudos y curas desarman su entrada"], atrapador: [-1, "te mueves poco: cuidado con sus ganchos"], mago: [-1, "su desgaste gana a tus curas"] },
+    mago: { encantador: [1, "tu daño gana a sus curas"], protector: [1, "lo desgastas sin que te alcance"], iniciador: [-1, "si te alcanza, caes rápido"], atrapador: [-1, "un gancho y caes: muévete detrás de los súbditos"] },
+  };
+  const vent = (a, b) => (a && b && VENT[a] && VENT[a][b]) || [0, ""];
+  // tiradores: escalan, agresivos en línea o de alcance/utilidad
+  const ADC_EST = { jinx: "escala", kogmaw: "escala", vayne: "escala", twitch: "escala", zeri: "escala", smolder: "escala", kaisa: "escala", yunara: "escala", aphelios: "escala",
+    draven: "agresivo", lucian: "agresivo", samira: "agresivo", kalista: "agresivo", caitlyn: "agresivo", missfortune: "agresivo", tristana: "agresivo", nilah: "agresivo",
+    ezreal: "utilidad", ashe: "utilidad", jhin: "utilidad", varus: "utilidad", sivir: "utilidad", corki: "utilidad", xayah: "utilidad", senna: "utilidad" };
+  const estiloAdc = (id) => (id ? ADC_EST[id] || "utilidad" : null);
+  const ADC_N = { escala: "escala con objetos", agresivo: "es agresivo en la línea", utilidad: "pega desde lejos y aporta utilidad" };
+  const SIN = { iniciador: { agresivo: 1, utilidad: 0.5, escala: -0.3 }, atrapador: { agresivo: 1, utilidad: 0.6, escala: 0 }, protector: { escala: 1, agresivo: 0.5, utilidad: 0.2 },
+    encantador: { escala: 1, agresivo: 0.5, utilidad: 0.2 }, mago: { utilidad: 1, agresivo: 0.5, escala: 0 } };
+  // parejas conocidas por funcionar bien juntas
+  const PAREJA = new Set(["xayah-rakan", "lucian-nami", "lucian-milio", "caitlyn-lux", "caitlyn-morgana", "draven-thresh", "draven-leona", "ashe-blitzcrank", "jinx-lulu", "jinx-janna",
+    "kogmaw-lulu", "twitch-lulu", "twitch-yuumi", "zeri-yuumi", "zeri-lulu", "samira-nautilus", "samira-rell", "samira-leona", "kalista-thresh", "kalista-alistar", "ezreal-karma",
+    "varus-karma", "jhin-zyra", "jhin-morgana", "missfortune-leona", "vayne-lulu", "sivir-karma", "ashe-brand", "missfortune-seraphine"]);
+  function sinergia(adc, sop) {
+    if (!adc || !sop) return null;
+    const es = estiloSop(sop), ea = estiloAdc(adc), v = (SIN[es] || {})[ea] || 0, par = PAREJA.has(adc + "-" + sop);
+    return { v: v + (par ? 1 : 0), par, es, ea };
+  }
+  function textoSinergia(s, adc, sop) {
+    if (!s) return "";
+    if (s.par) return `${esc(nom(adc))} + ${esc(nom(sop))} es una pareja conocida por funcionar muy bien.`;
+    if (s.v >= 1) return `${esc(nom(sop))} (${SOP[s.es].t.toLowerCase()}) le sienta perfecto a ${esc(nom(adc))}, tirador que ${ADC_N[s.ea]}.`;
+    if (s.v < 0) return `${esc(nom(adc))} ${ADC_N[s.ea]} y prefiere una línea tranquila: con ${esc(nom(sop))} entra solo con ventaja clara.`;
+    return `${esc(nom(sop))} y ${esc(nom(adc))} combinan bien.`;
+  }
+  // jungla
+  function estiloJg(id) {
+    const r = String((EST[id] && EST[id].rol) || "");
+    if (/Assassin/.test(r)) return "asesino";
+    if (/Vanguard|Tank|Warden/.test(r)) return "tanque";
+    if (/Skirmisher/.test(r)) return "duelista";
+    if (/Mage|Burst|Battlemage|Artillery/.test(r)) return "mago";
+    return "luchador";
+  }
+  const JG_N = { asesino: "asesino: caza a los frágiles", tanque: "tanque de control: emboscadas seguras", duelista: "duelista: gana duelos y escala", mago: "mago: limpia rápido y pega en área", luchador: "luchador: fuerte temprano y en peleas cortas" };
+
+  // ---------- plan según el rol ----------
+  const lista = (t, a) => a.length ? `<div class="caja"><h4>${t}</h4><ul>${a.map((x) => `<li>${x}</li>`).join("")}</ul></div>` : "";
+  const sec = (t, a) => a.length ? `<div class="fase"><span class="fase-t">${t}</span><ul>${a.map((x) => `<li>${x}</li>`).join("")}</ul></div>` : "";
+  const QUIEN = { b: "en Top", j: "en la jungla", m: "en Mid", a: "como tiradores", s: "como soportes" };
   function plan(yo, rv, l) {
-    if (!rv) return `<div class="caja"><p>Elige a tu rival de línea (en el draft o tocando arriba) para ver el plan.</p></div>`;
+    if (!rv) return `<div class="caja"><p>Elige a tu rival ${l === "s" ? "(su soporte)" : l === "a" ? "(su tirador)" : l === "j" ? "(su jungla)" : "de línea"} en el draft o tocando arriba para ver el plan.</p></div>`;
     const out = [], cr = META.c[rv], lrv = cr ? cr.l[l] || cr.l[mejorLinea(rv)] : null;
-    // 1) veredicto
     if (yo) {
       const d = duelo(yo, rv, l);
       const v = d.wr >= 52 ? ["Ventaja", "gana"] : d.wr <= 48 ? ["Desventaja", "pierde"] : ["Parejo", ""];
-      out.push(`<div class="caja"><div class="veredicto ${v[1]}">${v[0]}: ${d.wr}%</div><div class="fuente">${d.directo ? `Victorias de ${esc(nom(yo))} contra ${esc(nom(rv))} en ${LN[l]}${d.esp != null ? ` (lo esperado por la fuerza de ambos: ${d.esp}%)` : ""}.` : "Sin partidas suficientes de este duelo: estimado por la fuerza de cada uno en la línea."}</div></div>`);
-      // 2) cómo jugar
-      const li = [];
-      li.push(d.wr >= 52 ? "Juega agresivo los primeros niveles: intercambia cuando vaya a un súbdito y no le dejes farmear tranquilo."
-        : d.wr <= 48 ? "Juega a no perder: farmea con calma, deja que la oleada llegue a tu torre y pide ayuda a tu jungla. Salir parejo ya es ganar."
-          : "Duelo parejo: gana quien acierte más y maneje mejor la oleada. Intercambia solo cuando él gaste su habilidad clave.");
-      const mY = EST[yo] && EST[yo].melee, mR = EST[rv] && EST[rv].melee;
-      if (mY && mR === false) li.push(`${esc(nom(rv))} es a distancia: te pegará mientras farmeas. Acércate por los arbustos y entra cuando gaste su escape o su control.`);
-      if (mY === false && mR) li.push(`Tienes más alcance: castígalo cada vez que vaya a un súbdito y aléjate antes de que te alcance.`);
-      for (const k of claves(rv).slice(0, 2)) li.push(`Su <b>${esc(k.n)}</b>${k.cd ? ` (${esc(k.cd)} s)` : ""}${k.cc ? ` aplica ${k.cc}` : ""}${k.cc && k.mov ? " y" : ""}${k.mov ? " lo desplaza" : ""}: cuando la gaste o la falle, tienes ventana para pelear.`);
-      const r = habES(rv, "R");
-      if (r) li.push(`Desde nivel 6 respeta su definitiva <b>${esc(r.n)}</b>${r.cd ? ` (${esc(r.cd)} s)` : ""}: si la gasta, tienes ese tiempo para pelear.`);
-      const cl = CLASE.find(([re]) => re.test((EST[rv] && EST[rv].rol) || ""));
-      if (cl) li.push(cl[1]);
-      if (lrv && lrv.sums) li.push(`Suele llevar ${esc(lrv.sums.join(" y "))}. Si gasta Destello, tienes 2:30 de ventana.`);
-      out.push(`<div class="caja"><h4>Cómo jugar</h4><ul>${li.map((x) => `<li>${x}</li>`).join("")}</ul></div>`);
-      // fases de la partida
-      out.push(fases(yo, rv, d));
-      // tu build
+      out.push(`<div class="caja"><div class="veredicto ${v[1]}">${v[0]}: ${d.wr}%</div><div class="fuente">${d.directo ? `Victorias de ${esc(nom(yo))} contra ${esc(nom(rv))} ${QUIEN[l]}${d.esp != null ? ` (lo esperado por la fuerza de ambos: ${d.esp}%)` : ""}.` : "Sin partidas suficientes de este cruce: estimado por la fuerza de cada uno."}${l === "s" || l === "a" ? " En la línea del dragón pelean dos contra dos: tu pareja y la suya pesan tanto como este número." : ""}</div></div>`);
+      if (l === "s" || l === "a") out.push(planDuo(yo, rv, l, d));
+      else if (l === "j") out.push(planJungla(yo, rv, d));
+      else out.push(planSolo(yo, rv, l, d));
       const ly = META.c[yo] && META.c[yo].l[l];
       if (ly && ly.obj) out.push(`<div class="caja"><h4>Tu build más usada (${esc(nom(yo))})</h4><div>${esc(ly.obj.join(" → "))}</div><div class="fuente">Runas: ${esc((ly.runas || []).join(", "))} · Hechizos: ${esc((ly.sums || []).join(", "))}</div></div>`);
     }
-    // 3) qué hace el rival
     if (lrv) {
       out.push(`<div class="caja"><h4>${esc(nom(rv))} en el parche</h4><div>Tier ${tierTag(lrv.t)} · ${lrv.wr}% de victorias · ${lrv.pr}% lo eligen</div>${lrv.obj ? `<div class="fuente">Arma: ${esc(lrv.obj.join(" → "))}. Runas: ${esc((lrv.runas || []).join(", "))}.</div>` : ""}`
         + (lrv.dif && lrv.dif.length ? `<h4 style="margin-top:8px">Le cuesta contra</h4><div class="mini-camps">${lrv.dif.map(([id, wr]) => `<button class="mini-camp" data-ficha="${id}">${img(id, "c")}${esc(nom(id))} <span class="gana">${(100 - wr).toFixed(1)}%</span></button>`).join("")}</div>` : "")
@@ -287,41 +367,158 @@
     }
     const hab = (cr && cr.hab) || [];
     if (hab.length) out.push(`<div class="caja"><h4>Kit de ${esc(nom(rv))}</h4>${hab.map((h) => `<div class="hab"><span class="k">${h.k === "1" ? "1" : h.k}</span><div><b>${esc(h.n)}</b> ${h.cd ? `<span class="cd">${esc(h.cd)} s</span>` : ""}<div class="fuente">${esc(h.d)}</div></div></div>`).join("")}</div>`);
-    out.push(`<p class="fuente">${fuente()} Consejos generados con esos datos y el kit de cada campeón (wiki de Wild Rift).</p>`);
+    out.push(`<p class="fuente">${fuente()} Consejos armados con esos datos, el kit de cada campeón (wiki de Wild Rift) y guías por rol del parche 7.3 (wildriftmeta.com, wildriftcore.com).</p>`);
+    return out.join("");
+  }
+  const perfiles = (yo, rv) => `<div class="vs-perfil"><div><b>${esc(nom(yo))}</b>${barra(perfil(yo).d, "Daño")}${barra(perfil(yo).f, "Aguante")}${barra(perfil(yo).e, "Control")}</div><div><b>${esc(nom(rv))}</b>${barra(perfil(rv).d, "Daño")}${barra(perfil(rv).f, "Aguante")}${barra(perfil(rv).e, "Control")}</div></div>`;
+  const kitRival = (rv, li, pl) => {
+    for (const k of claves(rv).slice(0, 2)) li.push(`Su <b>${esc(k.n)}</b>${k.cd ? ` (${esc(k.cd)} s)` : ""}${k.cc ? ` aplica ${k.cc}` : ""}${k.cc && k.mov ? " y" : ""}${k.mov ? " lo desplaza" : ""}: cuando la gaste o la falle, ${pl ? "tienen" : "tienes"} ventana para pelear.`);
+    const r = habES(rv, "R");
+    if (r) li.push(`Desde nivel 5 respeta su definitiva <b>${esc(r.n)}</b>${r.cd ? ` (${esc(r.cd)} s)` : ""}: si la gasta, aprovecha ese tiempo.`);
+  };
+
+  // --- línea del dragón: soporte o tirador, dos contra dos ---
+  function planDuo(yo, rv, l, d) {
+    const sop = l === "s", miSop = sop ? yo : D.ali.s || null, miAdc = sop ? D.ali.a || null : yo;
+    const suSop = sop ? rv : rivalEn("s"), suAdc = sop ? rivalEn("a") : rv;
+    const eM = estiloSop(miSop), eS = estiloSop(suSop), out = [];
+    // las dos parejas
+    const fila = (t, adc, s) => `<div class="duo"><span class="etq">${t}</span>${adc ? img(adc, "c") : `<span class="img c letra-img">?</span>`}<span>${adc ? esc(nom(adc)) : "tirador ?"}</span><span class="fuente">+</span>${s ? img(s, "c") : `<span class="img c letra-img">?</span>`}<span>${s ? esc(nom(s)) + ` <span class="fuente">(${SOP[estiloSop(s)].t.toLowerCase()})</span>` : "soporte ?"}</span></div>`;
+    const v = vent(eM, eS);
+    out.push(`<div class="caja"><h4>Las dos parejas</h4>${fila("Ustedes", miAdc, miSop)}${fila("Ellos", suAdc, suSop)}`
+      + (eM && eS ? `<p class="${v[0] > 0 ? "gana" : v[0] < 0 ? "pierde" : ""}" style="margin:8px 0 0">${v[0] > 0 ? "Por estilo, la línea los favorece" : v[0] < 0 ? "Por estilo, la línea los favorece a ellos" : "Por estilo, línea pareja"}${v[1] ? ` (${esc(nom(miSop))} contra ${esc(nom(suSop))}: ${v[1]})` : ""}.</p>` : "")
+      + (!miAdc && sop ? `<p class="fuente" style="margin:6px 0 0">Pon a tu tirador en el draft para saber cómo combinan.</p>` : "")
+      + (!miSop && !sop ? `<p class="fuente" style="margin:6px 0 0">Pon a tu soporte en el draft para saber cómo combinan.</p>` : "")
+      + `</div>`);
+    const li = [];
+    if (sop) {
+      li.push(`Juegas ${SOP[eM].n}. ${SOP[eM].trabajo}`);
+      const s = sinergia(miAdc, miSop); if (s) li.push(textoSinergia(s, miAdc, miSop));
+      if (miAdc) {
+        const ea = estiloAdc(miAdc);
+        li.push(ea === "escala" ? `${esc(nom(miAdc))} necesita farmear tranquilo: tu prioridad es que llegue entero a sus objetos, no forzar kills.`
+          : ea === "agresivo" ? `${esc(nom(miAdc))} quiere pelear temprano: cuando tengan ventaja de vida o de nivel, presionen juntos.`
+            : `${esc(nom(miAdc))} pega desde lejos: desgasten juntos y entren cuando el rival quede bajo de vida.`);
+      }
+    } else {
+      if (miSop) {
+        li.push(`Tu soporte ${esc(nom(miSop))} es ${SOP[eM].n}. ` + ({
+          iniciador: "Cuando entre, síguelo al instante con todo tu daño; si no puedes seguirlo, avísale antes de que entre.",
+          atrapador: "Cuando atrape a alguien, ve con todo; mientras busca ángulos, empuja la oleada y mantente cerca.",
+          protector: "Pelea cerca de él: te cubre de las entradas. Pega mientras él aguanta.",
+          encantador: "Juega con espacio y farmea; con sus escudos ganas las peleas largas. No te adelantes si no tiene sus escudos listos.",
+          mago: "Desgasten juntos desde lejos y fuércenlos a volver a base; nadie entra primero sin ventaja.",
+        })[eM]);
+        const s = sinergia(miAdc, miSop); if (s) li.push(textoSinergia(s, miAdc, miSop));
+      } else li.push("Sin tu soporte marcado: juega según el que te toque (entrar, proteger o desgastar).");
+    }
+    if (suSop) li.push(`<b>Contra ${esc(nom(suSop))}</b>: ${SOP[eS].contra.charAt(0).toLowerCase() + SOP[eS].contra.slice(1)}`);
+    if (suAdc) {
+      const ea = estiloAdc(suAdc);
+      li.push(`Su tirador ${esc(nom(suAdc))} ${ADC_N[ea]}: ` + (ea === "escala" ? "es débil al principio. Castíguenlo temprano y que no farmee tranquilo." : ea === "agresivo" ? "es fuerte temprano. No le den peleas gratis los primeros niveles; crece menos tarde." : "acérquense por los arbustos y peleen cuando gaste su escape."));
+    }
+    out.push(lista("Cómo jugar la línea (2 contra 2)", li));
+    // fases
+    const f1 = [], f5 = [], fm = [], fp = [];
+    f1.push("Castiguen al rival cuando vaya a dar el último golpe a un súbdito, no cuando tenga sus habilidades listas. No intercambien con su oleada grande encima: los súbditos también pegan.");
+    f1.push("El primer dúo en llegar a nivel 2 tiene ventaja para pelear: empujen la primera oleada juntos.");
+    if (sop) f1.push("Muévete con tu tirador: avanza cuando él avance a farmear y retrocede cuando él retroceda. Pegado detrás de él no presionas; muy adelante te atrapan.");
+    else f1.push("Farmea con tu soporte cerca. Si él no está (base o rotando), juega más atrás y cerca de tu torre.");
+    if (suSop) kitRival(suSop, f5, true);
+    const rM = miSop && habES(miSop, "R"); if (sop && rM) f5.push(`Tu definitiva <b>${esc(rM.n)}</b> llega a nivel 5: ${eM === "encantador" ? "guárdala para salvar a tu tirador en la pelea grande." : eM === "mago" ? "úsala cuando estén juntos o para rematar." : "con ella amenazas la entrada a los dos: cuidado con gastarla si tu tirador no puede seguirte."}`);
+    if (eS === "iniciador" || eS === "atrapador") f5.push("Desde que su soporte llegue a nivel 5, mantengan distancia: es cuando más peligra su entrada.");
+    fm.push(sop ? "Compra primero tu objeto de soporte (la misión) y luego las botas con su encantamiento antes de pelear por el segundo objetivo." : "Después de la línea no te quedes en bot por costumbre: rota con tu soporte a dragón o heraldo y no cruces el río oscuro sin visión.");
+    fm.push("Visión para los objetivos: unos 60 s antes empujen la oleada y vuelvan a base si hace falta, a los 30 s pongan guardianes y agrúpense, y a los 10 s estén en posición.");
+    if (sop) fm.push("Rota a mid o a la jungla solo después de empujar la oleada, nunca dejando a tu tirador solo bajo torre.");
+    fp.push(SOP[eM] && sop ? SOP[eM].pelea : (eM === "encantador" || eM === "protector") ? "Pelea detrás de tu frente y pega al más cercano; tu soporte te cuida." : "Quédate atrás y pega al que esté a tu alcance; ten siempre un camino para salir.");
+    if (suSop) fp.push(`En la pelea, su soporte (${SOP[eS].t.toLowerCase()}) ` + ({ iniciador: "va a abrir la pelea: espera su entrada, sepárense y respondan.", atrapador: "busca atrapar a uno antes de la pelea: no caminen solos sin visión.", protector: "protegerá a su tirador: busca ángulos por los lados.", encantador: "salvará a su tirador: mata primero a quien no esté cubierto o espera a que gaste sus curas.", mago: "pega fuerte en área: no se amontonen y vayan sobre él si pueden." })[eS]);
+    out.push(`<div class="caja"><h4>Plan por fases</h4>${perfiles(yo, rv)}${sec("Niveles 1-4", f1)}${sec("Nivel 5 (definitivas)", f5)}${sec("Después de la línea", fm)}${sec("Peleas en equipo", fp)}</div>`);
     return out.join("");
   }
 
-  // ---------- plan por fases (con el perfil de ambos campeones) ----------
-  function fases(yo, rv, d) {
+  // --- jungla: no es un duelo de línea ---
+  function planJungla(yo, rv, d) {
+    const eY = estiloJg(yo), eR = estiloJg(rv), li = [], ob = [], gk = [];
+    li.push(`Tú: ${esc(nom(yo))}, ${JG_N[eY]}. Él: ${esc(nom(rv))}, ${JG_N[eR]}.`);
+    li.push(d.wr >= 52 ? `Ganas el cruce: puedes invadir su jungla si tus líneas tienen prioridad (empujadas), sabes dónde está y tienes Castigo listo.`
+      : d.wr <= 48 ? `Pierdes el cruce: no lo enfrentes en su jungla al principio. Pon visión en tus entradas y, si invade, cede el campamento y gana del otro lado del mapa.`
+        : "Cruce parejo: gana el que lea mejor el mapa. Invade solo con prioridad de tus líneas y Castigo listo.");
+    li.push("Rastréalo: fíjate con qué campamento empezó y cuándo aparece en una línea. Si se ve arriba, abajo tienes libre para emboscar o hacer dragón.");
+    if (eR === "asesino") li.push(`${esc(nom(rv))} buscará a tus tiradores y magos frágiles: avisa cuando no se vea en el mapa y no dejes a tu tirador solo.`);
+    else if (eR === "tanque") li.push(`${esc(nom(rv))} embosca con mucho control: avisa a tus líneas empujadas cuando desaparezca.`);
+    else if (eR === "duelista") li.push(`${esc(nom(rv))} escala y gana duelos tarde: presiónalo temprano y róbale campamentos cuando esté del otro lado.`);
+    // ganks: líneas con control aliado y rival sin escape o frágil
+    const pos = ["b", "m", "a"].map((l) => {
+      const a = D.ali[l === "a" ? "a" : l], r = rivalEn(l); if (!r) return null;
+      let s = 0; const por = [];
+      if (a && perfil(a).cc > 0) { s += 1.2; por.push(`${esc(nom(a))} tiene control para seguirte`); }
+      if (!claves(r).some((k) => k.mov)) { s += 1; por.push(`${esc(nom(r))} no tiene escape`); }
+      if (perfil(r).f < 1) { s += 0.6; por.push("es frágil"); }
+      if (l === "a" && D.ali.s && perfil(D.ali.s).cc > 0) { s += 0.6; por.push(`tu soporte ${esc(nom(D.ali.s))} también controla`); }
+      return { l, s, por };
+    }).filter(Boolean).sort((x, y) => y.s - x.s);
+    if (pos.length && pos[0].s > 0) gk.push(`Mejor línea para emboscar ahora: <b>${LN[pos[0].l] === "ADC" ? "Dragón (bot)" : LN[pos[0].l]}</b> — ${pos[0].por.join(", ")}.`);
+    gk.push("Emboscada a la línea con el rival empujado lejos de su torre; las que están bajo su torre, déjalas.");
+    gk.push("El nivel 5 (definitiva) es tu momento fuerte para emboscar.");
+    gk.push("Limpia dos campamentos y mira las líneas: según cuál esté empujada, decide si emboscar, seguir limpiando o invadir. Empieza por el Rojo si tu línea del dragón tiene prioridad, y por Azul y Gromp si la tiene la del barón.");
+    ob.push("Antes de dragón o heraldo revisa: oleadas de bot o mid empujadas, dónde está su jungla y Castigo listo. Sin eso, cede el objetivo y gana del otro lado.");
+    ob.push("Heraldo si tu Top tiene empuje o mid tiene prioridad; dragón si tu línea del dragón tiene prioridad y su jungla está arriba.");
+    ob.push("Barón solo después de una kill, una pelea ganada o con las dos líneas laterales empujadas. Tras el barón, ve a tirar torres; no a farmear.");
+    const n = ["Desde el parche 7.3 Castigo ya no cura: te curas al matar monstruos grandes. Los monstruos suben de nivel con el promedio de los dos equipos.",
+      "No farmees súbditos de tus líneas: si más del 40% de tu oro sale de ellas (hasta el minuto 12), pierdes la mitad del oro y la experiencia de las líneas."];
+    return `${lista("Cómo jugar la jungla", li)}<div class="caja"><h4>Plan por fases</h4>${perfiles(yo, rv)}${sec("Rutas y emboscadas", gk)}${sec("Objetivos", ob)}${sec("Cambios del parche", n)}</div>`;
+  }
+
+  // --- Top y Mid: duelo de línea, uno contra uno ---
+  function planSolo(yo, rv, l, d) {
+    const li = [];
+    li.push(d.wr >= 52 ? "Juega agresivo los primeros niveles: intercambia cuando vaya a un súbdito y no le dejes farmear tranquilo."
+      : d.wr <= 48 ? "Juega a no perder: farmea con calma, deja que la oleada vaya a tu torre y pide ayuda a tu jungla. Salir parejo ya es ganar."
+        : "Duelo parejo: gana quien acierte más y maneje mejor la oleada. Intercambia solo cuando él gaste su habilidad clave.");
+    const mY = EST[yo] && EST[yo].melee, mR = EST[rv] && EST[rv].melee;
+    if (mY && mR === false) li.push(`${esc(nom(rv))} es a distancia: te pegará mientras farmeas. Acércate por los arbustos y entra cuando gaste su escape o su control.`);
+    if (mY === false && mR) li.push("Tienes más alcance: castígalo cada vez que vaya a un súbdito y aléjate antes de que te alcance.");
+    kitRival(rv, li);
+    const cl = CLASE.find(([re]) => re.test((EST[rv] && EST[rv].rol) || ""));
+    if (cl) li.push(cl[1]);
+    const lrv = META.c[rv] && (META.c[rv].l[l] || META.c[rv].l[mejorLinea(rv)]);
+    if (lrv && lrv.sums) li.push(`Suele llevar ${esc(lrv.sums.join(" y "))}. Si gasta Destello, tienes unos minutos de ventana para buscar la kill.`);
+    if (l === "m") {
+      li.push("Primero la oleada, después rotar: empuja la oleada bajo su torre y recién ahí ve al río o a otra línea. Si te vas con su oleada yendo a tu torre, pierdes súbditos y placas.");
+      li.push("Juega con tu jungla: tras cada oleada empujada, mira dónde está y acércate al río; unos pasos tuyos hacen que su jungla se retire.");
+    } else {
+      li.push("En Top estás lejos del dragón: tu forma de ayudar es empujar y obligar a que vengan a frenarte, o ir al heraldo con tu jungla cuando tengas la oleada empujada.");
+      li.push("Teletransporte ahora tarda 180 s en recargarse (parche 7.3h): úsalo para volver a la línea o unirte a un objetivo, no para cosas pequeñas.");
+    }
+    return lista("Cómo jugar", li) + fases(yo, rv, d, l);
+  }
+
+  // ---------- plan por fases (duelo de Top y Mid) ----------
+  function fases(yo, rv, d, l) {
     const py = perfil(yo), pr = perfil(rv), mias = claves(yo), suyas = claves(rv), rY = habES(yo, "R"), rR = habES(rv, "R");
     const escapeR = suyas.find((k) => k.mov), ccY = mias.find((k) => k.cc), gana = d.wr >= 52, pierde = d.wr <= 48;
-    const f1 = [], f6 = [], fm = [], kill = [];
-    // niveles 1-3
+    const f1 = [], f5 = [], fm = [], kill = [];
     if (gana) f1.push("Empuja la primera oleada y pelea el nivel 2 antes que él: el primero en subir gana el intercambio.");
     else if (pierde) f1.push("No pelees el nivel 2: farmea con el último golpe y deja que la oleada vaya hacia tu torre.");
     else f1.push("Igualdad: farmea, y cuando él vaya por un súbdito, castígalo con un intercambio corto.");
     if (py.melee && pr.melee === false) f1.push("Al ser a distancia te va a picar: cúbrete con los súbditos y guarda vida para cuando tú puedas entrar.");
     if (pr.d >= 3 && pr.f < 1) f1.push(`${esc(nom(rv))} es frágil: si te acercas con ventaja de vida, lo puedes matar temprano.`);
-    // nivel 6
-    if (rY) f6.push(`Tu definitiva <b>${esc(rY.n)}</b>${rY.cd ? ` (${esc(rY.cd)} s)` : ""} cambia el duelo: ${py.d >= 2.5 ? "úsala para rematar, no para empezar" : "úsala para pelear junto a tu jungla o para escapar"}.`);
-    if (rR) f6.push(`Respeta la suya: <b>${esc(rR.n)}</b>${rR.cd ? ` (${esc(rR.cd)} s)` : ""}. Si la gasta, es tu momento de pelear.`);
-    if (pierde) f6.push("Pide a tu jungla una emboscada tras nivel 6: con la definitiva, dos contra uno casi siempre es kill.");
-    // primer objeto y medio juego
+    if (rY) f5.push(`Tu definitiva <b>${esc(rY.n)}</b>${rY.cd ? ` (${esc(rY.cd)} s)` : ""} llega a nivel 5 y cambia el duelo: ${py.d >= 2.5 ? "úsala para rematar, no para empezar" : "úsala para pelear junto a tu jungla o para escapar"}.`);
+    if (rR) f5.push(`Respeta la suya: <b>${esc(rR.n)}</b>${rR.cd ? ` (${esc(rR.cd)} s)` : ""}. Si la gasta, es tu momento de pelear.`);
+    if (pierde) f5.push("Pide a tu jungla una emboscada desde nivel 5: con las definitivas, dos contra uno casi siempre es kill.");
     const clase = String((EST[yo] && EST[yo].rol) || "");
     if (/Skirmisher|Juggernaut|Fighter/.test(clase)) fm.push("Con tu primer objeto ganas los uno contra uno: empuja una línea lateral y obliga a que vengan dos por ti.");
-    else if (/Assassin|Burst/.test(clase)) fm.push("Tras tu primer objeto ve a cazar: rota a mid o a la jungla rival buscando campeones solos.");
+    else if (/Assassin|Burst/.test(clase)) fm.push("Tras tu primer objeto ve a cazar: rota a otra línea o a la jungla rival buscando campeones solos.");
     else if (/Marksman/.test(clase)) fm.push("Tu daño crece con cada objeto: farmea mucho y pelea detrás de tu frente, nunca primero.");
     else if (/Vanguard|Warden|Tank|Catcher/.test(clase)) fm.push("Agrúpate con tu equipo para dragón y barón: tu trabajo es iniciar la pelea o proteger a tu tirador.");
     else fm.push("Acompaña a tu equipo en los objetivos (dragón, heraldo) y pelea donde tus habilidades lleguen a varios.");
+    fm.push("Prepara la oleada 20-30 s antes de cada dragón, heraldo o barón para llegar primero al río.");
     if (pr.f >= 2) fm.push(`${esc(nom(rv))} aguanta mucho más adelante: no gastes todo en él en las peleas grandes; pega a su línea de atrás.`);
-    // cómo conseguir la kill
     if (ccY) kill.push(`Tu <b>${esc(ccY.n)}</b> (${esc(ccY.cc)}) es tu llave: lánzala cuando ${escapeR ? `ya haya gastado su <b>${esc(escapeR.n)}</b>` : "camine hacia un súbdito"} y sigue con todo tu daño.`);
-    else if (escapeR) kill.push(`Espera a que gaste su <b>${esc(escapeR.n)}</b>${escapeR.cd ? ` (${esc(escapeR.cd)} s)` : ""} antes de ir a por todas: sin ella no se escapa.`);
-    kill.push(py.d >= 2.5 ? "Busca la kill cuando esté por debajo de la mitad de vida y sin Destello; prender (Ignición) te asegura el remate." : "Tu fuerte no es matar solo: guarda el control para que tu jungla haga la kill.");
-    const sec = (t, a) => a.length ? `<div class="fase"><span class="fase-t">${t}</span><ul>${a.map((x) => `<li>${x}</li>`).join("")}</ul></div>` : "";
-    return `<div class="caja"><h4>Plan por fases</h4>
-      <div class="vs-perfil"><div><b>${esc(nom(yo))}</b>${barra(py.d, "Daño")}${barra(py.f, "Aguante")}${barra(py.e, "Control")}</div><div><b>${esc(nom(rv))}</b>${barra(pr.d, "Daño")}${barra(pr.f, "Aguante")}${barra(pr.e, "Control")}</div></div>
-      ${sec("Niveles 1-3", f1)}${sec("Nivel 6", f6)}${sec("Primer objeto en adelante", fm)}${sec("Cómo conseguir la kill", kill)}</div>`;
+    else if (escapeR) kill.push(`Espera a que gaste su <b>${esc(escapeR.n)}</b>${escapeR.cd ? ` (${esc(escapeR.cd)} s)` : ""} antes de ir con todo: sin ella no se escapa.`);
+    kill.push(py.d >= 2.5 ? "Busca la kill cuando esté por debajo de la mitad de vida y sin Destello; Prender (Ignición) te asegura el remate." : "Tu fuerte no es matar solo: guarda el control para que tu jungla haga la kill.");
+    return `<div class="caja"><h4>Plan por fases</h4>${perfiles(yo, rv)}
+      ${sec("Niveles 1-4", f1)}${sec("Nivel 5 (definitivas)", f5)}${sec("Primer objeto en adelante", fm)}${sec("Cómo conseguir la kill", kill)}</div>`;
   }
 
   // ---------- tarjeta de recomendación ----------
@@ -496,7 +693,7 @@
   function pintarPlan() {
     const yo = P.yo || D.ali[D.linea] || null, rv = P.rv || rivalEn(D.linea);
     $("#plan-yo").innerHTML = yo ? `${img(yo)}<span>${esc(nom(yo))}<br><span class="fuente">tú · ${LN[D.linea]}</span></span>` : `<span class="img letra-img">?</span><span>Tu campeón</span>`;
-    $("#plan-riv").innerHTML = rv ? `${img(rv)}<span>${esc(nom(rv))}<br><span class="fuente">rival</span></span>` : `<span class="img letra-img">?</span><span>Rival</span>`;
+    $("#plan-riv").innerHTML = rv ? `${img(rv)}<span>${esc(nom(rv))}<br><span class="fuente">rival · ${LN[D.linea]}</span></span>` : `<span class="img letra-img">?</span><span>Rival</span>`;
     $("#plan").innerHTML = plan(yo, rv, D.linea);
   }
 

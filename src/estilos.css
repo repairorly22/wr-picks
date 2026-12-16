@@ -287,3 +287,6 @@ html[data-op="2"] .selector { background: rgba(0, 0, 0, .7); }
 #b-opaco { padding: 6px 9px; font-size: 15px; line-height: 1; }
 .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 60; padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
   background: rgba(20, 26, 48, .95); border: 1px solid var(--linea2); box-shadow: var(--sombra); pointer-events: none; }
+/* plan de la línea del dragón: las dos parejas */
+.duo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0; font-size: 13px; }
+.duo .etq { min-width: 62px; }
