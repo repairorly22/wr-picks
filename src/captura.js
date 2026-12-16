@@ -5,7 +5,8 @@
 (function () {
   "use strict";
   const N = 20; // tamaño de la huella de cada imagen (20×20, solo el círculo central)
-  const ZOOMS = [1, 0.86, 0.74, 0.64];
+  // el ícono también se prueba un poco "alejado" (1.15): en el juego el retrato del ban se ve con un borde oscuro alrededor
+const ZOOMS = [1.15, 1, 0.9, 0.8, 0.7];
   // medidas tomadas de capturas reales de un teléfono 20:9 (2576×1185)
   const FILA = (k) => 0.187 + 0.1339 * k; // centro del retrato de cada fila
   const L = {
@@ -23,7 +24,7 @@
   const lienzo = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
   const chico = lienzo(N, N), cx2 = chico.getContext("2d", { willReadFrequently: true });
   const centro = (N - 1) / 2, MASK = [];
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if ((x - centro) ** 2 + (y - centro) ** 2 <= (centro * 0.92) ** 2) MASK.push(y * N + x);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if ((x - centro) ** 2 + (y - centro) ** 2 <= (centro * 0.75) ** 2) MASK.push(y * N + x); // solo el centro: el borde del círculo engaña
 
   function huella(src, sx, sy, sw, sh) {
     cx2.clearRect(0, 0, N, N);
@@ -62,12 +63,18 @@
   const huellasDe = (im) => { const W = im.naturalWidth || im.width; return ZOOMS.map((z) => { const s = W * z, o = (W - s) / 2; return huella(im, o, o, s, s); }); };
   const cargarImg = (src) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
   function agregar(id, hs) { const e = ICON.find((x) => x[0] === id); if (e) e[1].push(...hs); else ICON.push([id, hs]); }
+  // un ícono que no carga (mala señal) se vuelve a pedir: antes quedaba fuera hasta cerrar la app y ese ban nunca se reconocía
+  let FALTAN = [];
+  const cargarConReintento = async (src) => { for (let i = 0; i < 3; i++) { const im = await cargarImg(src); if (im) return im; await new Promise((ok) => setTimeout(ok, 300 * (i + 1))); } return null; };
+  async function enTandas(lista, n, fn) { for (let i = 0; i < lista.length; i += n) await Promise.all(lista.slice(i, i + n).map(fn)); }
   async function cargarIconos(ids, url) {
-    if (ICON) return ICON;
-    const base = await Promise.all(ids.map(async (id) => { const im = await cargarImg(url(id)); return im ? [id, huellasDe(im)] : null; }));
-    ICON = base.filter(Boolean);
-    const juego = (window.ICONOS_JUEGO || []).map((id) => [id, "icons/juego/" + id + ".jpg"]).concat(Object.entries(aprendidos()));
-    for (const [id, src] of juego) { const im = await cargarImg(src); if (im) agregar(id, huellasDe(im)); }
+    if (ICON) {
+      if (FALTAN.length) { const f = FALTAN; FALTAN = []; await enTandas(f, 12, async ([id, src]) => { const im = await cargarConReintento(src); if (im) agregar(id, huellasDe(im)); else FALTAN.push([id, src]); }); }
+      return ICON;
+    }
+    ICON = [];
+    const todos = ids.map((id) => [id, url(id)]).concat((window.ICONOS_JUEGO || []).map((id) => [id, "icons/juego/" + id + ".jpg"]), Object.entries(aprendidos()));
+    await enTandas(todos, 12, async ([id, src]) => { const im = await cargarConReintento(src); if (im) agregar(id, huellasDe(im)); else FALTAN.push([id, src]); });
     return ICON;
   }
 
@@ -86,17 +93,20 @@
 
   // aprende el arte del juego de la cuadrícula de campeones: cada casilla tiene su nombre escrito debajo
   const GRID = { x: [0.3535, 0.426, 0.499, 0.572, 0.645], y: [0.2576, 0.424, 0.59, 0.7576], h: 0.0285, texto: 0.079 };
+  // pantalla de BLOQUEOS: los 10 bans en grande con su nombre debajo (fila de aliados y fila de oponentes)
+  const BLOQ = { x: GRID.x, y: [0.339, 0.628], h: 0.0285, texto: 0.097 };
   function aprender(img, lineas, nombre, tapado) {
     if (!lineas.length || !nombre) return 0;
+    const capas = /BLOQUEO/i.test(lineas.map((l) => l.t).join(" ")) ? [GRID, BLOQ] : [GRID];
     const W = img.width, H = img.height, guardados = aprendidos(), ya = new Set((window.ICONOS_JUEGO || []).concat(Object.keys(guardados)));
     const c = lienzo(64, 64), x = c.getContext("2d", { willReadFrequently: true });
     let n = 0;
-    for (const gy of GRID.y) for (const gx of GRID.x) {
-      if (tapado(gx, gy, GRID.h)) continue;
-      const ln = lineas.find((l) => Math.abs(l.x + l.w / 2 - gx) < 0.035 && Math.abs(l.y + l.h / 2 - (gy + GRID.texto)) < 0.02);
+    for (const G of capas) for (const gy of G.y) for (const gx of G.x) {
+      if (tapado(gx, gy, G.h)) continue;
+      const ln = lineas.find((l) => Math.abs(l.x + l.w / 2 - gx) < 0.035 && Math.abs(l.y + l.h / 2 - (gy + G.texto)) < 0.02);
       const id = ln && nombre(ln.t);
       if (!id || ya.has(id)) continue;
-      const hw = GRID.h * W * 0.92;
+      const hw = G.h * W * 0.92;
       x.drawImage(img, gx * W - hw, gy * H - hw, 2 * hw, 2 * hw, 0, 0, 64, 64);
       // las casillas en gris (baneado o no disponible) no sirven
       const d = x.getImageData(8, 8, 48, 48).data; let sat = 0;
