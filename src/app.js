@@ -603,6 +603,19 @@
   };
   window.addEventListener("storage", () => { recargar(); todo(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { recargar(); todo(); pintarBurbuja(); } });
+  // página nueva publicada: la app guarda la anterior en memoria o en caché; si cambió, recarga (una vez por versión)
+  function revisarWeb() {
+    const m = document.querySelector('meta[name="wr-ver"]'), mia = m && m.content;
+    if (!mia || mia.startsWith("__") || !/^https?:/.test(location.protocol)) return;
+    fetch("ver-web.txt?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : "")).then((t) => {
+      t = t.trim();
+      if (!/^[0-9a-f]{10}$/.test(t) || t === mia) return;
+      try { if (sessionStorage.getItem("wr2-recargada") === t) return; sessionStorage.setItem("wr2-recargada", t); } catch (e) {}
+      location.replace(location.pathname + "?v=" + t + location.hash);
+    }).catch(() => {});
+  }
+  revisarWeb();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) revisarWeb(); });
   if ("serviceWorker" in navigator && location.protocol === "https:" && !AND()) navigator.serviceWorker.register("sw.js").catch(() => {});
   pintarBurbuja();
   // en la app (no en la burbuja): ajustes y revisión de versión nueva al abrir (como mucho cada 3 horas)

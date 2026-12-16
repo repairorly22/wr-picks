@@ -49,7 +49,10 @@ if SITIO.exists():
     shutil.rmtree(SITIO)
 (SITIO / "icons" / "campeones").mkdir(parents=True)
 (SITIO / "icons" / "obj").mkdir(parents=True)
-(SITIO / "index.html").write_text(base, encoding="utf-8")
+# versión de la página: la app la compara con ver-web.txt y se recarga sola si hay una más nueva
+ver_web = hashlib.sha1(base.encode("utf-8")).hexdigest()[:10]
+(SITIO / "index.html").write_text(base.replace("__WEBVER__", ver_web), encoding="utf-8")
+(SITIO / "ver-web.txt").write_text(ver_web, encoding="utf-8")
 shutil.copy(RAIZ / "manifest.webmanifest", SITIO)
 for p in (RAIZ / "icons").glob("app-*.png"):
     shutil.copy(p, SITIO / "icons")
