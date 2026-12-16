@@ -145,6 +145,16 @@ def main():
         for l, x in c["l"].items(): tiers[l].append([cid, x["t"], x["wr"], x["pr"]])
     orden = {"S+": 0, "S": 1, "A": 2, "B": 3, "C": 4, "D": 5}
     for l in tiers: tiers[l].sort(key=lambda r: (orden.get(r[1], 9), -r[2]))
+    # nombres de objetos, runas y hechizos como salen en el juego en español latino (tools/nombres-latam.json)
+    lat = json.loads((RAIZ / "tools" / "nombres-latam.json").read_text(encoding="utf-8"))
+    def latam(x):
+        if isinstance(x, str):
+            if x.endswith(" (secundaria)") and x[:-13] in lat: return lat[x[:-13]] + " (secundaria)"
+            return lat.get(x, x)
+        if isinstance(x, list): return [latam(y) for y in x]
+        if isinstance(x, dict): return {k: latam(v) for k, v in x.items()}
+        return x
+    campeones = latam(campeones)
     meta = {"fuente": "SeeMeta · clasificatorias Diamante+ del servidor chino", "url": BASE, "parche": parche, "fecha": fecha, "tiers": tiers, "c": campeones}
     (RAIZ / "data" / "meta.js").write_text(
         "// Generado por tools/meta.py desde SeeMeta (Diamante+, servidor chino). No editar a mano.\n"

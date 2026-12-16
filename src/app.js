@@ -265,7 +265,7 @@
     const cons = [];
     if (en.n >= 2) {
       if (en.ad >= 3 && en.ap <= 1) cons.push("Rival casi todo daño físico: la armadura rinde el doble (Botas de placas).");
-      if (en.ap >= 3 && en.ad <= 1) cons.push("Rival casi todo daño mágico: resistencia mágica (Botas de mercurio).");
+      if (en.ap >= 3 && en.ad <= 1) cons.push("Rival casi todo daño mágico: resistencia mágica (Botas de Mercurio).");
       if (en.n >= 3 && en.f < 2) cons.push("Su equipo es frágil: si atrapas a uno solo, cae. Juega a kills y emboscadas.");
       if (en.n >= 3 && en.e >= en.n * 1.6) cons.push("Tienen mucho control y entrada: no camines solo sin visión; pelea agrupado.");
       if (en.n >= 3 && en.dProm >= 2.6) cons.push("Tienen mucho daño: quien pega primero gana. No regales la primera entrada.");
@@ -333,7 +333,7 @@
       pelea: "Busca atrapar a uno antes de la pelea y gana el objetivo con un jugador de ventaja. Si tu definitiva está en espera, mejor reagrúpense que pelear largo." },
     encantador: { n: "encantador (escudos y curas)", t: "Encantador",
       trabajo: "Tu trabajo es mantener vivo a tu tirador: no gastes escudos ni curas en el primer golpecito; guárdalos para el daño que de verdad lo puede matar (la entrada de su soporte o de su jungla).",
-      contra: "Su soporte cura y protege: ignóralo y presiona a su tirador. Haz que gaste el escudo en un golpe pequeño y entra justo después. Prender (Ignición) les corta las curas.",
+      contra: "Su soporte cura y protege: ignóralo y presiona a su tirador. Haz que gaste el escudo en un golpe pequeño y entra justo después. Ignición les corta las curas.",
       pelea: "Ponte detrás de tu tirador y lejos del peligro. Protege a quien esté a punto de morir (no siempre es el tirador) y reacciona a su entrada, no a cada golpe." },
     mago: { n: "mago de daño (poke)", t: "Mago",
       trabajo: "Tu trabajo es castigar con daño desde lejos: pégales cuando vayan a farmear y oblígalos a volver a base. No robes súbditos a tu tirador y no te adelantes: eres frágil.",
@@ -557,7 +557,7 @@
     if (pr.f >= 2) fm.push(`${esc(nom(rv))} aguanta mucho más adelante: no gastes todo en él en las peleas grandes; pega a su línea de atrás.`);
     if (ccY) kill.push(`Tu <b>${esc(ccY.n)}</b> (${esc(ccY.cc)}) es tu llave: lánzala cuando ${escapeR ? `ya haya gastado su <b>${esc(escapeR.n)}</b>` : "camine hacia un súbdito"} y sigue con todo tu daño.`);
     else if (escapeR) kill.push(`Espera a que gaste su <b>${esc(escapeR.n)}</b>${escapeR.cd ? ` (${esc(escapeR.cd)} s)` : ""} antes de ir con todo: sin ella no se escapa.`);
-    kill.push(py.d >= 2.5 ? "Busca la kill cuando esté por debajo de la mitad de vida y sin Destello; Prender (Ignición) te asegura el remate." : "Tu fuerte no es matar solo: guarda el control para que tu jungla haga la kill.");
+    kill.push(py.d >= 2.5 ? "Busca la kill cuando esté por debajo de la mitad de vida y sin Destello; Ignición te asegura el remate." : "Tu fuerte no es matar solo: guarda el control para que tu jungla haga la kill.");
     return `<div class="caja"><h4>Plan por fases</h4>${perfiles(yo, rv)}
       ${sec("Niveles 1-4", f1)}${sec("Nivel 5 (definitivas)", f5)}${sec("Primer objeto en adelante", fm)}${sec("Cómo conseguir la kill", kill)}</div>`;
   }
@@ -577,9 +577,8 @@
       <div class="rec-cuerpo">
         <div class="barras">${barra(p.d, "Daño")}${barra(p.f, "Aguante")}${barra(p.e, "Control")}</div>
         <ul class="porque">${r.r.map((y) => `<li>${y}</li>`).join("")}</ul>
+        ${(() => { const ar = armado(r.id, l); return ar ? bloqueBuild(ar, r.id, null) : ""; })()}
         <div class="datos">
-          ${(() => { const ar = armado(r.id, l); if (!ar) return ""; return fila(ar.nuevos.size ? "Armado vs ellos" : "Armado", textoArmado(ar, true))
-            + fila("Hechizos", hechHtml(ar.hech) + (ar.cambio ? ` <span class="fuente">(${esc(ar.cambio)} por este equipo)</span>` : "")) + (ar.runas.length ? fila("Runas", runasHtml(ar.runas)) : "") + linkTop(r.id); })()}
           ${sufre.length ? fila("Sufre vs", `<div class="chips-c">${sufre.map((m) => `<span class="mini-c">${img(m[0])}${esc(nom(m[0]))} <b class="pierde">${m[1]}%</b></span>`).join("")}</div>`) : ""}
         </div>
         <div class="rec-acc"><button class="principal" data-elegir="${r.id}">✔ Elegir</button><button data-plan-con="${r.id}">📋 Plan</button><button data-ficha="${r.id}">ℹ Ficha</button><button class="b-pool ${pool().has(r.id) ? "on" : ""}" data-pool="${r.id}" title="Es de mis campeones">${pool().has(r.id) ? "★" : "☆"}</button></div>
@@ -702,57 +701,57 @@
     // curaciones: tu rival de línea se cura, o hay 2+ que curan
     if ((rv && CURAN.has(rv)) || curan.length >= 2) {
       const por = rv && CURAN.has(rv) ? `${esc(nom(rv))} se cura en tu línea` : `se curan ${curan.slice(0, 3).map((x) => esc(nom(x))).join(", ")}`;
-      if (t === "tirador" || t === "asesino") add("Recordatorio letal", por);
+      if (t === "tirador" || t === "asesino") add("Recordatorio Mortal", por);
       else if (t === "mago") add("Morellonomicón", por);
-      else if (t === "tanque" || t === "luchador") add("Malla de espinas", por);
+      else if (t === "tanque" || t === "luchador") add("Cota de Espinas", por);
     }
     // aguante según el daño que te pegan (tu rival de línea pesa doble)
     const pesoAD = ad + (rvAD ? 2 : 0), pesoAP = ap + (rvAP ? 2 : 0);
     if (pesoAD >= 4) {
       const por = rvAD ? `${esc(nom(rv))} y su equipo pegan físico` : `${ad} rivales pegan físico`;
-      if (t === "tanque") { add(en.some((id) => /^Marksman/.test((EST[id] && EST[id].rol) || "")) ? "Presagio de Randuin" : "Corazón de hielo", por); }
-      else if (t === "luchador") add("Baile de la muerte", por);
-      if (t === "tanque" || t === "luchador" || (rvAD && EST[yo] && EST[yo].melee)) add("Botas con armadura", por);
+      if (t === "tanque") { add(en.some((id) => /^Marksman/.test((EST[id] && EST[id].rol) || "")) ? "Presagio de Randuin" : "Corazón de Hielo", por); }
+      else if (t === "luchador") add("Danza de la Muerte", por);
+      if (t === "tanque" || t === "luchador" || (rvAD && EST[yo] && EST[yo].melee)) add("Punteras de Acero Revestidas", por);
     }
     if (pesoAP >= 4) {
       const por = rvAP ? `${esc(nom(rv))} y su equipo pegan mágico` : `${ap} rivales pegan mágico`;
-      if (t === "tanque" || t === "luchador") add("Fuerza de la naturaleza", por);
-      add("Botas de mercurio", por);
-    } else if (ccTotal >= 7) add("Botas de mercurio", "tienen mucho control");
+      if (t === "tanque" || t === "luchador") add("Fuerza de la Naturaleza", por);
+      add("Botas de Mercurio", por);
+    } else if (ccTotal >= 7) add("Botas de Mercurio", "tienen mucho control");
     // contra tanques
     if (tanques.length >= 2 || (rv && perfil(rv).f >= 2.5 && l !== "s")) {
       const por = rv && perfil(rv).f >= 2.5 ? `${esc(nom(rv))} es tanque` : `${tanques.length} rivales aguantan mucho`;
-      if (t === "tirador") add(tanques.length >= 2 ? "Recuerdos de lord Dominik" : "Hoja del rey arruinado", por);
-      else if (t === "luchador") add("Cuchilla negra", por);
-      else if (t === "mago") add("Bastón del Vacío", por);
+      if (t === "tirador") add(tanques.length >= 2 ? "Recuerdos de Lord Dominik" : "Espada del Rey Arruinado", por);
+      else if (t === "luchador") add("Cuchilla Oscura", por);
+      else if (t === "mago") add("Báculo del Vacío", por);
     }
     // hechizos: parte de los que ya usa tu campeón y solo cambia si te sirve
     const base = (ly && ly.sums) || ["Destello"], segundo = base.find((x) => x !== "Destello") || null;
     const rol = String((EST[yo] && EST[yo].rol) || ""), matador = /Assassin|Burst|Skirmisher|Fighter|Diver|Juggernaut/.test(rol) && t !== "tanque";
     if (l !== "j") {
-      if (rv && CURAN.has(rv) && segundo !== "Prender" && (matador || (l === "s" && /Catcher|Vanguard|Burst/.test(rol))))
-        sums.push(`Cambia ${esc(segundo || "tu segundo hechizo")} por <b>Prender</b>: ${esc(nom(rv))} se cura y le cortas la curación.`);
+      if (rv && CURAN.has(rv) && segundo !== "Ignición" && (matador || (l === "s" && /Catcher|Vanguard|Burst/.test(rol))))
+        sums.push(`Cambia ${esc(segundo || "tu segundo hechizo")} por <b>Ignición</b>: ${esc(nom(rv))} se cura y le cortas la curación.`);
       if (rv && /Assassin|Burst/.test((EST[rv] && EST[rv].rol) || "") && (t === "mago" || t === "tirador") && !base.includes("Barrera") && l !== "s")
         sums.push(`Contra la ráfaga de ${esc(nom(rv))}, <b>Barrera</b> te salva de su combo.`);
-      if (ccTotal >= 7 && t === "tirador" && !base.includes("Limpiar"))
-        sums.push(`Tienen mucho control: <b>Limpiar</b> te quita aturdimientos y te deja seguir pegando.`);
-      if (rv && EST[rv] && EST[rv].melee === false && EST[yo] && EST[yo].melee && (t === "luchador") && !base.includes("Fantasmal"))
-        sums.push(`${esc(nom(rv))} pega a distancia y se aleja: <b>Fantasmal</b> te ayuda a alcanzarlo.`);
-      if (l === "b" && t === "tanque" && duelo(yo, rv || yo, l).wr <= 48 && !base.includes("Teleportar"))
-        sums.push("Línea difícil con tanque: <b>Teleportar</b> te deja volver rápido y ayudar en objetivos (recarga 180 s).");
+      if (ccTotal >= 7 && t === "tirador" && !base.includes("Purificación"))
+        sums.push(`Tienen mucho control: <b>Purificación</b> te quita aturdimientos y te deja seguir pegando.`);
+      if (rv && EST[rv] && EST[rv].melee === false && EST[yo] && EST[yo].melee && (t === "luchador") && !base.includes("Fantasma"))
+        sums.push(`${esc(nom(rv))} pega a distancia y se aleja: <b>Fantasma</b> te ayuda a alcanzarlo.`);
+      if (l === "b" && t === "tanque" && duelo(yo, rv || yo, l).wr <= 48 && !base.includes("Teleportación"))
+        sums.push("Línea difícil con tanque: <b>Teleportación</b> te deja volver rápido y ayudar en objetivos (recarga 180 s).");
     }
     if (!sums.length) sums.push(`Tus hechizos de siempre sirven: <b>${esc(base.join(" + "))}</b>.`);
     // runas: solo si aporta y va contigo
     const r0 = (ly && ly.runas) || [];
     if (EST[yo] && EST[yo].melee && ccTotal >= 7 && (t === "tanque" || t === "luchador") && !r0.includes("Inquebrantable")) runas.push("Tienen mucho control: <b>Inquebrantable</b> como secundaria te deja pelear dentro.");
-    if (rv && EST[yo] && EST[yo].melee && EST[rv] && EST[rv].melee === false && (t === "tanque" || t === "luchador") && duelo(yo, rv, l).wr <= 48 && !r0.includes("Garras del inmortal"))
-      runas.push(`Si ${esc(nom(rv))} te castiga desde lejos, <b>Garras del inmortal</b> te da vida y daño en cada intercambio corto.`);
+    if (rv && EST[yo] && EST[yo].melee && EST[rv] && EST[rv].melee === false && (t === "tanque" || t === "luchador") && duelo(yo, rv, l).wr <= 48 && !r0.includes("Agarre del Perpetuo"))
+      runas.push(`Si ${esc(nom(rv))} te castiga desde lejos, <b>Agarre del Perpetuo</b> te da vida y daño en cada intercambio corto.`);
     runas.unshift(`Las más usadas con ${esc(nom(yo))}: <b>${esc(r0.join(", ") || "—")}</b>.`);
     return { items: items.slice(0, 4), sums, runas };
   }
 
   // el armado completo recomendado contra ESTE equipo: botas según su daño, los objetos base y los de situación
-  const HECH = new Set(["Destello", "Prender", "Aplastar", "Fantasmal", "Limpiar", "Curar", "Teleportar", "Barrera"]);
+  const HECH = new Set(["Destello", "Ignición", "Castigo", "Fantasma", "Purificación", "Curación", "Teleportación", "Barrera"]);
   function armado(id, l) {
     const ly = META.c[id] && META.c[id].l[l]; if (!ly) return null;
     const base = (ly.obj || []).slice(), a = rivales().length ? ajustes(id, l) : { items: [], sums: [], runas: [] };
@@ -764,7 +763,7 @@
     for (const t of a.sums) { const m = /<b>([^<]+)<\/b>/.exec(t); if (m && HECH.has(m[1]) && !hech.includes(m[1])) { cambio = m[1]; break; } }
     if (cambio) { const i = hech.findIndex((x) => x !== "Destello"); hech[i >= 0 ? i : hech.length - 1] = cambio; }
     const runas = (ly.runas || []).slice();
-    for (const t of a.runas) { const m = /<b>(Inquebrantable|Garras del inmortal)<\/b>/.exec(t); if (m && !runas.includes(m[1])) runas.push(m[1] + " (secundaria)"); }
+    for (const t of a.runas) { const m = /<b>(Inquebrantable|Agarre del Perpetuo)<\/b>/.exec(t); if (m && !runas.includes(m[1])) runas.push(m[1] + " (secundaria)"); }
     if (runas.length > 5) runas.splice(5 - runas.filter((x) => /secundaria/.test(x)).length, runas.length - 5); // reemplaza una menor, no alarga
     return { items, nuevos: new Set([botas, ...extra].filter(Boolean)), hech, cambio, runas };
   }
@@ -783,6 +782,24 @@
   const slugWeb = (id) => nom(id).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f'.]/g, "").replace(/&/g, "and").trim().replace(/\s+/g, "-");
   const linkTop = (id) => (!MINI || (AND() && AND().abrirWeb)) ? `<button class="ext" data-web="https://wrchina.gg/c/${slugWeb(id)}">Builds reales de los top del servidor chino ↗</button>` : "";
   const textoArmado = (ar, html) => ar.items.map((n) => (html ? `<span class="obj">${icoObj(n)}${ar.nuevos.has(n) ? `<b class="gana">${esc(n)}</b>` : esc(n)}</span>` : ar.nuevos.has(n) ? n + "*" : n)).join(html ? '<span class="sep">→</span>' : " → ");
+
+  // bloque ordenado de build: objetos (en orden de compra), hechizos, runa clave, runas y secundaria
+  function bloqueBuild(ar, id, l) {
+    const chip = (ico, txt, cls) => `<span class="bchip ${cls || ""}">${ico}<span>${txt}</span></span>`;
+    const objs = ar.items.map((n, i) => chip(`<b class="bnum">${i + 1}</b>` + icoObj(n), ar.nuevos.has(n) ? `<b class="gana">${esc(n)}</b>` : esc(n))).join("");
+    const hech = ar.hech.map((n) => chip(icoRuna(n), esc(n), n === ar.cambio ? "nuevo" : "")).join("");
+    const r = ar.runas || [], sec = r.slice(1).filter((x) => /secundaria/.test(x)), pri = r.slice(1).filter((x) => !/secundaria/.test(x));
+    const rch = (a) => a.map((n) => chip(icoRuna(n), esc(n.replace(/\s*\(secundaria\)$/, "")))).join("");
+    const fila = (et, cont) => cont ? `<span class="etq">${et}</span><div class="bchips">${cont}</div>` : "";
+    const ob = l ? otrasBuilds(META.c[id] && META.c[id].l[l]) : [];
+    return `<div class="bld">`
+      + fila(ar.nuevos.size ? "Objetos vs ellos" : "Objetos", `<div class="bcol">${objs}</div>`)
+      + fila("Hechizos", hech + (ar.cambio ? `<span class="fuente">${esc(ar.cambio)}: por este equipo</span>` : ""))
+      + (r.length ? fila("Runa clave", chip(icoRuna(r[0]), `<b>${esc(r[0])}</b>`, "clave")) : "")
+      + fila("Runas", rch(pri)) + fila("Secundaria", rch(sec))
+      + (ob.length ? fila("Otras que ganan", `<div class="bcol">${ob.map((b) => `<div class="botra"><div class="botra-i">${b[0].map((n) => icoObj(n)).join("")}<span class="gana">${b[1]}%</span><span class="fuente">${b[2]}% la usa</span></div><div class="fuente">${b[0].map(esc).join(" · ")}</div></div>`).join("")}</div>`) : "")
+      + `</div>` + (ar.nuevos.size ? `<p class="fuente">En verde: lo que cambia por este equipo.</p>` : "") + linkTop(id);
+  }
 
   // la tarjeta
   const GOPEN = { ench: !MINI, build: !MINI };
@@ -822,11 +839,9 @@
       const a = ajustes(yo, D.linea);
       const ar = armado(yo, D.linea);
       h.push(`<details class="g-sub" data-g="build" ${GOPEN.build ? "open" : ""}><summary>🛠 Build, hechizos y runas contra ellos</summary>`
-        + (ar ? `<div class="g-armado"><span class="etq">Tu armado</span> ${textoArmado(ar, true)}<div class="g-runas">${hechHtml(ar.hech)} · ${runasHtml(ar.runas)}</div><div class="fuente">${ar.nuevos.size ? " · en verde: por este equipo" : ""}</div>`
-          + (() => { const ob = otrasBuilds(META.c[yo].l[D.linea]); return ob.length ? `<div class="fuente">Otras que ganan: ${ob.map((b) => `${b[0].map((n) => icoObj(n) + esc(n)).join(" + ")} (${b[1]}%, ${b[2]}% la usa)`).join(" · ")}</div>` : ""; })()
-          + linkTop(yo) + `</div>` : "")
-        + (a.items.length ? `<ul class="g-items">${a.items.map(([n, p]) => `<li>${icoObj(n)}<b>${esc(n)}</b><span class="fuente">${p}</span></li>`).join("")}</ul>` : `<p class="fuente" style="margin:4px 0">Tu build de siempre sirve contra este equipo.</p>`)
-        + `<ul class="porque">${a.sums.map((x) => `<li>${x}</li>`).join("")}${a.runas.map((x) => `<li>${x}</li>`).join("")}</ul></details>`);
+        + (ar ? bloqueBuild(ar, yo, D.linea) : "")
+        + (a.items.length ? `<h5 class="g-h5">Por qué cambia contra este equipo</h5><ul class="g-items">${a.items.map(([n, p]) => `<li>${icoObj(n)}<b>${esc(n)}</b><span class="fuente">${p}</span></li>`).join("")}</ul>` : `<p class="fuente" style="margin:4px 0">Tu build de siempre sirve contra este equipo.</p>`)
+        + (() => { const t = [...a.sums, ...a.runas].filter((x) => !/^(Tus hechizos de siempre|Las más usadas)/.test(textoPlano(x))); return t.length ? `<ul class="porque">${t.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""; })() + `</details>`);
     }
     $("#ganar").innerHTML = preg + `<div class="caja ganar"><h4>🎯 Cómo ganar</h4>${h.join("")}</div>`;
   }

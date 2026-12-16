@@ -358,3 +358,24 @@ button.ext { display: inline-block; margin-top: 6px; font-size: .85em; padding: 
 
 .io.ir { border-radius: 50%; }
 .g-runas { margin-top: 4px; font-size: .86em; line-height: 1.7; }
+
+/* bloque de build ordenado */
+.bld { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 6px; padding: 10px; border: 1px solid var(--linea); border-radius: var(--r2); background: rgba(0, 0, 0, .18); }
+.bld > .etq { font-size: 10.5px; margin-top: 4px; }
+.bld > .etq:first-child { margin-top: 0; }
+.bchips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-width: 0; }
+.bcol { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.bchip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 3px; border-radius: 999px; background: var(--vidrio2); border: 1px solid var(--linea); font-size: 13px; line-height: 1.2; max-width: 100%; }
+.bcol .bchip { border-radius: 10px; }
+.bchip .io { width: 24px; height: 24px; margin: 0; vertical-align: 0; }
+.bchip.clave { border-color: rgba(242, 193, 97, .55); background: rgba(242, 193, 97, .12); }
+.bchip.clave .io { width: 30px; height: 30px; }
+.bchip.nuevo { border-color: rgba(78, 227, 168, .55); }
+.bnum { width: 16px; text-align: center; color: var(--tenue); font-size: 11px; }
+.botra { padding: 5px 8px; border-radius: 10px; background: var(--vidrio); border: 1px solid var(--linea); }
+.botra-i { display: flex; align-items: center; gap: 3px; margin-bottom: 2px; }
+.botra-i .gana { margin-left: 6px; font-weight: 700; font-size: 13px; }
+.botra .io { width: 24px; height: 24px; margin: 0; }
+.botra .fuente { font-size: 11px; }
+.botra-i .fuente { margin-left: 4px; }
+.g-h5 { margin: 10px 0 4px; font-size: 12px; color: var(--sub); text-transform: uppercase; letter-spacing: .04em; }
