@@ -48,6 +48,8 @@ public class BurbujaService extends Service {
     private final java.util.HashSet<String> bajando = new java.util.HashSet<>();
     private String textoActual = null;
     private static final long CADA = 60000; // un consejo por minuto
+    private long ocultarEn = 0; // el consejo se ve unos segundos y se esconde hasta el siguiente minuto
+    private static long verMs(String t) { return Math.min(8000, 5000 + Math.max(0, t.length() - 80) * 40L); }
     private final Runnable tic = new Runnable() { public void run() { ticLetrero(); if (letrero != null) letrero.postDelayed(this, 500); } };
     private static final String CANAL = "burbuja";
 
@@ -285,13 +287,18 @@ public class BurbujaService extends Service {
             consejoI = (consejoI + 1) % consejos.length;
             final String t = consejos[consejoI];
             textoActual = t;
-            // cambia con un desvanecido corto; cada consejo se queda un minuto (tocar el letrero pasa al siguiente)
+            // cambia con un desvanecido corto; cada minuto sale un consejo nuevo unos segundos (tocar el letrero pasa al siguiente)
             letrero.animate().cancel();
             if (letrero.getVisibility() == View.VISIBLE) letrero.animate().alpha(0f).setDuration(180).withEndAction(() -> { letrero.setText(conIconos(t)); colocarLetrero(); letrero.animate().alpha(1f).setDuration(220).start(); }).start();
             else { letrero.setText(conIconos(t)); letrero.setAlpha(1f); }
             proximoCambio = ahora + CADA;
+            ocultarEn = ahora + verMs(t);
         }
-        if (letrero.getVisibility() != View.VISIBLE) { letrero.setVisibility(View.VISIBLE); colocarLetrero(); }
+        if (ahora >= ocultarEn) { // ya se leyó: se esconde con un desvanecido y vuelve con el próximo consejo
+            if (letrero.getVisibility() == View.VISIBLE && letrero.getAlpha() > 0.99f) letrero.animate().alpha(0f).setDuration(300).withEndAction(() -> { if (System.currentTimeMillis() >= ocultarEn) letrero.setVisibility(View.GONE); }).start();
+            return;
+        }
+        if (letrero.getVisibility() != View.VISIBLE) { letrero.setAlpha(1f); letrero.setVisibility(View.VISIBLE); colocarLetrero(); }
     }
 
     // {o:icono} -> el ícono del objeto ({o:r/icono}: runa o hechizo) (se baja una vez de la web y queda en memoria)

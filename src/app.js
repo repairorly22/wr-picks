@@ -1020,7 +1020,7 @@
     else if (c.tipo === "rv") P.rv = id;
     else {
       quitarDeTodo(id);
-      if (c.tipo === "ali") { D.ali[c.l] = id; contarUso("ali", c.l, id); if (c.l === D.linea) P.yo = null; }
+      if (c.tipo === "ali") { olvidarCap(D.ali[c.l]); D.ali[c.l] = id; (D.mano = D.mano || {})[c.l] = id; contarUso("ali", c.l, id); if (c.l === D.linea) P.yo = null; }
       else if (c.tipo === "riv") { D.riv[c.i] = id; contarUso("riv", null, id); P.rv = null; }
       else if (c.tipo === "ban") {
         D.bans[c.i] = id; D.bans = D.bans.filter(Boolean);
@@ -1034,11 +1034,13 @@
   }
   function vaciar() {
     const c = SEL;
-    if (c.tipo === "ali") delete D.ali[c.l];
+    if (c.tipo === "ali") { const v = D.ali[c.l]; olvidarCap(v); if (v) (D.quitados = D.quitados || []).push(v); if (D.mano) delete D.mano[c.l]; delete D.ali[c.l]; }
     else if (c.tipo === "riv") { D.riv[c.i] = null; D.rivL[c.i] = null; }
     else if (c.tipo === "ban") D.bans.splice(c.i, 1);
     cerrarSelector(); guardar(); todo();
   }
+  // lo que corriges a mano en tu equipo manda sobre las capturas siguientes de la misma partida
+  function olvidarCap(id) { if (!id || !D.cap || !D.cap.aliK) return; for (const k in D.cap.aliK) if (D.cap.aliK[k] === id) delete D.cap.aliK[k]; }
   function cerrarSelector() { $("#selector").hidden = true; SEL = null; }
   window.addEventListener("resize", () => { if (SEL) ajustarGrilla(listaSelector().length); });
 
@@ -1225,7 +1227,10 @@
   }
   function aplicarLectura(r) {
     const campeon = (x) => (x.textos || []).map(porNombre).find(Boolean) || x.id || null;
-    const filas = r.ali.map((x, k) => ({ k, id: campeon(x), rol: x.rol, tapado: x.tapado }));
+    const mano = Object.assign({}, D.mano || {}), quitados = new Set(D.quitados || []);
+    // casilla vacía: el juego escribe la línea ("CARRIL CENTRAL") hasta que eliges; al elegir la cambia por el nombre del campeón
+    const vacia = (x) => !(x.textos || []).map(porNombre).some(Boolean) && (!!x.vacio || (!!x.rolTexto && (!x.id || x.s < 0.85)));
+    const filas = r.ali.map((x, k) => { const v = vacia(x); let id = v ? null : campeon(x); if (quitados.has(id)) id = null; return { k, id, rol: x.rol, tapado: x.tapado, vacia: v }; });
     const rivs = r.riv.map(campeon), bans = [...r.bansA, ...r.bansR].map((x) => x.id).filter(Boolean);
     const vistos = [...filas.map((f) => f.id), ...rivs, ...bans].filter(Boolean);
     const prev = D.cap || { t: 0, roles: {}, aliK: {}, yoK: -1 }, antes = usados();
@@ -1233,7 +1238,7 @@
     const nd = nuevoDraft(); nd.linea = D.linea;
     if (misma) nd.rivL = D.rivL.slice();
     const roles = Object.assign({}, misma ? prev.roles : {});
-    filas.forEach((f) => { if (f.rol) roles[f.k] = f.rol; if (!f.id && misma && prev.aliK[f.k]) f.id = prev.aliK[f.k]; });
+    filas.forEach((f) => { if (f.rol) roles[f.k] = f.rol; if (!f.id && !f.vacia && misma && prev.aliK[f.k] && !quitados.has(prev.aliK[f.k])) f.id = prev.aliK[f.k]; });
     const yoK = r.yo >= 0 ? r.yo : misma && prev.yoK >= 0 ? prev.yoK : -1;
     const fijas = Object.assign({}, roles);
     if (yoK >= 0) {
@@ -1250,11 +1255,13 @@
     sinL.forEach((f, i) => { if (mejor && mejor[i]) fijas[f.k] = mejor[i]; });
     if (yoK >= 0 && fijas[yoK]) nd.linea = fijas[yoK];
     const puestos = new Set(), aliK = {};
-    filas.forEach((f) => { if (f.id && fijas[f.k] && !puestos.has(f.id)) { nd.ali[fijas[f.k]] = f.id; aliK[f.k] = f.id; puestos.add(f.id); } });
+    if (misma) for (const l in mano) if (mano[l] && D.ali[l] === mano[l]) { nd.ali[l] = mano[l]; puestos.add(mano[l]); } else delete mano[l];
+    filas.forEach((f) => { if (f.id && fijas[f.k] && !nd.ali[fijas[f.k]] && !puestos.has(f.id)) { nd.ali[fijas[f.k]] = f.id; aliK[f.k] = f.id; puestos.add(f.id); } });
     if (misma) for (const l of LIN) { const id = D.ali[l]; if (id && !nd.ali[l] && !puestos.has(id)) { nd.ali[l] = id; puestos.add(id); } } // lo que corregiste a mano
     nd.riv = rivs.map((id, k) => { id = id || (misma ? D.riv[k] : null); if (!id || puestos.has(id)) return null; puestos.add(id); return id; });
     nd.bans = [...new Set([...bans, ...(misma ? D.bans : [])])].filter((id) => !puestos.has(id));
     nd.cap = { t: Date.now(), roles, aliK, yoK };
+    if (misma) { nd.mano = mano; nd.quitados = [...quitados]; }
     nd.banDudas = [...r.bansA, ...r.bansR].filter((x) => !x.id && x.recorte).map((x) => x.recorte).slice(0, Math.max(0, 10 - nd.bans.length));
     const n = { b: nd.bans.length, a: Object.keys(nd.ali).length, r: nd.riv.filter(Boolean).length, nuevos: vistos.length, tapados: filas.filter((f) => f.tapado).length + r.riv.filter((x) => x.tapado).length };
     return { nd, n, yo: r.yo >= 0, misma };

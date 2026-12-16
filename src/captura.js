@@ -65,6 +65,8 @@ const ZOOMS = [1.15, 1, 0.9, 0.8, 0.7];
   function agregar(id, hs) { const e = ICON.find((x) => x[0] === id); if (e) e[1].push(...hs); else ICON.push([id, hs]); }
   // un ícono que no carga (mala señal) se vuelve a pedir: antes quedaba fuera hasta cerrar la app y ese ban nunca se reconocía
   let FALTAN = [];
+  // casilla de tu equipo aún sin elegir (el emblema de la línea en un círculo azul): antes se confundía con Jhin, que es oscuro y sin color
+  const VACIO = "_vacio", VACIOS = [0, 1, 2, 3, 4, 5, 6, 7];
   const cargarConReintento = async (src) => { for (let i = 0; i < 3; i++) { const im = await cargarImg(src); if (im) return im; await new Promise((ok) => setTimeout(ok, 300 * (i + 1))); } return null; };
   async function enTandas(lista, n, fn) { for (let i = 0; i < lista.length; i += n) await Promise.all(lista.slice(i, i + n).map(fn)); }
   async function cargarIconos(ids, url) {
@@ -73,7 +75,8 @@ const ZOOMS = [1.15, 1, 0.9, 0.8, 0.7];
       return ICON;
     }
     ICON = [];
-    const todos = ids.map((id) => [id, url(id)]).concat((window.ICONOS_JUEGO || []).map((id) => [id, "icons/juego/" + id + ".jpg"]), Object.entries(aprendidos()));
+    const todos = ids.map((id) => [id, url(id)]).concat((window.ICONOS_JUEGO || []).map((id) => [id, "icons/juego/" + id + ".jpg"]), Object.entries(aprendidos()),
+      VACIOS.map((i) => [VACIO, "icons/juego/_vacio" + i + ".jpg"]));
     await enTandas(todos, 12, async ([id, src]) => { const im = await cargarConReintento(src); if (im) agregar(id, huellasDe(im)); else FALTAN.push([id, src]); });
     return ICON;
   }
@@ -186,11 +189,13 @@ const ZOOMS = [1.15, 1, 0.9, 0.8, 0.7];
     const t = textosPorFila(lineas);
     const nuevos = aprender(img, lineas, opc.nombre, tapado);
     // se acepta solo si se parece bastante y le saca ventaja clara al segundo (las casillas vacías no se confunden)
-    const ok = (r) => (r.s >= UMBRAL && r.margen >= 0.1) || (r.s >= 0.75 && r.margen >= 0.07) || (r.s >= 0.85 && r.margen >= 0.05);
+    const ok = (r) => r.id !== VACIO && ((r.s >= UMBRAL && r.margen >= 0.1) || (r.s >= 0.75 && r.margen >= 0.07) || (r.s >= 0.85 && r.margen >= 0.05));
     const nada = { id: null, s: 0, margen: 0, otros: [], tapado: true };
     const leer = (p) => { if (tapado(p[0], p[1], p[2])) return Object.assign({}, nada); const r = reconocer(img, p[0], p[1], p[2]); return ok(r) ? r : Object.assign(r, { id: null }); };
     // el retrato de tu equipo se corre a la derecha cuando ya eligió (aparecen sus hechizos): se prueban las dos posiciones
-    const leerAli = (p) => { if (tapado(p[0], p[1], p[2]) || tapado(0.2, L.filaAli[L.ali.indexOf(p)] + 0.03, 0.05)) return Object.assign({}, nada); const a = reconocer(img, p[0], p[1], p[2]), b = reconocer(img, L.aliSin, p[1], p[2]); const r = ok(a) || (!ok(b) && a.s >= b.s) ? a : b; return ok(r) ? r : Object.assign(r, { id: null }); };
+    const leerAli = (p) => { if (tapado(p[0], p[1], p[2]) || tapado(0.2, L.filaAli[L.ali.indexOf(p)] + 0.03, 0.05)) return Object.assign({}, nada); const a = reconocer(img, p[0], p[1], p[2]), b = reconocer(img, L.aliSin, p[1], p[2]);
+      if ([a, b].some((x) => x.id === VACIO && x.s >= 0.7)) return { id: null, s: 0, margen: 0, otros: [], vacio: true };
+      const r = ok(a) || (!ok(b) && a.s >= b.s) ? a : b; return ok(r) ? r : Object.assign(r, { id: null }); };
     // línea de cada aliado por el ícono bajo su retrato, comparado con los íconos de la barra de filtros de la misma captura
     const tpl = L.filtro.map((p, i) => (tapado(p[0], p[1], p[2]) ? null : [LINEAS[i], huellaG(img, p[0] * W, p[1] * H, p[2] * W)])).filter(Boolean);
     const rolIcono = (fx, fy, fr) => {
@@ -221,7 +226,7 @@ const ZOOMS = [1.15, 1, 0.9, 0.8, 0.7];
       ali: L.ali.map((p, k) => {
         // casilla aún sin elegir: muestra el ícono grande de su línea en vez de un campeón
         const grande = tapado(p[0], p[1], p[2]) ? null : rolIcono(L.aliSin, p[1], 0.013);
-        const r = grande ? { id: null, s: 0, margen: 0, otros: [] } : leerAli(p); r.textos = t.ali[k];
+        const r = grande ? { id: null, s: 0, margen: 0, otros: [], vacio: true } : leerAli(p); r.textos = t.ali[k];
         // la línea: por el texto ("CARRIL CENTRAL"…), por el ícono bajo el retrato o por el ícono grande antes de elegir
         r.rolTexto = t.ali[k].map(rolDe).find(Boolean) || null;
         r.rolIcono = r.tapado ? null : grande || rolIcono(p[0], p[1] + L.insignia[0], L.insignia[1]);
