@@ -376,6 +376,10 @@ public class Puente {
     @JavascriptInterface
     public void escuchaFin() { mic(false); }
 
+    /** El letrero sabe dibujar íconos de objetos: {o:icono} dentro del texto. */
+    @JavascriptInterface
+    public boolean letreroIconos() { return true; }
+
     /** Letrero junto a la burbuja: consejos que van rotando (lista vacía = apagado). */
     @JavascriptInterface
     public void letrero(final String json) {

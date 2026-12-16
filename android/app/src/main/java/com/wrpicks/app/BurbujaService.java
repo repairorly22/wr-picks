@@ -44,6 +44,10 @@ public class BurbujaService extends Service {
     private String[] consejos = new String[0];
     private int consejoI = 0;
     private long proximoCambio = 0;
+    private final java.util.HashMap<String, android.graphics.Bitmap> iconos = new java.util.HashMap<>();
+    private final java.util.HashSet<String> bajando = new java.util.HashSet<>();
+    private String textoActual = null;
+    private static final long CADA = 60000; // un consejo por minuto
     private final Runnable tic = new Runnable() { public void run() { ticLetrero(); if (letrero != null) letrero.postDelayed(this, 500); } };
     private static final String CANAL = "burbuja";
 
@@ -130,7 +134,12 @@ public class BurbujaService extends Service {
         puente.alSemaforo = (col) -> { semColor = col; marcar(false); };
         puente.alPanel = this::mostrarPanel;
         puente.alGlobo = this::mostrarGlobo;
-        puente.alLetrero = (t) -> { consejos = t; consejoI = -1; proximoCambio = 0; ticLetrero(); };
+        puente.alLetrero = (t) -> {
+            consejos = t; consejoI = -1; proximoCambio = 0;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{o:([a-z0-9-]+)\\}").matcher(String.join(" ", t));
+            while (m.find()) if (!iconos.containsKey(m.group(1))) bajarIcono(m.group(1));
+            ticLetrero();
+        };
         panel.addJavascriptInterface(puente, "AndroidWR");
         panel.loadUrl(getString(R.string.app_url) + "#mini");
         GradientDrawable fondo = new GradientDrawable();
@@ -243,7 +252,7 @@ public class BurbujaService extends Service {
         letrero = new TextView(this);
         letrero.setTextColor(Color.parseColor("#e8e6e3"));
         letrero.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        letrero.setMaxLines(3);
+        letrero.setMaxLines(4);
         letrero.setEllipsize(android.text.TextUtils.TruncateAt.END);
         letrero.setPadding(dp(9), dp(5), dp(9), dp(5));
         GradientDrawable g = new GradientDrawable();
@@ -261,7 +270,7 @@ public class BurbujaService extends Service {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT);
         pl.gravity = Gravity.TOP | Gravity.START;
-        letrero.setMaxWidth(dp(250));
+        letrero.setMaxWidth(dp(270));
         letrero.setVisibility(View.GONE);
         wm.addView(letrero, pl);
         letrero.postDelayed(tic, 500);
@@ -275,19 +284,63 @@ public class BurbujaService extends Service {
         if (ahora >= proximoCambio || consejoI < 0) {
             consejoI = (consejoI + 1) % consejos.length;
             final String t = consejos[consejoI];
-            // cambia con un desvanecido corto; cada consejo dura según lo largo que es
+            textoActual = t;
+            // cambia con un desvanecido corto; cada consejo se queda un minuto (tocar el letrero pasa al siguiente)
             letrero.animate().cancel();
-            if (letrero.getVisibility() == View.VISIBLE) letrero.animate().alpha(0f).setDuration(180).withEndAction(() -> { letrero.setText(t); colocarLetrero(); letrero.animate().alpha(1f).setDuration(220).start(); }).start();
-            else { letrero.setText(t); letrero.setAlpha(1f); }
-            proximoCambio = ahora + Math.max(5000, Math.min(11000, 3000 + t.length() * 70L));
+            if (letrero.getVisibility() == View.VISIBLE) letrero.animate().alpha(0f).setDuration(180).withEndAction(() -> { letrero.setText(conIconos(t)); colocarLetrero(); letrero.animate().alpha(1f).setDuration(220).start(); }).start();
+            else { letrero.setText(conIconos(t)); letrero.setAlpha(1f); }
+            proximoCambio = ahora + CADA;
         }
         if (letrero.getVisibility() != View.VISIBLE) { letrero.setVisibility(View.VISIBLE); colocarLetrero(); }
+    }
+
+    // {o:icono} -> el ícono del objeto (se baja una vez de la web y queda en memoria)
+    private CharSequence conIconos(String t) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{o:([a-z0-9-]+)\\}").matcher(t);
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+        int ult = 0, lado = dp(17);
+        while (m.find()) {
+            sb.append(t, ult, m.start());
+            ult = m.end();
+            String id = m.group(1);
+            android.graphics.Bitmap b = iconos.get(id);
+            if (b == null) { bajarIcono(id); continue; }
+            android.graphics.drawable.BitmapDrawable dr = new android.graphics.drawable.BitmapDrawable(getResources(), b);
+            dr.setBounds(0, 0, lado, lado);
+            int i = sb.length();
+            sb.append("\uFFFC ");
+            int al = Build.VERSION.SDK_INT >= 29 ? android.text.style.DynamicDrawableSpan.ALIGN_CENTER : android.text.style.DynamicDrawableSpan.ALIGN_BOTTOM;
+            sb.setSpan(new android.text.style.ImageSpan(dr, al), i, i + 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        sb.append(t, ult, t.length());
+        return sb;
+    }
+
+    private void bajarIcono(final String id) {
+        if (bajando.contains(id)) return;
+        bajando.add(id);
+        final String url = getString(R.string.app_url) + "icons/obj/" + id + ".jpg";
+        new Thread(() -> {
+            android.graphics.Bitmap b = null;
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setConnectTimeout(8000); c.setReadTimeout(8000);
+                try (java.io.InputStream in = c.getInputStream()) { b = android.graphics.BitmapFactory.decodeStream(in); }
+            } catch (Exception e) { }
+            final android.graphics.Bitmap fin = b;
+            if (letrero == null) return;
+            letrero.post(() -> {
+                if (fin != null) iconos.put(id, fin); else bajando.remove(id); // si falló, se reintenta la próxima vez
+                // si el consejo que se ve tiene este ícono, se vuelve a dibujar ya con él
+                if (fin != null && textoActual != null && textoActual.contains("{o:" + id + "}")) { letrero.setText(conIconos(textoActual)); colocarLetrero(); }
+            });
+        }).start();
     }
 
     private void colocarLetrero() {
         if (letrero == null || pl == null) return;
         int ancho = anchoP(), alto = altoP();
-        letrero.measure(View.MeasureSpec.makeMeasureSpec(dp(250), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(alto, View.MeasureSpec.AT_MOST));
+        letrero.measure(View.MeasureSpec.makeMeasureSpec(dp(270), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(alto, View.MeasureSpec.AT_MOST));
         int w = letrero.getMeasuredWidth(), h = letrero.getMeasuredHeight();
         pl.x = pb.x + TAM / 2 < ancho / 2 ? pb.x + TAM + dp(5) : pb.x - w - dp(5);
         pl.x = entre(pl.x, 0, ancho - w);

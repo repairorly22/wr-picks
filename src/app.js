@@ -727,7 +727,10 @@
     for (const t of a.runas) { const m = /<b>(Inquebrantable|Garras del inmortal)<\/b>/.exec(t); if (m && !runas.includes(m[1])) runas.push(m[1] + " (secundaria)"); }
     return { items, nuevos: new Set([botas, ...extra].filter(Boolean)), hech, cambio, runas };
   }
-  const textoArmado = (ar, html) => ar.items.map((n) => (ar.nuevos.has(n) ? (html ? `<b class="gana">${esc(n)}</b>` : n + "*") : html ? esc(n) : n)).join(" → ");
+  // ícono del objeto (icons/obj) junto a su nombre
+  const objSlug = (n) => (window.OBJ_ICO || {})[n] || null;
+  const icoObj = (n) => { const s = objSlug(n); return s ? `<img class="io" src="${(window.ICONOS_OBJ && window.ICONOS_OBJ[s]) || "icons/obj/" + s + ".jpg"}" alt="" loading="lazy">` : ""; };
+  const textoArmado = (ar, html) => ar.items.map((n) => (html ? `<span class="obj">${icoObj(n)}${ar.nuevos.has(n) ? `<b class="gana">${esc(n)}</b>` : esc(n)}</span>` : ar.nuevos.has(n) ? n + "*" : n)).join(html ? '<span class="sep">→</span>' : " → ");
 
   // la tarjeta
   const GOPEN = { ench: !MINI, build: !MINI };
@@ -762,7 +765,7 @@
       const ar = armado(yo, D.linea);
       h.push(`<details class="g-sub" data-g="build" ${GOPEN.build ? "open" : ""}><summary>🛠 Build, hechizos y runas contra ellos</summary>`
         + (ar ? `<div class="g-armado"><span class="etq">Tu armado</span> ${textoArmado(ar, true)}<div class="fuente">${esc(ar.hech.join(" + "))} · ${esc(ar.runas.join(", "))}${ar.nuevos.size ? " · en verde: por este equipo" : ""}</div></div>` : "")
-        + (a.items.length ? `<ul class="g-items">${a.items.map(([n, p]) => `<li><b>${esc(n)}</b><span class="fuente">${p}</span></li>`).join("")}</ul>` : `<p class="fuente" style="margin:4px 0">Tu build de siempre sirve contra este equipo.</p>`)
+        + (a.items.length ? `<ul class="g-items">${a.items.map(([n, p]) => `<li>${icoObj(n)}<b>${esc(n)}</b><span class="fuente">${p}</span></li>`).join("")}</ul>` : `<p class="fuente" style="margin:4px 0">Tu build de siempre sirve contra este equipo.</p>`)
         + `<ul class="porque">${a.sums.map((x) => `<li>${x}</li>`).join("")}${a.runas.map((x) => `<li>${x}</li>`).join("")}</ul></details>`);
     }
     $("#ganar").innerHTML = `<div class="caja ganar"><h4>🎯 Cómo ganar</h4>${h.join("")}</div>`;
@@ -771,6 +774,9 @@
   // ---------- letrero junto a la burbuja: consejos cortos que van rotando (se apaga con 💬) ----------
   const textoPlano = (h) => { const d = document.createElement("div"); d.innerHTML = h; return d.textContent.replace(/\s+/g, " ").trim(); };
   const frases = (t) => textoPlano(t).split(/(?<=[.!])\s+(?=[A-ZÁÉÍÓÚÑ¡¿])/).map((x) => x.trim()).filter((x) => x.length > 3);
+  // en la APK nueva el letrero dibuja el ícono del objeto donde va {o:icono}
+  const conIco = (n) => { const s = letreroIco() && objSlug(n); return s ? `{o:${s}}${n}` : n; };
+  const listaObj = (a) => a.map(conIco).join(" → ");
   function consejosLetrero() {
     const yo = D.ali[D.linea] || null, rv = rivalEn(D.linea), out = [];
     if (yo && rv) {
@@ -782,7 +788,7 @@
     if (yo) {
       const ar = armado(yo, D.linea);
       if (ar) {
-        out.push(`Tu armado: ${ar.items.slice(0, 4).join(" → ")}${ar.items.length > 4 ? " → " + ar.items.slice(4).join(" → ") : ""}.`);
+        out.push(`Tu armado: ${listaObj(ar.items)}.`);
         out.push(`Hechizos: ${ar.hech.join(" + ")}${ar.cambio ? ` (${ar.cambio} por este equipo)` : ""} · Runas: ${ar.runas.join(", ")}.`);
       }
     } else {
@@ -790,7 +796,7 @@
       if (recs.length) {
         const r0 = recs[0], pct = r0.d ? r0.d.wr : r0.x.wr, ar = armado(r0.id, D.linea);
         out.push(`Pick recomendado: ${nom(r0.id)} (${pct}%${rv ? " vs " + nom(rv) : ""})${recs.length > 1 ? ". Otras: " + recs.slice(1).map((r) => nom(r.id)).join(", ") : ""}.`);
-        if (ar) out.push(`Armado de ${nom(r0.id)}: ${ar.items.join(" → ")}.`);
+        if (ar) out.push(`Armado de ${nom(r0.id)}: ${listaObj(ar.items)}.`);
         if (ar) out.push(`${nom(r0.id)}: ${ar.hech.join(" + ")} · Runas: ${ar.runas.join(", ")}.`);
       }
     }
@@ -806,7 +812,7 @@
       if (e.borras.length) out.push(`Borras a ${e.borras.map(([id]) => nom(id)).join(", ")}.`);
       if (e.evita.length) out.push(`Evita pelear solo con ${e.evita.map(([id, x]) => `${nom(id)} (${x})`).join(", ")}.`);
       const a = ajustes(yo, D.linea);
-      a.items.forEach(([n, por]) => out.push(`Compra ${n}: ${textoPlano(por)}.`));
+      a.items.forEach(([n, por]) => out.push(`Compra ${conIco(n)}: ${textoPlano(por)}.`));
       a.sums.forEach((x) => { const t = textoPlano(x); if (!/de siempre/.test(t)) out.push(t); });
     }
     const lt = lecturaTiempo();
@@ -815,9 +821,11 @@
       if (lt.ellos) out.push(frases(lt.ellos)[0]);
       out.push("Temprano: " + lt.fases.t, "Medio juego: " + lt.fases.m, "Tarde: " + lt.fases.f);
     }
-    return out.filter(Boolean).map((x) => (x.length > 130 ? x.slice(0, 127) + "…" : x));
+    // el largo se mide sin las marcas de íconos; los armados no se cortan
+    return out.filter(Boolean).map((x) => (/\{o:/.test(x) || x.length <= 130 ? x : x.slice(0, 127) + "…"));
   }
   const letreroDisp = () => !!(AND() && typeof AND().letrero === "function");
+  const letreroIco = () => !!(AND() && typeof AND().letreroIconos === "function");
   let letreroUlt = null;
   function enviarLetrero() {
     if (!MINI || !letreroDisp()) return;

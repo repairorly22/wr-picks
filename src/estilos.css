@@ -340,3 +340,9 @@ body.mini .g-tuya, body.mini .g-eq p { font-size: 12px; }
 #bans .duda b { position: absolute; right: -3px; top: -5px; font-size: 12px; line-height: 16px; width: 16px; height: 16px; border-radius: 50%; background: #c8aa6e; color: #111; }
 .g-armado { margin: 6px 0 4px; line-height: 1.45; }
 .g-armado .etq { margin-right: 4px; }
+
+/* íconos de objetos junto al nombre (armado y build) */
+.io { display: inline-block; width: 1.45em; height: 1.45em; border-radius: 4px; vertical-align: -0.42em; margin-right: 3px; border: 1px solid rgba(200,170,110,.45); object-fit: cover; }
+.obj { white-space: nowrap; }
+.sep { margin: 0 3px; opacity: .6; }
+.g-items li > .io { float: left; margin: 1px 6px 0 0; width: 1.9em; height: 1.9em; }
