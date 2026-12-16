@@ -136,7 +136,7 @@ public class BurbujaService extends Service {
         puente.alGlobo = this::mostrarGlobo;
         puente.alLetrero = (t) -> {
             consejos = t; consejoI = -1; proximoCambio = 0;
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{o:([a-z0-9-]+)\\}").matcher(String.join(" ", t));
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{o:([a-z0-9/-]+)\\}").matcher(String.join(" ", t));
             while (m.find()) if (!iconos.containsKey(m.group(1))) bajarIcono(m.group(1));
             ticLetrero();
         };
@@ -294,9 +294,9 @@ public class BurbujaService extends Service {
         if (letrero.getVisibility() != View.VISIBLE) { letrero.setVisibility(View.VISIBLE); colocarLetrero(); }
     }
 
-    // {o:icono} -> el ícono del objeto (se baja una vez de la web y queda en memoria)
+    // {o:icono} -> el ícono del objeto ({o:r/icono}: runa o hechizo) (se baja una vez de la web y queda en memoria)
     private CharSequence conIconos(String t) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{o:([a-z0-9-]+)\\}").matcher(t);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{o:([a-z0-9/-]+)\\}").matcher(t);
         android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
         int ult = 0, lado = dp(17);
         while (m.find()) {
@@ -319,7 +319,7 @@ public class BurbujaService extends Service {
     private void bajarIcono(final String id) {
         if (bajando.contains(id)) return;
         bajando.add(id);
-        final String url = getString(R.string.app_url) + "icons/obj/" + id + ".jpg";
+        final String url = getString(R.string.app_url) + (id.startsWith("r/") ? "icons/runas/" + id.substring(2) + ".png" : "icons/obj/" + id + ".jpg");
         new Thread(() -> {
             android.graphics.Bitmap b = null;
             try {

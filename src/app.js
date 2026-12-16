@@ -399,10 +399,10 @@
       else if (l === "j") out.push(planJungla(yo, rv, d));
       else out.push(planSolo(yo, rv, l, d));
       const ly = META.c[yo] && META.c[yo].l[l];
-      if (ly && ly.obj) out.push(`<div class="caja"><h4>Tu build más usada (${esc(nom(yo))})</h4><div>${esc(ly.obj.join(" → "))}</div><div class="fuente">Runas: ${esc(runasTxt(ly.runas))} · Hechizos: ${esc((ly.sums || []).join(", "))}</div></div>`);
+      if (ly && ly.obj) out.push(`<div class="caja"><h4>Tu build más usada (${esc(nom(yo))})</h4><div>${esc(ly.obj.join(" → "))}</div><div class="fuente">Runas: ${runasHtml(ly.runas)} · Hechizos: ${hechHtml(ly.sums)}</div></div>`);
     }
     if (lrv) {
-      out.push(`<div class="caja"><h4>${esc(nom(rv))} en el parche</h4><div>Tier ${tierTag(lrv.t)} · ${lrv.wr}% de victorias · ${lrv.pr}% lo eligen</div>${lrv.obj ? `<div class="fuente">Arma: ${esc(lrv.obj.join(" → "))}. Runas: ${esc(runasTxt(lrv.runas))}.</div>` : ""}`
+      out.push(`<div class="caja"><h4>${esc(nom(rv))} en el parche</h4><div>Tier ${tierTag(lrv.t)} · ${lrv.wr}% de victorias · ${lrv.pr}% lo eligen</div>${lrv.obj ? `<div class="fuente">Arma: ${esc(lrv.obj.join(" → "))}. Runas: ${runasHtml(lrv.runas)}.</div>` : ""}`
         + (lrv.dif && lrv.dif.length ? `<h4 style="margin-top:8px">Le cuesta contra</h4><div class="mini-camps">${lrv.dif.map(([id, wr]) => `<button class="mini-camp" data-ficha="${id}">${img(id, "c")}${esc(nom(id))} <span class="gana">${(100 - wr).toFixed(1)}%</span></button>`).join("")}</div>` : "")
         + `</div>`);
     }
@@ -569,7 +569,7 @@
     const sufre = (x.dif || []).filter((m) => m[0] !== rival && m[1] < 49.5).slice(0, 3);
     const tipo = p.t === "m" ? "mágico" : p.t === "f" ? "físico" : "mixto";
     const fila = (et, cont) => `<span class="etq">${et}</span><div>${cont}</div>`;
-    return `<details class="rec ${i === 0 ? "top" : ""}" ${i === 0 ? "open" : ""}>
+    return `<details class="rec ${i === 0 ? "top" : ""}">
       <summary>${img(r.id, "g")}<div class="rec-nom"><div class="n"><span>${i === 0 ? "★ " : ""}${esc(nom(r.id))}</span>${tierTag(x.t)}</div>
           <div class="cls">${esc(p.clase)} · ${tipo} · ${p.melee ? "melee" : "a distancia"}</div>
           ${r.tags.length ? `<div class="tags">${r.tags.slice(0, 3).map(([t, c]) => `<span class="tag ${c}">${t}</span>`).join("")}</div>` : ""}</div>
@@ -579,7 +579,7 @@
         <ul class="porque">${r.r.map((y) => `<li>${y}</li>`).join("")}</ul>
         <div class="datos">
           ${(() => { const ar = armado(r.id, l); if (!ar) return ""; return fila(ar.nuevos.size ? "Armado vs ellos" : "Armado", textoArmado(ar, true))
-            + fila("Hechizos", esc(ar.hech.join(" + ")) + (ar.cambio ? ` <span class="fuente">(${esc(ar.cambio)} por este equipo)</span>` : "")) + (ar.runas.length ? fila("Runas", esc(runasTxt(ar.runas))) : "") + linkTop(r.id); })()}
+            + fila("Hechizos", hechHtml(ar.hech) + (ar.cambio ? ` <span class="fuente">(${esc(ar.cambio)} por este equipo)</span>` : "")) + (ar.runas.length ? fila("Runas", runasHtml(ar.runas)) : "") + linkTop(r.id); })()}
           ${sufre.length ? fila("Sufre vs", `<div class="chips-c">${sufre.map((m) => `<span class="mini-c">${img(m[0])}${esc(nom(m[0]))} <b class="pierde">${m[1]}%</b></span>`).join("")}</div>`) : ""}
         </div>
         <div class="rec-acc"><button class="principal" data-elegir="${r.id}">✔ Elegir</button><button data-plan-con="${r.id}">📋 Plan</button><button data-ficha="${r.id}">ℹ Ficha</button><button class="b-pool ${pool().has(r.id) ? "on" : ""}" data-pool="${r.id}" title="Es de mis campeones">${pool().has(r.id) ? "★" : "☆"}</button></div>
@@ -771,6 +771,12 @@
   // ícono del objeto (icons/obj) junto a su nombre
   const objSlug = (n) => (window.OBJ_ICO || {})[n] || null;
   const icoObj = (n) => { const s = objSlug(n); return s ? `<img class="io" src="${(window.ICONOS_OBJ && window.ICONOS_OBJ[s]) || "icons/obj/" + s + ".jpg"}" alt="" loading="lazy">` : ""; };
+  // ícono de runa o hechizo (icons/runas)
+  const runaSlug = (n) => (window.RUNA_ICO || {})[String(n).replace(/\s*\(secundaria\)$/, "")] || null;
+  const icoRuna = (n) => { const s = runaSlug(n); return s ? `<img class="io ir" src="${(window.ICONOS_RUNA && window.ICONOS_RUNA[s]) || "icons/runas/" + s + ".png"}" alt="" loading="lazy">` : ""; };
+  const conRuna = (n) => `<span class="obj">${icoRuna(n)}${esc(n)}</span>`;
+  const hechHtml = (a) => (a || []).map(conRuna).join(" + ");
+  const runasHtml = (r, corto) => { if (!r || !r.length) return "—"; if (corto) return [r[0], r[1], ...r.slice(2).filter((x) => /secundaria/.test(x))].filter(Boolean).map(conRuna).join(", "); return conRuna(r[0]) + (r.length > 1 ? " <span class=\"fuente\">(</span>" + r.slice(1).map(conRuna).join(", ") + "<span class=\"fuente\">)</span>" : ""); };
   const runasTxt = (r, corto) => { if (!r || !r.length) return "—"; if (corto) return [r[0], r[1], ...r.slice(2).filter((x) => /secundaria/.test(x))].filter(Boolean).join(", "); return r[0] + (r.length > 1 ? " (" + r.slice(1).join(", ") + ")" : ""); };
   // otras builds completas que también ganan (sets de 3 objetos con su winrate y % de partidas)
   const otrasBuilds = (ly) => ((ly && ly.builds) || []).filter((b) => !ly.obj || b[0].join() !== ly.obj.join()).sort((a, b) => b[2] - a[2]).slice(0, 2);
@@ -816,7 +822,7 @@
       const a = ajustes(yo, D.linea);
       const ar = armado(yo, D.linea);
       h.push(`<details class="g-sub" data-g="build" ${GOPEN.build ? "open" : ""}><summary>🛠 Build, hechizos y runas contra ellos</summary>`
-        + (ar ? `<div class="g-armado"><span class="etq">Tu armado</span> ${textoArmado(ar, true)}<div class="fuente">${esc(ar.hech.join(" + "))} · ${esc(runasTxt(ar.runas))}${ar.nuevos.size ? " · en verde: por este equipo" : ""}</div>`
+        + (ar ? `<div class="g-armado"><span class="etq">Tu armado</span> ${textoArmado(ar, true)}<div class="g-runas">${hechHtml(ar.hech)} · ${runasHtml(ar.runas)}</div><div class="fuente">${ar.nuevos.size ? " · en verde: por este equipo" : ""}</div>`
           + (() => { const ob = otrasBuilds(META.c[yo].l[D.linea]); return ob.length ? `<div class="fuente">Otras que ganan: ${ob.map((b) => `${b[0].map((n) => icoObj(n) + esc(n)).join(" + ")} (${b[1]}%, ${b[2]}% la usa)`).join(" · ")}</div>` : ""; })()
           + linkTop(yo) + `</div>` : "")
         + (a.items.length ? `<ul class="g-items">${a.items.map(([n, p]) => `<li>${icoObj(n)}<b>${esc(n)}</b><span class="fuente">${p}</span></li>`).join("")}</ul>` : `<p class="fuente" style="margin:4px 0">Tu build de siempre sirve contra este equipo.</p>`)
@@ -831,6 +837,8 @@
   // en la APK nueva el letrero dibuja el ícono del objeto donde va {o:icono}
   const conIco = (n) => { const s = letreroIco() && objSlug(n); return s ? `{o:${s}}${n}` : n; };
   const listaObj = (a) => a.map(conIco).join(" → ");
+  const conIcoR = (n) => { const s = AND() && AND().letreroRunas && runaSlug(n); return s ? `{o:r/${s}}${n}` : n; };
+  const runasLet = (r) => !r || !r.length ? "—" : [r[0], r[1], ...r.slice(2).filter((x) => /secundaria/.test(x))].filter(Boolean).map(conIcoR).join(", ");
   function consejosLetrero() {
     const yo = D.ali[D.linea] || null, rv = rivalEn(D.linea), out = [];
     if (yo && rv) {
@@ -843,7 +851,7 @@
       const ar = armado(yo, D.linea);
       if (ar) {
         out.push(`Tu armado: ${listaObj(ar.items)}.`);
-        out.push(`Hechizos: ${ar.hech.join(" + ")}${ar.cambio ? ` (${ar.cambio} por este equipo)` : ""} · Runas: ${runasTxt(ar.runas, true)}.`);
+        out.push(`Hechizos: ${ar.hech.map(conIcoR).join(" + ")}${ar.cambio ? ` (${ar.cambio} por este equipo)` : ""} · Runas: ${runasLet(ar.runas)}.`);
       }
     } else {
       const recs = recomendar(D.linea, 3);
@@ -851,7 +859,7 @@
         const r0 = recs[0], pct = r0.d ? r0.d.wr : r0.x.wr, ar = armado(r0.id, D.linea);
         out.push(`Pick recomendado: ${nom(r0.id)} (${pct}%${rv ? " vs " + nom(rv) : ""})${recs.length > 1 ? ". Otras: " + recs.slice(1).map((r) => nom(r.id)).join(", ") : ""}.`);
         if (ar) out.push(`Armado de ${nom(r0.id)}: ${listaObj(ar.items)}.`);
-        if (ar) out.push(`${nom(r0.id)}: ${ar.hech.join(" + ")} · Runas: ${runasTxt(ar.runas, true)}.`);
+        if (ar) out.push(`${nom(r0.id)}: ${ar.hech.map(conIcoR).join(" + ")} · Runas: ${runasLet(ar.runas)}.`);
       }
     }
     const fo = focos(yo);
@@ -1030,7 +1038,7 @@
       h.push(`<div class="caja"><h4>${LN[l]} ${tierTag(x.t)} <span class="fuente">${x.wr}% victorias · ${x.pr}% lo eligen</span></h4>`
         + (x.dif.length ? `<div class="fuente">Le cuesta contra:</div><div class="mini-camps">${x.dif.map(([o, wr]) => `<button class="mini-camp" data-ficha="${o}">${img(o, "c")}${esc(nom(o))} <span class="pierde">${wr}%</span></button>`).join("")}</div>` : "")
         + (x.fac.length ? `<div class="fuente" style="margin-top:6px">Le va bien contra:</div><div class="mini-camps">${x.fac.map(([o, wr]) => `<button class="mini-camp" data-ficha="${o}">${img(o, "c")}${esc(nom(o))} <span class="gana">${wr}%</span></button>`).join("")}</div>` : "")
-        + (x.obj ? `<div class="fuente" style="margin-top:6px">Build: ${x.obj.map((n) => icoObj(n) + esc(n)).join(" → ")} · ${esc(runasTxt(x.runas))} · ${esc((x.sums || []).join(", "))}</div>` : "") + `</div>`);
+        + (x.obj ? `<div class="fuente" style="margin-top:6px">Build: ${x.obj.map((n) => icoObj(n) + esc(n)).join(" → ")} · ${runasHtml(x.runas)} · ${hechHtml(x.sums)}</div>` : "") + `</div>`);
     }
     if (c) h.push(`<div class="caja">${linkTop(id)}</div>`);
     if (c && c.hab.length) h.push(`<div class="caja"><h4>Habilidades</h4>${c.hab.map((x) => `<div class="hab"><span class="k">${x.k}</span><div><b>${esc(x.n)}</b> ${x.cd ? `<span class="cd">${esc(x.cd)} s</span>` : ""}<div class="fuente">${esc(x.d)}</div></div></div>`).join("")}</div>`);

@@ -355,3 +355,6 @@ body.mini .g-tuya, body.mini .g-eq p { font-size: 12px; }
 .g-yo button { font-size: .85em; padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(255,123,123,.45); background: rgba(255,123,123,.08); color: inherit; }
 .g-yo button.on { background: rgba(255,123,123,.28); border-color: #ff7b7b; }
 button.ext { display: inline-block; margin-top: 6px; font-size: .85em; padding: 4px 9px; border-radius: 8px; border: 1px solid rgba(200,170,110,.5); background: transparent; color: #c8aa6e; }
+
+.io.ir { border-radius: 50%; }
+.g-runas { margin-top: 4px; font-size: .86em; line-height: 1.7; }

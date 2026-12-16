@@ -31,6 +31,7 @@ def html_en_linea():
 
 iconos = sorted((RAIZ / "icons" / "campeones").glob("*.jpg"))
 iconos_obj = sorted((RAIZ / "icons" / "obj").glob("*.jpg"))
+iconos_runa = sorted((RAIZ / "icons" / "runas").glob("*.png"))
 base = html_en_linea()
 
 # 1) Archivo único: iconos en base64 y sin manifest/service worker (no aplican fuera de un servidor)
@@ -38,8 +39,9 @@ datos = {p.stem: "data:image/jpeg;base64," + base64.b64encode(p.read_bytes()).de
 app_icono = "data:image/png;base64," + base64.b64encode((RAIZ / "icons" / "app-192.png").read_bytes()).decode()
 unico = base.replace('<link rel="manifest" href="manifest.webmanifest">\n', "")
 unico = unico.replace('href="icons/app-192.png"', f'href="{app_icono}"')
+datos_runa = {p.stem: "data:image/png;base64," + base64.b64encode(p.read_bytes()).decode() for p in iconos_runa}
 datos_obj = {p.stem: "data:image/jpeg;base64," + base64.b64encode(p.read_bytes()).decode() for p in iconos_obj}
-unico = unico.replace("<script>\n// Interfaz", "<script>window.ICONOS = " + json.dumps(datos) + "; window.ICONOS_OBJ = " + json.dumps(datos_obj) + ";</script>\n<script>\n// Interfaz", 1)
+unico = unico.replace("<script>\n// Interfaz", "<script>window.ICONOS = " + json.dumps(datos) + "; window.ICONOS_OBJ = " + json.dumps(datos_obj) + "; window.ICONOS_RUNA = " + json.dumps(datos_runa) + ";</script>\n<script>\n// Interfaz", 1)
 DIST.mkdir(exist_ok=True)
 (DIST / "wr-picks.html").write_text(unico, encoding="utf-8")
 print(f"OK -> dist/wr-picks.html ({len(unico) // 1024} KB)")
@@ -50,6 +52,9 @@ if SITIO.exists():
 (SITIO / "icons" / "campeones").mkdir(parents=True)
 (SITIO / "icons" / "obj").mkdir(parents=True)
 (SITIO / "icons" / "juego").mkdir(parents=True)
+(SITIO / "icons" / "runas").mkdir(parents=True)
+for p in iconos_runa:
+    shutil.copy(p, SITIO / "icons" / "runas")
 # versión de la página: la app la compara con ver-web.txt y se recarga sola si hay una más nueva
 ver_web = hashlib.sha1(base.encode("utf-8")).hexdigest()[:10]
 (SITIO / "index.html").write_text(base.replace("__WEBVER__", ver_web), encoding="utf-8")

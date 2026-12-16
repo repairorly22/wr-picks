@@ -387,6 +387,10 @@ public class Puente {
     @JavascriptInterface
     public boolean letreroIconos() { return true; }
 
+    /** El letrero también sabe dibujar runas y hechizos: {o:r/icono}. */
+    @JavascriptInterface
+    public boolean letreroRunas() { return true; }
+
     /** Letrero junto a la burbuja: consejos que van rotando (lista vacía = apagado). */
     @JavascriptInterface
     public void letrero(final String json) {
