@@ -30,9 +30,14 @@ import org.json.JSONObject;
  * Burbuja flotante sobre el juego: un círculo dorado que se arrastra.
  * Tocar: abre o cierra el panel (draft, plan y tier list). Arrastrar: el panel abierto se mueve con la burbuja.
  * No captura la pantalla ni lee el juego; los toques fuera del panel pasan al juego.
+ * Con el permiso de fotos, cuando TÚ tomas una captura la lee sola y llena el draft (autollenar).
  */
 public class BurbujaService extends Service {
     public static boolean activa = false;
+    private static BurbujaService yo;
+    private android.database.ContentObserver obs;
+    private volatile long ultimaVista = -1;
+    private final Runnable revisar = this::revisarCaptura;
     private static final String CANAL = "burbuja";
 
     private WindowManager wm;
@@ -65,7 +70,8 @@ public class BurbujaService extends Service {
         try { primerPlano(); }
         catch (Exception e) { stopSelf(); return START_NOT_STICKY; } // sin permiso para primer plano: mejor no caerse
         if (burbuja == null) crearVistas();
-        activa = true;
+        activa = true; yo = this;
+        vigilarCapturas();
         return START_NOT_STICKY;
     }
 
@@ -317,7 +323,7 @@ public class BurbujaService extends Service {
         if (ver) pp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         else pp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         colocarPanel();
-        if (ver) { alerta = false; marcar(false); if (globo != null) globo.setVisibility(View.GONE); panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.abrir()", null); }
+        if (ver) { vigilarCapturas(); alerta = false; marcar(false); if (globo != null) globo.setVisibility(View.GONE); panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.abrir()", null); }
     }
 
     // el panel va pegado a la burbuja (al lado con más espacio) y la sigue al arrastrarla
@@ -337,9 +343,52 @@ public class BurbujaService extends Service {
         if (globo != null) globo.setVisibility(View.GONE);
     }
 
+    // ---- autollenar: cuando aparece una captura nueva en la galería, se lee sola ----
+    private void vigilarCapturas() {
+        if (obs != null || !Captura.tienePermiso(this)) return;
+        long[] u = Captura.ultima(this);
+        ultimaVista = u == null ? -1 : u[0];
+        obs = new android.database.ContentObserver(new android.os.Handler(android.os.Looper.getMainLooper())) {
+            @Override public void onChange(boolean propio) { burbuja.removeCallbacks(revisar); burbuja.postDelayed(revisar, 900); }
+        };
+        try { getContentResolver().registerContentObserver(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, obs); }
+        catch (Exception e) { obs = null; }
+    }
+
+    private void revisarCaptura() {
+        final String tapa = tapaJson(panelVisible);
+        new Thread(() -> {
+            long[] u = Captura.ultima(this);
+            if (u == null || u[0] == ultimaVista || System.currentTimeMillis() / 1000 - u[1] > 40) return;
+            long antes = ultimaVista;
+            ultimaVista = u[0];
+            final String r = Captura.leer(this, tapa);
+            if (r.contains("\"error\"")) { ultimaVista = antes; return; } // aún se estaba guardando: se reintenta en el próximo aviso
+            if (burbuja != null) burbuja.post(() -> { if (panel != null) panel.evaluateJavascript("window.WR_AUTO && window.WR_AUTO.resultado(" + JSONObject.quote(r) + ", true)", null); });
+        }).start();
+    }
+
+    /** Lo que tapan la burbuja (y el panel o el globo si están abiertos), en proporción de la pantalla completa. */
+    private String tapaJson(boolean conPanel) {
+        try {
+            android.graphics.Point p = new android.graphics.Point();
+            wm.getDefaultDisplay().getRealSize(p);
+            float W = p.x, H = p.y;
+            org.json.JSONArray a = new org.json.JSONArray();
+            a.put(new org.json.JSONArray().put(pb.x / W).put(pb.y / H).put(TAM / W).put(TAM / H));
+            if (conPanel) a.put(new org.json.JSONArray().put(pp.x / W).put(pp.y / H).put(pp.width / W).put(pp.height / H));
+            if (globo != null && globo.getVisibility() == View.VISIBLE) a.put(new org.json.JSONArray().put(pg.x / W).put(pg.y / H).put(globo.getWidth() / W).put(globo.getHeight() / H));
+            return a.toString();
+        } catch (Exception e) { return null; }
+    }
+
+    /** Para el botón 📷: la burbuja tapaba su lugar actual (el panel estaba cerrado al tomar la captura). */
+    static String tapa() { BurbujaService s = yo; return s == null || s.pb == null ? null : s.tapaJson(false); }
+
     @Override
     public void onDestroy() {
-        activa = false;
+        activa = false; yo = null;
+        try { if (obs != null) getContentResolver().unregisterContentObserver(obs); } catch (Exception e) { }
         try { if (burbuja != null) wm.removeView(burbuja); } catch (Exception e) { }
         try { if (globo != null) wm.removeView(globo); } catch (Exception e) { }
         try { if (panel != null) { wm.removeView(panel); panel.destroy(); } } catch (Exception e) { }

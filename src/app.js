@@ -992,7 +992,7 @@
     return f[b.length];
   }
   function porNombre(t) { // nombre leído en la captura → campeón (tolera 1-2 letras mal leídas)
-    const q = limpio(t); if (q.length < 3) return null;
+    const q = limpio(t); if (q.length < 2) return null; // Vi tiene 2 letras
     let mejor = null, md = 9;
     for (const [id, ns] of NOMLIMPIO) for (const n of ns) {
       if (n === q) return id;
@@ -1001,17 +1001,26 @@
     }
     return md <= (q.length >= 7 ? 2 : q.length >= 5 ? 1 : 0) ? mejor : null;
   }
+  // Cada captura de la MISMA partida completa el draft (no lo borra): lo que no se ve o está tapado se conserva,
+  // y la línea de cada fila se recuerda de capturas anteriores (al elegir, el juego cambia la línea por el nombre).
   function aplicarLectura(r) {
-    const nd = nuevoDraft(); nd.linea = D.linea;
     const campeon = (x) => (x.textos || []).map(porNombre).find(Boolean) || x.id || null;
-    const filas = r.ali.map((x, k) => ({ k, id: campeon(x), rol: x.rol }));
-    const fijas = {};
-    filas.forEach((f) => { if (f.rol) fijas[f.k] = f.rol; });
-    if (r.yo >= 0) {
-      if (filas[r.yo].rol) nd.linea = filas[r.yo].rol;
-      else if (!Object.values(fijas).includes(nd.linea)) fijas[r.yo] = nd.linea; // ya elegiste: sigues en tu línea de siempre
+    const filas = r.ali.map((x, k) => ({ k, id: campeon(x), rol: x.rol, tapado: x.tapado }));
+    const rivs = r.riv.map(campeon), bans = [...r.bansA, ...r.bansR].map((x) => x.id).filter(Boolean);
+    const vistos = [...filas.map((f) => f.id), ...rivs, ...bans].filter(Boolean);
+    const prev = D.cap || { t: 0, roles: {}, aliK: {}, yoK: -1 }, antes = usados();
+    const misma = vistos.some((id) => antes.has(id)) || Date.now() - prev.t < 8 * 60e3;
+    const nd = nuevoDraft(); nd.linea = D.linea;
+    if (misma) nd.rivL = D.rivL.slice();
+    const roles = Object.assign({}, misma ? prev.roles : {});
+    filas.forEach((f) => { if (f.rol) roles[f.k] = f.rol; if (!f.id && misma && prev.aliK[f.k]) f.id = prev.aliK[f.k]; });
+    const yoK = r.yo >= 0 ? r.yo : misma && prev.yoK >= 0 ? prev.yoK : -1;
+    const fijas = Object.assign({}, roles);
+    if (yoK >= 0) {
+      if (fijas[yoK]) nd.linea = fijas[yoK];
+      else if (!Object.values(fijas).includes(nd.linea)) fijas[yoK] = nd.linea; // ya elegiste: sigues en tu línea
     }
-    // los aliados que ya eligieron no muestran su línea: se reparte por lo que más se juega en cada una
+    // aliados que eligieron sin que se haya visto su línea: se reparte por lo que más se juega en cada una
     const libres = LIN.filter((l) => !Object.values(fijas).includes(l)), sinL = filas.filter((f) => f.id && fijas[f.k] == null);
     let mejor = null, mp = -1e9;
     (function perm(k, usado, acc, sc) {
@@ -1019,32 +1028,38 @@
       for (const l of libres) { if (usado.has(l)) continue; usado.add(l); acc.push(l); perm(k + 1, usado, acc, sc + Math.log(pr(sinL[k].id, l) + 0.05)); acc.pop(); usado.delete(l); }
     })(0, new Set(), [], 0);
     sinL.forEach((f, i) => { if (mejor && mejor[i]) fijas[f.k] = mejor[i]; });
-    if (r.yo >= 0 && fijas[r.yo]) nd.linea = fijas[r.yo];
-    const puestos = new Set();
-    filas.forEach((f) => { if (f.id && fijas[f.k] && !puestos.has(f.id)) { nd.ali[fijas[f.k]] = f.id; puestos.add(f.id); } });
-    nd.riv = r.riv.map((x) => { const id = campeon(x); if (!id || puestos.has(id)) return null; puestos.add(id); return id; });
-    nd.bans = [...new Set([...r.bansA, ...r.bansR].map((x) => x.id).filter((id) => id && !puestos.has(id)))];
-    const n = { b: nd.bans.length, a: Object.keys(nd.ali).length, r: nd.riv.filter(Boolean).length };
-    return { nd, n, yo: r.yo >= 0 };
+    if (yoK >= 0 && fijas[yoK]) nd.linea = fijas[yoK];
+    const puestos = new Set(), aliK = {};
+    filas.forEach((f) => { if (f.id && fijas[f.k] && !puestos.has(f.id)) { nd.ali[fijas[f.k]] = f.id; aliK[f.k] = f.id; puestos.add(f.id); } });
+    if (misma) for (const l of LIN) { const id = D.ali[l]; if (id && !nd.ali[l] && !puestos.has(id)) { nd.ali[l] = id; puestos.add(id); } } // lo que corregiste a mano
+    nd.riv = rivs.map((id, k) => { id = id || (misma ? D.riv[k] : null); if (!id || puestos.has(id)) return null; puestos.add(id); return id; });
+    nd.bans = [...new Set([...bans, ...(misma ? D.bans : [])])].filter((id) => !puestos.has(id));
+    nd.cap = { t: Date.now(), roles, aliK, yoK };
+    const n = { b: nd.bans.length, a: Object.keys(nd.ali).length, r: nd.riv.filter(Boolean).length, nuevos: vistos.length, tapados: filas.filter((f) => f.tapado).length + r.riv.filter((x) => x.tapado).length };
+    return { nd, n, yo: r.yo >= 0, misma };
   }
-  function analizarCaptura(r) {
+  function analizarCaptura(r, auto) {
     const b = $("#b-auto");
-    const fin = (t, ms) => { b.classList.remove("leyendo"); if (t) avisar(t, ms); };
-    if (!r || r.error) return fin((r && r.error) || "No pude leer la captura.", 5000);
+    // en la burbuja cerrada el aviso sale en el globo junto a la burbuja
+    const fin = (t, ms) => { b.classList.remove("leyendo"); if (!t) return; avisar(t, ms); if (auto) { try { AND().globo(t, "[]"); } catch (e) {} } };
+    if (!r || r.error) return auto ? fin() : fin((r && r.error) || "No pude leer la captura.", 5000);
     const im = new Image();
-    im.onerror = () => fin("No pude abrir la captura.");
+    im.onerror = () => fin(auto ? "" : "No pude abrir la captura.");
     im.onload = () => {
-      window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: r.lineas || [] }).then((res) => {
-        const { nd, n, yo } = aplicarLectura(res);
-        if (!n.b && !n.a && !n.r && !yo) return fin("No reconocí el draft en tu última captura. Tómala en la selección de campeones, con los bans y las casillas a la vista.", 5500);
+      window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: r.lineas || [], tapa: r.tapa || [] }).then((res) => {
+        recargar(); // la app y la burbuja comparten el draft
+        const { nd, n, yo, misma } = aplicarLectura(res);
+        // una captura que no es del draft (en partida, el chat…) no toca nada
+        if (!yo && n.nuevos < (auto ? 3 : 1)) return fin(auto ? "" : "No reconocí el draft en tu última captura. Tómala en la selección de campeones, con los bans y las casillas a la vista.", 5500);
         const l = D.linea; D = nd; P = { yo: null, rv: null }; guardar(); todo();
         const viejo = r.edad > 900 ? ` (ojo: la captura es de hace ${Math.round(r.edad / 60)} min)` : "";
-        fin(`📷 ${n.b} bans · ${n.a} aliados · ${n.r} rivales · tú: ${LN[D.linea]}${D.linea !== l ? " (cambió)" : ""}${viejo}. Toca una casilla para corregir.`, 5500);
-      }).catch((e) => fin("Error al reconocer: " + (e && e.message ? e.message : e)));
+        const tap = n.tapados ? ` · ${n.tapados} casilla${n.tapados > 1 ? "s" : ""} tapada${n.tapados > 1 ? "s" : ""} (se dejó lo anterior)` : "";
+        fin(`📷 ${misma ? "Draft actualizado" : "Draft nuevo"}: ${n.b} bans · ${n.a} aliados · ${n.r} rivales · tú: ${LN[D.linea]}${D.linea !== l ? " (cambió)" : ""}${tap}${viejo}.`, 5500);
+      }).catch((e) => fin(auto ? "" : "Error al reconocer: " + (e && e.message ? e.message : e)));
     };
     im.src = r.img;
   }
-  window.WR_AUTO = { resultado(txt) { let r = txt; if (typeof txt === "string") { try { r = JSON.parse(txt); } catch (e) { r = null; } } analizarCaptura(r); } };
+  window.WR_AUTO = { resultado(txt, auto) { let r = txt; if (typeof txt === "string") { try { r = JSON.parse(txt); } catch (e) { r = null; } } analizarCaptura(r, !!auto); } };
   const autoNativo = () => !!(AND() && typeof AND().leerCaptura === "function");
   $("#b-auto").hidden = !!AND() && !autoNativo(); // APK anterior: no tiene cómo leer la galería
   $("#b-auto").addEventListener("click", () => {

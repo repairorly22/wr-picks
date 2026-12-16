@@ -44,26 +44,33 @@ final class Captura {
         return false;
     }
 
-    static String leer(Context ctx) {
+    /** La captura más reciente: {id, fecha en segundos}, o null. */
+    static long[] ultima(Context ctx) {
+        long[] res = null;
+        String[] cols = { MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.BUCKET_DISPLAY_NAME };
+        try (Cursor c = ctx.getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cols, null, null, MediaStore.Images.Media.DATE_ADDED + " DESC")) {
+            int n = 0; long ahora = System.currentTimeMillis() / 1000;
+            while (c != null && c.moveToNext() && n++ < 40) {
+                // si tu teléfono guarda las capturas con otro nombre, vale la foto más nueva de los últimos 10 minutos
+                if (n == 1 && ahora - c.getLong(1) < 600) res = new long[]{ c.getLong(0), c.getLong(1) };
+                String bucket = c.getString(3), dn = c.getString(2);
+                String t = ((bucket == null ? "" : bucket) + " " + (dn == null ? "" : dn)).toLowerCase();
+                if (t.contains("screenshot") || t.contains("captura") || t.contains("screen") || t.contains("pantalla")) return new long[]{ c.getLong(0), c.getLong(1) };
+            }
+        } catch (Exception e) { }
+        return res;
+    }
+
+    /** tapa: lo que la burbuja (o el panel) tapaba en la pantalla, [[x,y,w,h], ...] en proporción; puede ser null. */
+    static String leer(Context ctx, String tapa) {
         JSONObject o = new JSONObject();
         try {
-            Uri uri = null; long fecha = 0; String nombre = "";
             Uri base = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-            String[] cols = { MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.BUCKET_DISPLAY_NAME };
-            try (Cursor c = ctx.getContentResolver().query(base, cols, null, null, MediaStore.Images.Media.DATE_ADDED + " DESC")) {
-                int n = 0; long ahora = System.currentTimeMillis() / 1000;
-                while (c != null && c.moveToNext() && n++ < 40) {
-                    // si tu teléfono guarda las capturas con otro nombre, vale la foto más nueva de los últimos 10 minutos
-                    if (n == 1 && ahora - c.getLong(1) < 600) { uri = ContentUris.withAppendedId(base, c.getLong(0)); fecha = c.getLong(1); nombre = String.valueOf(c.getString(2)); }
-                    String bucket = c.getString(3), dn = c.getString(2);
-                    String t = ((bucket == null ? "" : bucket) + " " + (dn == null ? "" : dn)).toLowerCase();
-                    if (t.contains("screenshot") || t.contains("captura") || t.contains("screen") || t.contains("pantalla")) {
-                        uri = ContentUris.withAppendedId(base, c.getLong(0));
-                        fecha = c.getLong(1); nombre = dn == null ? "" : dn;
-                        break;
-                    }
-                }
-            }
+            long[] u = ultima(ctx);
+            Uri uri = u == null ? null : ContentUris.withAppendedId(base, u[0]);
+            long fecha = u == null ? 0 : u[1];
+            if (tapa != null) o.put("tapa", new JSONArray(tapa));
+            if (u != null) o.put("id", u[0]);
             if (uri == null) { o.put("error", "No encontré capturas de pantalla en tu galería. Toma una en la selección de campeones y vuelve a tocar 📷."); return o.toString(); }
 
             // tamaño real, para cargarla reducida (rápido y sin gastar memoria)
@@ -109,7 +116,6 @@ final class Captura {
             o.put("img", "data:image/jpeg;base64," + Base64.encodeToString(s.toByteArray(), Base64.NO_WRAP));
             o.put("lineas", lineas);
             o.put("edad", Math.max(0, System.currentTimeMillis() / 1000 - fecha));
-            o.put("nombre", nombre);
         } catch (Exception e) {
             try { o.put("error", "No pude leer la captura: " + e.getMessage()); } catch (Exception x) { }
         }

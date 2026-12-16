@@ -390,7 +390,7 @@ public class Puente {
             return;
         }
         new Thread(() -> {
-            String r = Captura.leer(ctx);
+            String r = Captura.leer(ctx, BurbujaService.activa ? BurbujaService.tapa() : null);
             js("window.WR_AUTO && window.WR_AUTO.resultado(" + JSONObject.quote(r) + ")");
         }).start();
     }

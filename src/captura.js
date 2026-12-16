@@ -68,7 +68,7 @@
   }
 
   // ¿cuál fila de tu equipo es la tuya? la que tiene el texto en dorado
-  function filaDorada(img) {
+  function filaDorada(img, tapadas) {
     const c = lienzo(img.width, img.height), x = c.getContext("2d", { willReadFrequently: true });
     x.drawImage(img, 0, 0);
     // tono del texto claro de cada fila (nombre o línea y "Jugador en…"): el tuyo es cálido (más rojo que azul), el resto azulado
@@ -78,13 +78,14 @@
       for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2]; if (r + g + b > 360) { s += r - b; n++; } }
       return n >= 5 ? s / n : -99;
     });
+    (tapadas || []).forEach((k) => { res[k] = -99; });
     const max = Math.max(...res), i = res.indexOf(max), seg = res.slice().sort((a, b) => b - a)[1];
     return max > 20 && max - seg > 20 ? i : -1;
   }
 
   const ROLES = [[/JUNGL/, "j"], [/SOPORT/, "s"], [/CENTRAL|MEDI|MID/, "m"], [/BAR[OÓ]N|SUPERIOR|TOP/, "b"], [/DRAG[OÓ]N|INFERIOR|ADC|BOT/, "a"]];
   const rolDe = (t) => { t = String(t || "").toUpperCase(); for (const [re, l] of ROLES) if (re.test(t)) return l; return null; };
-  const ruido = (t) => /JUGADOR|CLASIFIC|LEGENDARI|BETA|SELECCIONAND|BLOQUEO|OPONENTES|EQUIPO|PRIMERA/i.test(t) || t.replace(/[^A-Za-zÁÉÍÓÚÑ]/g, "").length < 3;
+  const ruido = (t) => /JUGADOR|CLASIFIC|LEGENDARI|BETA|SELECCIONAND|BLOQUEO|OPONENTES|EQUIPO|PRIMERA/i.test(t) || t.replace(/[^A-Za-zÁÉÍÓÚÑ]/g, "").length < 2;
 
   // textos leídos por Android: [{t, x, y, w, h}] en proporción (0..1) de la captura
   function textosPorFila(lineas) {
@@ -106,18 +107,25 @@
   const UMBRAL = 0.65; // parecido mínimo para aceptar un campeón por la imagen
   async function analizar(img, opc) {
     await cargarIconos(opc.ids, opc.url);
-    const t = textosPorFila(opc.lineas);
+    const W = img.width, H = img.height, M = 0.012;
+    // casillas que tapaba la burbuja (o el panel): no se leen y se conserva lo que ya había
+    const tapado = (fx, fy, fr) => (opc.tapa || []).some(([x, y, w, h]) =>
+      fx + fr > x - M && fx - fr < x + w + M && fy + fr * W / H > y - M && fy - fr * W / H < y + h + M);
+    const lineas = (opc.lineas || []).filter((ln) => !tapado(ln.x + ln.w / 2, ln.y + ln.h / 2, 0));
+    const t = textosPorFila(lineas);
     // se acepta solo si se parece bastante y le saca ventaja clara al segundo (las casillas vacías no se confunden)
     const ok = (r) => (r.s >= UMBRAL && r.margen >= 0.1) || (r.s >= 0.85 && r.margen >= 0.05);
-    const leer = (p) => { const r = reconocer(img, p[0], p[1], p[2]); return ok(r) ? r : Object.assign(r, { id: null }); };
+    const nada = { id: null, s: 0, margen: 0, otros: [], tapado: true };
+    const leer = (p) => { if (tapado(p[0], p[1], p[2])) return Object.assign({}, nada); const r = reconocer(img, p[0], p[1], p[2]); return ok(r) ? r : Object.assign(r, { id: null }); };
     // el retrato de tu equipo se corre a la derecha cuando ya eligió (aparecen sus hechizos): se prueban las dos posiciones
-    const leerAli = (p) => { const a = reconocer(img, p[0], p[1], p[2]), b = reconocer(img, 0.079, p[1], p[2]); const r = ok(a) || (!ok(b) && a.s >= b.s) ? a : b; return ok(r) ? r : Object.assign(r, { id: null }); };
+    const leerAli = (p) => { if (tapado(p[0], p[1], p[2]) || tapado(0.2, L.filaAli[L.ali.indexOf(p)] + 0.03, 0.05)) return Object.assign({}, nada); const a = reconocer(img, p[0], p[1], p[2]), b = reconocer(img, 0.079, p[1], p[2]); const r = ok(a) || (!ok(b) && a.s >= b.s) ? a : b; return ok(r) ? r : Object.assign(r, { id: null }); };
     const res = {
       bansA: L.banA.map(leer), bansR: L.banR.map(leer),
       ali: L.ali.map((p, k) => { const r = leerAli(p); r.textos = t.ali[k]; r.rol = t.ali[k].map(rolDe).find(Boolean) || null; return r; }),
       riv: L.riv.map((p, k) => { const r = leer(p); r.textos = t.riv[k]; return r; }),
-      yo: filaDorada(img), conTexto: !!(opc.lineas && opc.lineas.length),
+      yo: -1, conTexto: !!(opc.lineas && opc.lineas.length),
     };
+    res.yo = filaDorada(img, res.ali.map((x, k) => (x.tapado ? k : -1)).filter((k) => k >= 0));
     return res;
   }
 
