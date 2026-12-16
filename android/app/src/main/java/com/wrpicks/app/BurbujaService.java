@@ -38,6 +38,13 @@ public class BurbujaService extends Service {
     private android.database.ContentObserver obs;
     private volatile long ultimaVista = -1;
     private final Runnable revisar = this::revisarCaptura;
+    // letrero de consejos junto a la burbuja
+    private TextView letrero;
+    private WindowManager.LayoutParams pl;
+    private String[] consejos = new String[0];
+    private int consejoI = 0;
+    private long proximoCambio = 0;
+    private final Runnable tic = new Runnable() { public void run() { ticLetrero(); if (letrero != null) letrero.postDelayed(this, 500); } };
     private static final String CANAL = "burbuja";
 
     private WindowManager wm;
@@ -123,6 +130,7 @@ public class BurbujaService extends Service {
         puente.alSemaforo = (col) -> { semColor = col; marcar(false); };
         puente.alPanel = this::mostrarPanel;
         puente.alGlobo = this::mostrarGlobo;
+        puente.alLetrero = (t) -> { consejos = t; consejoI = -1; proximoCambio = 0; ticLetrero(); };
         panel.addJavascriptInterface(puente, "AndroidWR");
         panel.loadUrl(getString(R.string.app_url) + "#mini");
         GradientDrawable fondo = new GradientDrawable();
@@ -166,13 +174,13 @@ public class BurbujaService extends Service {
                     case MotionEvent.ACTION_MOVE:
                         float dx = ev.getRawX() - x0, dy = ev.getRawY() - y0;
                         if (!movio && Math.hypot(dx, dy) > dp(8)) { movio = true; v.removeCallbacks(alMantener); }
-                        if (movio) { pb.x = bx + (int) dx; pb.y = by + (int) dy; wm.updateViewLayout(burbuja, pb); colocarGlobo(); if (panelVisible) colocarPanel(); }
+                        if (movio) { pb.x = bx + (int) dx; pb.y = by + (int) dy; wm.updateViewLayout(burbuja, pb); colocarGlobo(); colocarLetrero(); if (panelVisible) colocarPanel(); }
                         return true;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         v.removeCallbacks(alMantener);
                         tocandoBurbuja = false;
-                        if (movio) { pb.x = entre(pb.x, 0, anchoP() - TAM); pb.y = entre(pb.y, 0, altoP() - TAM); try { wm.updateViewLayout(burbuja, pb); } catch (Exception e) { } colocarGlobo(); if (panelVisible) colocarPanel(); }
+                        if (movio) { pb.x = entre(pb.x, 0, anchoP() - TAM); pb.y = entre(pb.y, 0, altoP() - TAM); try { wm.updateViewLayout(burbuja, pb); } catch (Exception e) { } colocarGlobo(); colocarLetrero(); if (panelVisible) colocarPanel(); }
                         if (!movio && !largo) { if (panelVisible) mostrarPanel(false); else if (System.currentTimeMillis() - cerradoFuera > 400) mostrarPanel(true); }
                         return true;
                 }
@@ -181,6 +189,7 @@ public class BurbujaService extends Service {
         });
         wm.addView(burbuja, pb);
         crearGlobo();
+        crearLetrero();
     }
 
     // ---- globo: mensaje corto junto a la burbuja, con las opciones para tocar ----
@@ -227,6 +236,63 @@ public class BurbujaService extends Service {
         globo.setVisibility(View.GONE);
         colocarGlobo();
         wm.addView(globo, pg);
+    }
+
+    // ---- letrero: tarjetita junto a la burbuja que va cambiando de consejo (tocar: el siguiente; mantener: apagar) ----
+    private void crearLetrero() {
+        letrero = new TextView(this);
+        letrero.setTextColor(Color.parseColor("#e8e6e3"));
+        letrero.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        letrero.setMaxLines(2);
+        letrero.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        letrero.setPadding(dp(9), dp(5), dp(9), dp(5));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Color.parseColor("#C8080C1C"));
+        g.setCornerRadius(dp(10));
+        g.setStroke(dp(1), Color.parseColor("#80c8aa6e"));
+        letrero.setBackground(g);
+        letrero.setOnClickListener(v -> { proximoCambio = 0; ticLetrero(); });
+        letrero.setOnLongClickListener(v -> {
+            consejos = new String[0]; letrero.setVisibility(View.GONE);
+            if (panel != null) panel.evaluateJavascript("window.WR_LETRERO && window.WR_LETRERO.apagar()", null);
+            return true;
+        });
+        pl = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, tipoVentana(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT);
+        pl.gravity = Gravity.TOP | Gravity.START;
+        letrero.setMaxWidth(dp(230));
+        letrero.setVisibility(View.GONE);
+        wm.addView(letrero, pl);
+        letrero.postDelayed(tic, 500);
+    }
+
+    private void ticLetrero() {
+        if (letrero == null) return;
+        boolean ocupado = panelVisible || (globo != null && globo.getVisibility() == View.VISIBLE);
+        if (consejos.length == 0 || ocupado) { letrero.setVisibility(View.GONE); return; }
+        long ahora = System.currentTimeMillis();
+        if (ahora >= proximoCambio || consejoI < 0) {
+            consejoI = (consejoI + 1) % consejos.length;
+            final String t = consejos[consejoI];
+            // cambia con un desvanecido corto; cada consejo dura según lo largo que es
+            letrero.animate().cancel();
+            if (letrero.getVisibility() == View.VISIBLE) letrero.animate().alpha(0f).setDuration(180).withEndAction(() -> { letrero.setText(t); colocarLetrero(); letrero.animate().alpha(1f).setDuration(220).start(); }).start();
+            else { letrero.setText(t); letrero.setAlpha(1f); }
+            proximoCambio = ahora + Math.max(5000, Math.min(11000, 3000 + t.length() * 70L));
+        }
+        if (letrero.getVisibility() != View.VISIBLE) { letrero.setVisibility(View.VISIBLE); colocarLetrero(); }
+    }
+
+    private void colocarLetrero() {
+        if (letrero == null || pl == null) return;
+        int ancho = anchoP(), alto = altoP();
+        letrero.measure(View.MeasureSpec.makeMeasureSpec(dp(230), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(alto, View.MeasureSpec.AT_MOST));
+        int w = letrero.getMeasuredWidth(), h = letrero.getMeasuredHeight();
+        pl.x = pb.x + TAM / 2 < ancho / 2 ? pb.x + TAM + dp(5) : pb.x - w - dp(5);
+        pl.x = entre(pl.x, 0, ancho - w);
+        pl.y = entre(pb.y + TAM / 2 - h / 2, 0, alto - h);
+        try { wm.updateViewLayout(letrero, pl); } catch (Exception e) { }
     }
 
     private int anchoP() { return getResources().getDisplayMetrics().widthPixels; }
@@ -377,6 +443,7 @@ public class BurbujaService extends Service {
             org.json.JSONArray a = new org.json.JSONArray();
             a.put(new org.json.JSONArray().put(pb.x / W).put(pb.y / H).put(TAM / W).put(TAM / H));
             if (conPanel) a.put(new org.json.JSONArray().put(pp.x / W).put(pp.y / H).put(pp.width / W).put(pp.height / H));
+            if (letrero != null && letrero.getVisibility() == View.VISIBLE) a.put(new org.json.JSONArray().put(pl.x / W).put(pl.y / H).put(letrero.getWidth() / W).put(letrero.getHeight() / H));
             if (globo != null && globo.getVisibility() == View.VISIBLE) a.put(new org.json.JSONArray().put(pg.x / W).put(pg.y / H).put(globo.getWidth() / W).put(globo.getHeight() / H));
             return a.toString();
         } catch (Exception e) { return null; }
@@ -391,6 +458,7 @@ public class BurbujaService extends Service {
         try { if (obs != null) getContentResolver().unregisterContentObserver(obs); } catch (Exception e) { }
         try { if (burbuja != null) wm.removeView(burbuja); } catch (Exception e) { }
         try { if (globo != null) wm.removeView(globo); } catch (Exception e) { }
+        try { if (letrero != null) { letrero.removeCallbacks(tic); wm.removeView(letrero); } } catch (Exception e) { }
         try { if (panel != null) { wm.removeView(panel); panel.destroy(); } } catch (Exception e) { }
         if (puente != null) puente.cerrar();
         super.onDestroy();

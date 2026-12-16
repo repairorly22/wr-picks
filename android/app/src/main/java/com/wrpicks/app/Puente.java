@@ -35,6 +35,7 @@ public class Puente {
     public interface Globo { void globo(String texto, String[][] filas, int segundos); }
     public interface Bandera { void cambio(boolean on); }
     public interface Texto { void cambio(String t); }
+    public interface Lista { void cambio(String[] t); }
 
     private final Context ctx;
     private final WebView web;
@@ -48,6 +49,7 @@ public class Puente {
     public Globo alGlobo;
     public Bandera alMic, alPanel;
     public Texto alSemaforo;
+    public Lista alLetrero;
     private void mic(final boolean on) { if (alMic != null) main.post(() -> alMic.cambio(on)); }
 
     public Puente(Context ctx, WebView web, Activity act) {
@@ -373,6 +375,16 @@ public class Puente {
 
     @JavascriptInterface
     public void escuchaFin() { mic(false); }
+
+    /** Letrero junto a la burbuja: consejos que van rotando (lista vacía = apagado). */
+    @JavascriptInterface
+    public void letrero(final String json) {
+        if (alLetrero == null) return;
+        ArrayList<String> l = new ArrayList<>();
+        try { JSONArray a = new JSONArray(json); for (int i = 0; i < a.length(); i++) l.add(a.getString(i)); } catch (Exception e) { }
+        final String[] t = l.toArray(new String[0]);
+        main.post(() -> alLetrero.cambio(t));
+    }
 
     @JavascriptInterface
     public boolean burbujaActiva() { return BurbujaService.activa; }

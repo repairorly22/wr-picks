@@ -748,6 +748,55 @@
     $("#ganar").innerHTML = `<div class="caja ganar"><h4>🎯 Cómo ganar</h4>${h.join("")}</div>`;
   }
 
+  // ---------- letrero junto a la burbuja: consejos cortos que van rotando (se apaga con 💬) ----------
+  const textoPlano = (h) => { const d = document.createElement("div"); d.innerHTML = h; return d.textContent.replace(/\s+/g, " ").trim(); };
+  const frases = (t) => textoPlano(t).split(/(?<=[.!])\s+(?=[A-ZÁÉÍÓÚÑ¡¿])/).map((x) => x.trim()).filter((x) => x.length > 3);
+  function consejosLetrero() {
+    const yo = D.ali[D.linea] || null, rv = rivalEn(D.linea), out = [];
+    if (yo && rv) {
+      const f = frases(fraseTuya(yo, rv, D.linea));
+      const junto = f.length > 1 && f[0].length + f[1].length < 110 && !/^Tu momento/.test(f[1]); // "Le ganas (56%). Cómo pelearle." va junto
+      if (f.length) out.push(`Vs ${nom(rv)}: ${f[0]}${junto ? " " + f[1] : ""}`);
+      f.slice(junto ? 2 : 1).forEach((x) => out.push(x));
+    }
+    const fo = focos(yo);
+    if (fo) {
+      if (fo.blanco) out.push(`En peleas, ataca a ${nom(fo.blanco)}: es su daño.`);
+      if (fo.amenaza) out.push(`Cuidado con ${nom(fo.amenaza)}: es el más peligroso.`);
+      if (fo.carry) out.push(`Protege a ${nom(fo.carry)}: es tu daño.`);
+      else if (fo.yoCarry) out.push("Eres el daño del equipo: pelea detrás de tu frente.");
+    }
+    if (yo && rivales().length) {
+      const e = enfrentamientos(yo, D.linea);
+      if (e.borras.length) out.push(`Borras a ${e.borras.map(([id]) => nom(id)).join(", ")}.`);
+      if (e.evita.length) out.push(`Evita pelear solo con ${e.evita.map(([id, x]) => `${nom(id)} (${x})`).join(", ")}.`);
+      const a = ajustes(yo, D.linea);
+      a.items.forEach(([n, por]) => out.push(`Compra ${n}: ${textoPlano(por)}.`));
+      a.sums.forEach((x) => { const t = textoPlano(x); if (!/de siempre/.test(t)) out.push(t); });
+    }
+    const lt = lecturaTiempo();
+    if (lt) {
+      out.push(frases(lt.nosotros)[0]);
+      if (lt.ellos) out.push(frases(lt.ellos)[0]);
+      out.push("Temprano: " + lt.fases.t, "Medio juego: " + lt.fases.m, "Tarde: " + lt.fases.f);
+    }
+    return out.filter(Boolean).map((x) => (x.length > 140 ? x.slice(0, 137) + "…" : x));
+  }
+  const letreroDisp = () => !!(AND() && typeof AND().letrero === "function");
+  let letreroUlt = null;
+  function enviarLetrero() {
+    if (!MINI || !letreroDisp()) return;
+    const l = leer("wr2-letrero", true) ? consejosLetrero() : [], j = JSON.stringify(l);
+    if (j === letreroUlt) return;
+    letreroUlt = j; try { AND().letrero(j); } catch (e) {}
+  }
+  function pintarBotonLetrero() {
+    const b = $("#b-letrero"); if (!b) return;
+    b.hidden = !letreroDisp();
+    const on = leer("wr2-letrero", true);
+    b.classList.toggle("apagado", !on); b.title = on ? "Letrero de consejos: activado" : "Letrero de consejos: apagado";
+  }
+
   // ---------- pantalla: draft ----------
   function casilla(id, etq, extra, cls) {
     return `<button class="casilla ${id ? "" : "vacia"} ${cls || ""}" ${extra}>${id ? img(id) : `<span class="img vacia-img">+</span>`}<span class="c-txt"><b>${id ? esc(nom(id)) : "Elegir"}</b><span class="lin">${etq}</span></span></button>`;
@@ -912,7 +961,7 @@
 
   // ---------- general ----------
   let vista = "draft";
-  function todo() { pintarDraft(); if (vista === "plan") pintarPlan(); if (vista === "tiers") pintarTiers(); }
+  function todo() { pintarDraft(); enviarLetrero(); pintarBotonLetrero(); if (vista === "plan") pintarPlan(); if (vista === "tiers") pintarTiers(); }
   function irA(v) {
     if (!["draft", "plan", "tiers"].includes(v)) v = "draft";
     vista = v;
@@ -972,6 +1021,7 @@
     if ((b = q("[data-modo]"))) { MODO = b.dataset.modo; guardar(); return todo(); }
     if ((b = q("[data-banear]"))) { const id = b.dataset.banear; quitarDeTodo(id); D.bans.push(id); guardar(); return todo(); }
     if ((b = q("[data-elegir-l]"))) { const [l, id] = b.dataset.elegirL.split(":"); SEL = { tipo: "ali", l }; return poner(id); }
+    if (q("#b-letrero")) { const on = !leer("wr2-letrero", true); escribir("wr2-letrero", on); pintarBotonLetrero(); enviarLetrero(); avisar(on ? "💬 Letrero de consejos activado" : "💬 Letrero apagado", 1600); return; }
     if (q("#b-opaco")) return ponerOpaco(+(document.documentElement.dataset.op || 0) + 1, true);
     if (q("#b-ajustes")) { $("#ajustes").hidden = false; pintarAct(); return buscarAct(); }
     if (q("[data-cerrar-ajustes]") || t.id === "ajustes") { $("#ajustes").hidden = true; return; }
@@ -1122,6 +1172,7 @@
     responder() {}, avisoNativo() {}, micColgado() {},
   };
   window.addEventListener("storage", () => { recargar(); todo(); });
+  window.WR_LETRERO = { apagar() { escribir("wr2-letrero", false); pintarBotonLetrero(); enviarLetrero(); } };
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { recargar(); todo(); pintarBurbuja(); } });
   // página nueva publicada: la app guarda la anterior en memoria o en caché; si cambió, recarga (una vez por versión)
   function revisarWeb() {
