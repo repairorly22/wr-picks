@@ -585,13 +585,10 @@
     SEL = ctx; letraSel = null;
     const t = { ali: () => (ctx.l === D.linea ? "Tu campeón · " + LN[ctx.l] : "Aliado · " + LN[ctx.l]), riv: () => "Rival " + (ctx.i + 1), ban: () => "Ban", yo: () => "Tu campeón (plan)", rv: () => "Rival (plan)" }[ctx.tipo];
     $("#sel-titulo").textContent = t();
-    // filtro inicial: la línea de la casilla; rivales y bans, todos (o la línea que le falta al rival)
+    // filtro inicial: tus casillas, su línea; rivales y bans, todos
     if (ctx.tipo === "ali") filtroSel = ctx.l;
-    else if (ctx.tipo === "yo" || ctx.tipo === "rv") filtroSel = D.linea;
-    else if (ctx.tipo === "riv" && MINI) { // en la burbuja no caben los 144: abre en la línea rival que falta
-      const lr = lineasRivales(), ocup = new Set(Object.values(lr));
-      filtroSel = (D.riv[ctx.i] && lr[ctx.i]) || LIN.find((l) => !ocup.has(l)) || "todos";
-    } else filtroSel = "todos";
+    else if (ctx.tipo === "yo") filtroSel = D.linea;
+    else filtroSel = "todos"; // rivales y bans: todos, y la letra filtra
     const actual = ctx.tipo === "ali" ? D.ali[ctx.l] : ctx.tipo === "riv" ? D.riv[ctx.i] : ctx.tipo === "ban" ? D.bans[ctx.i] : null;
     $("#sel-vaciar").hidden = !actual;
     $("#selector").hidden = false;
