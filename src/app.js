@@ -8,6 +8,14 @@
   const AND = () => window.AndroidWR || null;
   const leer = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v; } catch (e) { return d; } };
   const escribir = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  // transparencia: 0 translúcido, 1 menos transparente, 2 sólido (se guarda y la comparten la app y la burbuja)
+  const OPN = ["Translúcido", "Menos transparente", "Sólido"];
+  function ponerOpaco(n, aviso) {
+    n = ((n % 3) + 3) % 3; document.documentElement.dataset.op = n; escribir("wr2-op", n);
+    if (aviso) { const t = document.createElement("div"); t.className = "toast"; t.textContent = "◐ " + OPN[n]; document.body.appendChild(t); setTimeout(() => t.remove(), 1400); }
+  }
+  ponerOpaco(leer("wr2-op", 0));
+  window.addEventListener("storage", (e) => { if (e.key === "wr2-op") ponerOpaco(leer("wr2-op", 0)); });
   const sinAc = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const mmss = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
@@ -348,9 +356,9 @@
   const LC = { b: "Top", j: "Jg", m: "Mid", a: "ADC", s: "Sup" };
   function pintarDraft() {
     $("#mi-linea").innerHTML = LIN.map((l) => `<button data-linea="${l}" class="${l === D.linea ? "on" : ""}">${LC[l]}</button>`).join("");
-    $("#ali").innerHTML = LIN.map((l) => casilla(D.ali[l], l === D.linea ? "★ " + LN[l] + " · tú" : LN[l], `data-sel="ali:${l}"`, l === D.linea ? "yo" : "")).join("");
+    $("#ali").innerHTML = LIN.map((l) => casilla(D.ali[l], l === D.linea ? "★ " + LC[l] + " · tú" : LN[l], `data-sel="ali:${l}"`, l === D.linea ? "yo" : "")).join("");
     const lr = lineasRivales();
-    $("#riv").innerHTML = D.riv.map((id, i) => casilla(id, id ? `<span class="tag-l ${D.rivL[i] ? "fijo" : ""}" data-lrival="${i}">${LN[lr[i]] || "?"} ▾</span>` : "Rival " + (i + 1), `data-sel="riv:${i}"`)).join("");
+    $("#riv").innerHTML = D.riv.map((id, i) => casilla(id, id ? `<span class="tag-l ${D.rivL[i] ? "fijo" : ""}" data-lrival="${i}">${LC[lr[i]] || "?"} ▾</span>` : "Rival " + (i + 1), `data-sel="riv:${i}"`)).join("");
     $("#bans").innerHTML = Array.from({ length: 10 }, (_, i) => `<button class="${D.bans[i] ? "lleno" : ""}" data-sel="ban:${Math.min(i, D.bans.length)}">${D.bans[i] ? img(D.bans[i]) : "+"}</button>`).join("");
     // modo
     document.querySelectorAll("[data-modo]").forEach((b) => b.classList.toggle("on", b.dataset.modo === MODO));
@@ -546,6 +554,7 @@
     if ((b = q("[data-modo]"))) { MODO = b.dataset.modo; guardar(); return todo(); }
     if ((b = q("[data-banear]"))) { const id = b.dataset.banear; quitarDeTodo(id); D.bans.push(id); guardar(); return todo(); }
     if ((b = q("[data-elegir-l]"))) { const [l, id] = b.dataset.elegirL.split(":"); SEL = { tipo: "ali", l }; return poner(id); }
+    if (q("#b-opaco")) return ponerOpaco(+(document.documentElement.dataset.op || 0) + 1, true);
     if (q("#b-ajustes")) { $("#ajustes").hidden = false; pintarAct(); return buscarAct(); }
     if (q("[data-cerrar-ajustes]") || t.id === "ajustes") { $("#ajustes").hidden = true; return; }
     if (q("#b-buscar-act")) return buscarAct();
