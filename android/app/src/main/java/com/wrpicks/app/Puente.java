@@ -28,7 +28,7 @@ import java.util.Locale;
 
 /**
  * Puente entre la web y Android (window.AndroidWR): reconocimiento de voz, voz hablada,
- * vibración y la burbuja flotante. No lee la pantalla ni el juego: solo el micrófono cuando tocas.
+ * vibración, la burbuja flotante y el autollenado desde la captura que TÚ tomas (nunca lee el juego ni su memoria).
  */
 public class Puente {
     public interface Aviso { void aviso(String texto); }
@@ -376,6 +376,24 @@ public class Puente {
 
     @JavascriptInterface
     public boolean burbujaActiva() { return BurbujaService.activa; }
+
+    /** Autollenar: lee la captura más reciente de tu galería (la tomas tú) y la pasa a la web (window.WR_AUTO.resultado). */
+    @JavascriptInterface
+    public void leerCaptura() {
+        if (!Captura.tienePermiso(ctx)) {
+            String m;
+            if (act != null && Build.VERSION.SDK_INT >= 23) {
+                main.post(() -> act.requestPermissions(new String[]{Captura.permiso()}, 9));
+                m = "Permite el acceso a tus fotos (elige \"Permitir todo\" para que vea las capturas nuevas) y vuelve a tocar 📷.";
+            } else m = "Falta el permiso de fotos: abre WR Picks (la app) y toca 📷 una vez.";
+            try { js("window.WR_AUTO && window.WR_AUTO.resultado(" + JSONObject.quote(new JSONObject().put("error", m).toString()) + ")"); } catch (Exception e) { }
+            return;
+        }
+        new Thread(() -> {
+            String r = Captura.leer(ctx);
+            js("window.WR_AUTO && window.WR_AUTO.resultado(" + JSONObject.quote(r) + ")");
+        }).start();
+    }
 
     public void cerrar() {
         try { if (rec != null) rec.destroy(); } catch (Exception e) { }

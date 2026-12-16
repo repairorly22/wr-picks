@@ -974,6 +974,92 @@
     b.textContent = on ? "Quitar burbuja" : "Burbuja";
   }
 
+  // ---------- autollenar desde la captura que TÚ tomas (bans, picks y tu línea) ----------
+  // En la app: lee tu captura más reciente de la galería. En la web: eliges la imagen.
+  function avisar(t, ms) {
+    document.querySelectorAll(".toast.largo").forEach((x) => x.remove());
+    const d = document.createElement("div"); d.className = "toast largo"; d.textContent = t; document.body.appendChild(d);
+    setTimeout(() => d.remove(), ms || 4200);
+  }
+  const limpio = (t) => sinAc(t).replace(/[^a-z]/g, "");
+  const NOMLIMPIO = IDS.map((id) => [id, [...new Set([limpio(nom(id)), limpio(EST[id] && EST[id].n), limpio(id)].filter(Boolean))]]);
+  function lev(a, b) {
+    const f = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      let prev = f[0]; f[0] = i;
+      for (let j = 1; j <= b.length; j++) { const t = f[j]; f[j] = Math.min(f[j] + 1, f[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+    }
+    return f[b.length];
+  }
+  function porNombre(t) { // nombre leído en la captura → campeón (tolera 1-2 letras mal leídas)
+    const q = limpio(t); if (q.length < 3) return null;
+    let mejor = null, md = 9;
+    for (const [id, ns] of NOMLIMPIO) for (const n of ns) {
+      if (n === q) return id;
+      if (Math.abs(n.length - q.length) > 2) continue;
+      const d = lev(n, q); if (d < md) { md = d; mejor = id; }
+    }
+    return md <= (q.length >= 7 ? 2 : q.length >= 5 ? 1 : 0) ? mejor : null;
+  }
+  function aplicarLectura(r) {
+    const nd = nuevoDraft(); nd.linea = D.linea;
+    const campeon = (x) => (x.textos || []).map(porNombre).find(Boolean) || x.id || null;
+    const filas = r.ali.map((x, k) => ({ k, id: campeon(x), rol: x.rol }));
+    const fijas = {};
+    filas.forEach((f) => { if (f.rol) fijas[f.k] = f.rol; });
+    if (r.yo >= 0) {
+      if (filas[r.yo].rol) nd.linea = filas[r.yo].rol;
+      else if (!Object.values(fijas).includes(nd.linea)) fijas[r.yo] = nd.linea; // ya elegiste: sigues en tu línea de siempre
+    }
+    // los aliados que ya eligieron no muestran su línea: se reparte por lo que más se juega en cada una
+    const libres = LIN.filter((l) => !Object.values(fijas).includes(l)), sinL = filas.filter((f) => f.id && fijas[f.k] == null);
+    let mejor = null, mp = -1e9;
+    (function perm(k, usado, acc, sc) {
+      if (k === sinL.length) { if (sc > mp) { mp = sc; mejor = acc.slice(); } return; }
+      for (const l of libres) { if (usado.has(l)) continue; usado.add(l); acc.push(l); perm(k + 1, usado, acc, sc + Math.log(pr(sinL[k].id, l) + 0.05)); acc.pop(); usado.delete(l); }
+    })(0, new Set(), [], 0);
+    sinL.forEach((f, i) => { if (mejor && mejor[i]) fijas[f.k] = mejor[i]; });
+    if (r.yo >= 0 && fijas[r.yo]) nd.linea = fijas[r.yo];
+    const puestos = new Set();
+    filas.forEach((f) => { if (f.id && fijas[f.k] && !puestos.has(f.id)) { nd.ali[fijas[f.k]] = f.id; puestos.add(f.id); } });
+    nd.riv = r.riv.map((x) => { const id = campeon(x); if (!id || puestos.has(id)) return null; puestos.add(id); return id; });
+    nd.bans = [...new Set([...r.bansA, ...r.bansR].map((x) => x.id).filter((id) => id && !puestos.has(id)))];
+    const n = { b: nd.bans.length, a: Object.keys(nd.ali).length, r: nd.riv.filter(Boolean).length };
+    return { nd, n, yo: r.yo >= 0 };
+  }
+  function analizarCaptura(r) {
+    const b = $("#b-auto");
+    const fin = (t, ms) => { b.classList.remove("leyendo"); if (t) avisar(t, ms); };
+    if (!r || r.error) return fin((r && r.error) || "No pude leer la captura.", 5000);
+    const im = new Image();
+    im.onerror = () => fin("No pude abrir la captura.");
+    im.onload = () => {
+      window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: r.lineas || [] }).then((res) => {
+        const { nd, n, yo } = aplicarLectura(res);
+        if (!n.b && !n.a && !n.r && !yo) return fin("No reconocí el draft en tu última captura. Tómala en la selección de campeones, con los bans y las casillas a la vista.", 5500);
+        const l = D.linea; D = nd; P = { yo: null, rv: null }; guardar(); todo();
+        const viejo = r.edad > 900 ? ` (ojo: la captura es de hace ${Math.round(r.edad / 60)} min)` : "";
+        fin(`📷 ${n.b} bans · ${n.a} aliados · ${n.r} rivales · tú: ${LN[D.linea]}${D.linea !== l ? " (cambió)" : ""}${viejo}. Toca una casilla para corregir.`, 5500);
+      }).catch((e) => fin("Error al reconocer: " + (e && e.message ? e.message : e)));
+    };
+    im.src = r.img;
+  }
+  window.WR_AUTO = { resultado(txt) { let r = txt; if (typeof txt === "string") { try { r = JSON.parse(txt); } catch (e) { r = null; } } analizarCaptura(r); } };
+  const autoNativo = () => !!(AND() && typeof AND().leerCaptura === "function");
+  $("#b-auto").hidden = !!AND() && !autoNativo(); // APK anterior: no tiene cómo leer la galería
+  $("#b-auto").addEventListener("click", () => {
+    const b = $("#b-auto");
+    if (b.classList.contains("leyendo")) return;
+    if (autoNativo()) { b.classList.add("leyendo"); avisar("📷 Leyendo tu última captura…", 2500); try { AND().leerCaptura(); } catch (e) { analizarCaptura({ error: "No pude pedir la captura." }); } return; }
+    $("#auto-arch").value = ""; $("#auto-arch").click();
+  });
+  $("#auto-arch").addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    const rd = new FileReader(); $("#b-auto").classList.add("leyendo");
+    rd.onload = () => analizarCaptura({ img: rd.result, lineas: [] });
+    rd.readAsDataURL(f);
+  });
+
   // ---------- actualizaciones de la app (APK) ----------
   const REL = "https://github.com/repairorly22/wr-picks/releases/latest/download/";
   let verNueva = null;

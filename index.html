@@ -44,7 +44,9 @@
       <div id="modo" class="segmento"><button data-modo="solo">⚔ Solo queue</button><button data-modo="equipo">🛡 Equipo</button></div>
       <div class="fila-linea">
         <div id="mi-linea" class="lineas"></div>
+        <button id="b-auto" hidden title="Autollenar desde tu última captura">📷</button>
         <button id="b-nuevo">↺ Nuevo</button>
+        <input id="auto-arch" type="file" accept="image/*" hidden>
       </div>
       <p id="modo-ayuda" class="ayuda"></p>
     </div>
@@ -111,6 +113,7 @@
 <script src="data/habilidades10.js"></script>
 <script src="data/habilidades11.js"></script>
 <script src="data/meta.js"></script>
+<script src="src/captura.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>
