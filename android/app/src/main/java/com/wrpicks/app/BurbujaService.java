@@ -243,7 +243,7 @@ public class BurbujaService extends Service {
         letrero = new TextView(this);
         letrero.setTextColor(Color.parseColor("#e8e6e3"));
         letrero.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        letrero.setMaxLines(2);
+        letrero.setMaxLines(3);
         letrero.setEllipsize(android.text.TextUtils.TruncateAt.END);
         letrero.setPadding(dp(9), dp(5), dp(9), dp(5));
         GradientDrawable g = new GradientDrawable();
@@ -261,7 +261,7 @@ public class BurbujaService extends Service {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT);
         pl.gravity = Gravity.TOP | Gravity.START;
-        letrero.setMaxWidth(dp(230));
+        letrero.setMaxWidth(dp(250));
         letrero.setVisibility(View.GONE);
         wm.addView(letrero, pl);
         letrero.postDelayed(tic, 500);
@@ -287,7 +287,7 @@ public class BurbujaService extends Service {
     private void colocarLetrero() {
         if (letrero == null || pl == null) return;
         int ancho = anchoP(), alto = altoP();
-        letrero.measure(View.MeasureSpec.makeMeasureSpec(dp(230), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(alto, View.MeasureSpec.AT_MOST));
+        letrero.measure(View.MeasureSpec.makeMeasureSpec(dp(250), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(alto, View.MeasureSpec.AT_MOST));
         int w = letrero.getMeasuredWidth(), h = letrero.getMeasuredHeight();
         pl.x = pb.x + TAM / 2 < ancho / 2 ? pb.x + TAM + dp(5) : pb.x - w - dp(5);
         pl.x = entre(pl.x, 0, ancho - w);

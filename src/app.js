@@ -538,8 +538,8 @@
         <div class="barras">${barra(p.d, "Daño")}${barra(p.f, "Aguante")}${barra(p.e, "Control")}</div>
         <ul class="porque">${r.r.map((y) => `<li>${y}</li>`).join("")}</ul>
         <div class="datos">
-          ${x.obj ? fila("Build", esc(x.obj.slice(0, 3).join(" → "))) : ""}
-          ${x.sums ? fila("Hechizos", esc(x.sums.join(" + "))) : ""}
+          ${(() => { const ar = armado(r.id, l); if (!ar) return ""; return fila(ar.nuevos.size ? "Armado vs ellos" : "Armado", textoArmado(ar, true))
+            + fila("Hechizos", esc(ar.hech.join(" + ")) + (ar.cambio ? ` <span class="fuente">(${esc(ar.cambio)} por este equipo)</span>` : "")) + (ar.runas.length ? fila("Runas", esc(ar.runas.join(", "))) : ""); })()}
           ${sufre.length ? fila("Sufre vs", `<div class="chips-c">${sufre.map((m) => `<span class="mini-c">${img(m[0])}${esc(nom(m[0]))} <b class="pierde">${m[1]}%</b></span>`).join("")}</div>`) : ""}
         </div>
         <div class="rec-acc"><button class="principal" data-elegir="${r.id}">✔ Elegir</button><button data-plan-con="${r.id}">📋 Plan</button><button data-ficha="${r.id}">ℹ Ficha</button><button class="b-pool ${pool().has(r.id) ? "on" : ""}" data-pool="${r.id}" title="Es de mis campeones">${pool().has(r.id) ? "★" : "☆"}</button></div>
@@ -711,6 +711,24 @@
     return { items: items.slice(0, 4), sums, runas };
   }
 
+  // el armado completo recomendado contra ESTE equipo: botas según su daño, los objetos base y los de situación
+  const HECH = new Set(["Destello", "Prender", "Aplastar", "Fantasmal", "Limpiar", "Curar", "Teleportar", "Barrera"]);
+  function armado(id, l) {
+    const ly = META.c[id] && META.c[id].l[l]; if (!ly) return null;
+    const base = (ly.obj || []).slice(), a = rivales().length ? ajustes(id, l) : { items: [], sums: [], runas: [] };
+    const botas = a.items.map((x) => x[0]).find((n) => /^Botas/.test(n)) || null;
+    const extra = a.items.map((x) => x[0]).filter((n) => !/^Botas/.test(n) && !base.includes(n));
+    const items = (botas ? [botas] : []).concat(base, extra).slice(0, 6);
+    // hechizos: los de siempre, cambiando el segundo si un consejo lo pide
+    let hech = (ly.sums || ["Destello"]).slice(), cambio = null;
+    for (const t of a.sums) { const m = /<b>([^<]+)<\/b>/.exec(t); if (m && HECH.has(m[1]) && !hech.includes(m[1])) { cambio = m[1]; break; } }
+    if (cambio) { const i = hech.findIndex((x) => x !== "Destello"); hech[i >= 0 ? i : hech.length - 1] = cambio; }
+    const runas = (ly.runas || []).slice();
+    for (const t of a.runas) { const m = /<b>(Inquebrantable|Garras del inmortal)<\/b>/.exec(t); if (m && !runas.includes(m[1])) runas.push(m[1] + " (secundaria)"); }
+    return { items, nuevos: new Set([botas, ...extra].filter(Boolean)), hech, cambio, runas };
+  }
+  const textoArmado = (ar, html) => ar.items.map((n) => (ar.nuevos.has(n) ? (html ? `<b class="gana">${esc(n)}</b>` : n + "*") : html ? esc(n) : n)).join(" → ");
+
   // la tarjeta
   const GOPEN = { ench: !MINI, build: !MINI };
   const chipC = (id, txt, cls) => `<button class="mini-c ${cls || ""}" data-ficha="${id}">${img(id)}${esc(nom(id))}${txt ? ` <small>${txt}</small>` : ""}</button>`;
@@ -741,7 +759,9 @@
     }
     if (yo && rivales().length) {
       const a = ajustes(yo, D.linea);
+      const ar = armado(yo, D.linea);
       h.push(`<details class="g-sub" data-g="build" ${GOPEN.build ? "open" : ""}><summary>🛠 Build, hechizos y runas contra ellos</summary>`
+        + (ar ? `<div class="g-armado"><span class="etq">Tu armado</span> ${textoArmado(ar, true)}<div class="fuente">${esc(ar.hech.join(" + "))} · ${esc(ar.runas.join(", "))}${ar.nuevos.size ? " · en verde: por este equipo" : ""}</div></div>` : "")
         + (a.items.length ? `<ul class="g-items">${a.items.map(([n, p]) => `<li><b>${esc(n)}</b><span class="fuente">${p}</span></li>`).join("")}</ul>` : `<p class="fuente" style="margin:4px 0">Tu build de siempre sirve contra este equipo.</p>`)
         + `<ul class="porque">${a.sums.map((x) => `<li>${x}</li>`).join("")}${a.runas.map((x) => `<li>${x}</li>`).join("")}</ul></details>`);
     }
@@ -758,6 +778,21 @@
       const junto = f.length > 1 && f[0].length + f[1].length < 110 && !/^Tu momento/.test(f[1]); // "Le ganas (56%). Cómo pelearle." va junto
       if (f.length) out.push(`Vs ${nom(rv)}: ${f[0]}${junto ? " " + f[1] : ""}`);
       f.slice(junto ? 2 : 1).forEach((x) => out.push(x));
+    }
+    if (yo) {
+      const ar = armado(yo, D.linea);
+      if (ar) {
+        out.push(`Tu armado: ${ar.items.slice(0, 4).join(" → ")}${ar.items.length > 4 ? " → " + ar.items.slice(4).join(" → ") : ""}.`);
+        out.push(`Hechizos: ${ar.hech.join(" + ")}${ar.cambio ? ` (${ar.cambio} por este equipo)` : ""} · Runas: ${ar.runas.join(", ")}.`);
+      }
+    } else {
+      const recs = recomendar(D.linea, 3);
+      if (recs.length) {
+        const r0 = recs[0], pct = r0.d ? r0.d.wr : r0.x.wr, ar = armado(r0.id, D.linea);
+        out.push(`Pick recomendado: ${nom(r0.id)} (${pct}%${rv ? " vs " + nom(rv) : ""})${recs.length > 1 ? ". Otras: " + recs.slice(1).map((r) => nom(r.id)).join(", ") : ""}.`);
+        if (ar) out.push(`Armado de ${nom(r0.id)}: ${ar.items.join(" → ")}.`);
+        if (ar) out.push(`${nom(r0.id)}: ${ar.hech.join(" + ")} · Runas: ${ar.runas.join(", ")}.`);
+      }
     }
     const fo = focos(yo);
     if (fo) {
@@ -780,7 +815,7 @@
       if (lt.ellos) out.push(frases(lt.ellos)[0]);
       out.push("Temprano: " + lt.fases.t, "Medio juego: " + lt.fases.m, "Tarde: " + lt.fases.f);
     }
-    return out.filter(Boolean).map((x) => (x.length > 140 ? x.slice(0, 137) + "…" : x));
+    return out.filter(Boolean).map((x) => (x.length > 130 ? x.slice(0, 127) + "…" : x));
   }
   const letreroDisp = () => !!(AND() && typeof AND().letrero === "function");
   let letreroUlt = null;

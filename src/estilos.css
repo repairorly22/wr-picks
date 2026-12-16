@@ -338,3 +338,5 @@ body.mini .g-tuya, body.mini .g-eq p { font-size: 12px; }
 #bans .duda { position: relative; border-color: var(--oro, #c8aa6e); border-style: dashed; }
 #bans .duda img { opacity: .75; }
 #bans .duda b { position: absolute; right: -3px; top: -5px; font-size: 12px; line-height: 16px; width: 16px; height: 16px; border-radius: 50%; background: #c8aa6e; color: #111; }
+.g-armado { margin: 6px 0 4px; line-height: 1.45; }
+.g-armado .etq { margin-right: 4px; }
