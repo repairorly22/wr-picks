@@ -49,6 +49,7 @@ if SITIO.exists():
     shutil.rmtree(SITIO)
 (SITIO / "icons" / "campeones").mkdir(parents=True)
 (SITIO / "icons" / "obj").mkdir(parents=True)
+(SITIO / "icons" / "juego").mkdir(parents=True)
 # versión de la página: la app la compara con ver-web.txt y se recarga sola si hay una más nueva
 ver_web = hashlib.sha1(base.encode("utf-8")).hexdigest()[:10]
 (SITIO / "index.html").write_text(base.replace("__WEBVER__", ver_web), encoding="utf-8")
@@ -60,6 +61,8 @@ for p in iconos:
     shutil.copy(p, SITIO / "icons" / "campeones")
 for p in iconos_obj:
     shutil.copy(p, SITIO / "icons" / "obj")
+for p in sorted((RAIZ / "icons" / "juego").glob("*.jpg")):
+    shutil.copy(p, SITIO / "icons" / "juego")
 archivos = ["./", "index.html", "manifest.webmanifest"] + [
     p.relative_to(SITIO).as_posix() for p in sorted((SITIO / "icons").rglob("*.*"))]
 h = hashlib.sha1()

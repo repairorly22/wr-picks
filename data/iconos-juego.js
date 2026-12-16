@@ -1,0 +1,2 @@
+// Íconos tal como se ven en Wild Rift (sacados de capturas de la selección de campeones). Los bans usan este arte.
+window.ICONOS_JUEGO = ["aatrox", "akali", "ambessa", "annie", "aurelionsol", "aurora", "brand", "camille", "drmundo", "ekko", "fizz", "galio", "garen", "gwen", "jax", "jayce", "kassadin", "kayle", "lissandra", "malphite", "mordekaiser", "morgana", "orianna", "ornn", "pantheon", "reksai", "ryze", "sett", "swain", "syndra", "teemo", "twistedfate", "veigar", "vladimir", "volibear", "yasuo", "yone", "ziggs", "zoe"];

@@ -758,7 +758,13 @@
     $("#ali").innerHTML = LIN.map((l) => casilla(D.ali[l], l === D.linea ? "★ " + LC[l] + " · tú" : LN[l], `data-sel="ali:${l}"`, l === D.linea ? "yo" : "")).join("");
     const lr = lineasRivales();
     $("#riv").innerHTML = D.riv.map((id, i) => casilla(id, id ? `<span class="tag-l ${D.rivL[i] ? "fijo" : ""}" data-lrival="${i}">${LC[lr[i]] || "?"} ▾</span>` : "Rival " + (i + 1), `data-sel="riv:${i}"`)).join("");
-    $("#bans").innerHTML = Array.from({ length: 10 }, (_, i) => `<button class="${D.bans[i] ? "lleno" : ""}" data-sel="ban:${Math.min(i, D.bans.length)}">${D.bans[i] ? img(D.bans[i]) : "+"}</button>`).join("");
+    // los bans que la captura no reconoció se muestran recortados con "?": al tocarlos y elegir, la app aprende ese ícono
+    const dudas = (D.banDudas || []).slice(0, Math.max(0, 10 - D.bans.length));
+    $("#bans").innerHTML = Array.from({ length: 10 }, (_, i) => {
+      const j = i - D.bans.length;
+      if (j >= 0 && dudas[j]) return `<button class="duda" data-duda="${j}" title="¿Quién es? Toca y elígelo"><img class="img" src="${dudas[j]}" alt=""><b>?</b></button>`;
+      return `<button class="${D.bans[i] ? "lleno" : ""}" data-sel="ban:${Math.min(i, D.bans.length)}">${D.bans[i] ? img(D.bans[i]) : "+"}</button>`;
+    }).join("");
     // modo
     document.querySelectorAll("[data-modo]").forEach((b) => b.classList.toggle("on", b.dataset.modo === MODO));
     $("#modo-ayuda").textContent = MODO === "solo" ? "Solo queue: prioriza ganar tu línea y hacer daño para ganar por kills, sin dejar al equipo sin lo básico."
@@ -847,7 +853,13 @@
       quitarDeTodo(id);
       if (c.tipo === "ali") { D.ali[c.l] = id; contarUso("ali", c.l, id); if (c.l === D.linea) P.yo = null; }
       else if (c.tipo === "riv") { D.riv[c.i] = id; contarUso("riv", null, id); P.rv = null; }
-      else if (c.tipo === "ban") { D.bans[c.i] = id; D.bans = D.bans.filter(Boolean); }
+      else if (c.tipo === "ban") {
+        D.bans[c.i] = id; D.bans = D.bans.filter(Boolean);
+        if (c.duda != null && D.banDudas && D.banDudas[c.duda]) { // aprende el ícono del juego para la próxima vez
+          try { window.WR_CAPTURA.ensenar(id, D.banDudas[c.duda]); } catch (e) {}
+          D.banDudas.splice(c.duda, 1);
+        }
+      }
     }
     cerrarSelector(); guardar(); todo();
   }
@@ -923,6 +935,7 @@
       const otro = D.rivL.indexOf(sig); if (otro >= 0) D.rivL[otro] = null;
       D.rivL[i] = sig; guardar(); return todo();
     }
+    if ((b = q("[data-duda]"))) { abrirSelector({ tipo: "ban", i: D.bans.length, duda: +b.dataset.duda }); $("#sel-titulo").textContent = "¿Qué campeón es este ban?"; return; }
     if ((b = q("[data-sel]"))) { const [tipo, v] = b.dataset.sel.split(":"); return abrirSelector(tipo === "ali" ? { tipo, l: v } : { tipo, i: +v }); }
     if ((b = q("[data-linea]"))) { D.linea = b.dataset.linea; P = { yo: null, rv: null }; guardar(); return todo(); }
     if ((b = q("[data-elegir]"))) { SEL = { tipo: "ali", l: D.linea }; return poner(b.dataset.elegir); }
@@ -1035,6 +1048,7 @@
     nd.riv = rivs.map((id, k) => { id = id || (misma ? D.riv[k] : null); if (!id || puestos.has(id)) return null; puestos.add(id); return id; });
     nd.bans = [...new Set([...bans, ...(misma ? D.bans : [])])].filter((id) => !puestos.has(id));
     nd.cap = { t: Date.now(), roles, aliK, yoK };
+    nd.banDudas = [...r.bansA, ...r.bansR].filter((x) => !x.id && x.recorte).map((x) => x.recorte).slice(0, Math.max(0, 10 - nd.bans.length));
     const n = { b: nd.bans.length, a: Object.keys(nd.ali).length, r: nd.riv.filter(Boolean).length, nuevos: vistos.length, tapados: filas.filter((f) => f.tapado).length + r.riv.filter((x) => x.tapado).length };
     return { nd, n, yo: r.yo >= 0, misma };
   }
@@ -1046,7 +1060,7 @@
     const im = new Image();
     im.onerror = () => fin(auto ? "" : "No pude abrir la captura.");
     im.onload = () => {
-      window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: r.lineas || [], tapa: r.tapa || [] }).then((res) => {
+      window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: r.lineas || [], tapa: r.tapa || [], nombre: porNombre }).then((res) => {
         recargar(); // la app y la burbuja comparten el draft
         const { nd, n, yo, misma } = aplicarLectura(res);
         // una captura que no es del draft (en partida, el chat…) no toca nada

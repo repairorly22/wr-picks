@@ -6,14 +6,20 @@
   "use strict";
   const N = 20; // tamaño de la huella de cada imagen (20×20, solo el círculo central)
   const ZOOMS = [1, 0.86, 0.74, 0.64];
+  // medidas tomadas de capturas reales de un teléfono 20:9 (2576×1185)
+  const FILA = (k) => 0.187 + 0.1339 * k; // centro del retrato de cada fila
   const L = {
-    banA: [0.065, 0.1007, 0.1373, 0.173, 0.2088].map((x) => [x, 0.044, 0.0135]),
-    banR: [0.791, 0.827, 0.8636, 0.8993, 0.936].map((x) => [x, 0.044, 0.0135]),
-    ali: [0, 1, 2, 3, 4].map((k) => [0.108, 0.193 + 0.1333 * k, 0.024]),
-    riv: [0, 1, 2, 3, 4].map((k) => [0.922, 0.187 + 0.1333 * k, 0.0235]),
-    filaAli: [0, 1, 2, 3, 4].map((k) => 0.167 + 0.1333 * k), // altura del texto (línea o nombre) de cada aliado
-    filaRiv: [0, 1, 2, 3, 4].map((k) => 0.165 + 0.1333 * k),
+    banA: [0.0835, 0.12, 0.157, 0.194, 0.2305].map((x) => [x, 0.051, 0.0135]),
+    banR: [0.769, 0.8055, 0.8425, 0.8795, 0.916].map((x) => [x, 0.051, 0.0135]),
+    ali: [0, 1, 2, 3, 4].map((k) => [0.1285, FILA(k), 0.023]),
+    aliSin: 0.098, // tu retrato antes de elegir (sin hechizos) está más a la izquierda
+    riv: [0, 1, 2, 3, 4].map((k) => [0.9025, FILA(k), 0.023]),
+    insignia: [0.0435, 0.0075], // ícono de la línea bajo el retrato de cada aliado: bajada y radio
+    filtro: [0.4295, 0.4795, 0.5295, 0.5795, 0.6295].map((x) => [x, 0.1446, 0.0095]), // barra de filtros: Barón, Jungla, Central, Dragón, Soporte
+    filaAli: [0, 1, 2, 3, 4].map((k) => 0.1707 + 0.1339 * k), // altura del texto (nombre o línea) de cada aliado
+    filaRiv: [0, 1, 2, 3, 4].map((k) => 0.1685 + 0.1339 * k),
   };
+  const LINEAS = ["b", "j", "m", "a", "s"];
   const lienzo = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
   const chico = lienzo(N, N), cx2 = chico.getContext("2d", { willReadFrequently: true });
   const centro = (N - 1) / 2, MASK = [];
@@ -32,21 +38,76 @@
     for (let i = 0; i < v.length; i++) v[i] /= n;
     return v;
   }
+  // huella en grises (para los íconos de línea, que son blancos sobre fondo oscuro)
+  const NG = 16, chG = lienzo(NG, NG), cxG = chG.getContext("2d", { willReadFrequently: true }), MG = [];
+  for (let y = 0; y < NG; y++) for (let x = 0; x < NG; x++) if ((x - 7.5) ** 2 + (y - 7.5) ** 2 <= 7.5 ** 2 * 0.8) MG.push(y * NG + x);
+  function huellaG(src, cx, cy, r) {
+    cxG.clearRect(0, 0, NG, NG);
+    cxG.drawImage(src, cx - r, cy - r, 2 * r, 2 * r, 0, 0, NG, NG);
+    const d = cxG.getImageData(0, 0, NG, NG).data, v = new Float32Array(MG.length);
+    let m = 0, n = 0;
+    MG.forEach((p, i) => { v[i] = d[p * 4] * 0.3 + d[p * 4 + 1] * 0.59 + d[p * 4 + 2] * 0.11; m += v[i]; });
+    m /= v.length;
+    for (let i = 0; i < v.length; i++) { v[i] -= m; n += v[i] * v[i]; }
+    n = Math.sqrt(n) || 1;
+    for (let i = 0; i < v.length; i++) v[i] /= n;
+    return v;
+  }
   const parecido = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
 
-  // huellas de los 144 íconos (se calculan una vez)
-  let ICON = null;
-  function cargarIconos(ids, url) {
-    if (ICON) return Promise.resolve(ICON);
-    return Promise.all(ids.map((id) => new Promise((ok) => {
-      const im = new Image();
-      im.onload = () => {
-        const W = im.naturalWidth, out = ZOOMS.map((z) => { const s = W * z, o = (W - s) / 2; return huella(im, o, o, s, s); });
-        ok([id, out]);
-      };
-      im.onerror = () => ok([id, null]);
-      im.src = url(id);
-    }))).then((l) => (ICON = l.filter((x) => x[1])));
+  // huellas de los íconos (se calculan una vez): los de la app, los del juego y los que se aprenden de tus capturas
+  let ICON = null; // [[id, [huellas…]], …]
+  const APR = "wr2-iconos-juego";
+  const aprendidos = () => { try { return JSON.parse(localStorage.getItem(APR) || "{}"); } catch (e) { return {}; } };
+  const huellasDe = (im) => { const W = im.naturalWidth || im.width; return ZOOMS.map((z) => { const s = W * z, o = (W - s) / 2; return huella(im, o, o, s, s); }); };
+  const cargarImg = (src) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
+  function agregar(id, hs) { const e = ICON.find((x) => x[0] === id); if (e) e[1].push(...hs); else ICON.push([id, hs]); }
+  async function cargarIconos(ids, url) {
+    if (ICON) return ICON;
+    const base = await Promise.all(ids.map(async (id) => { const im = await cargarImg(url(id)); return im ? [id, huellasDe(im)] : null; }));
+    ICON = base.filter(Boolean);
+    const juego = (window.ICONOS_JUEGO || []).map((id) => [id, "icons/juego/" + id + ".jpg"]).concat(Object.entries(aprendidos()));
+    for (const [id, src] of juego) { const im = await cargarImg(src); if (im) agregar(id, huellasDe(im)); }
+    return ICON;
+  }
+
+  // lo que eliges para un ban con "?" queda aprendido
+  function ensenar(id, url) {
+    const g = aprendidos(); g[id] = url;
+    try { localStorage.setItem(APR, JSON.stringify(g)); } catch (e) { }
+    if (ICON) cargarImg(url).then((im) => { if (im) agregar(id, huellasDe(im)); });
+  }
+  // recorte de una casilla (para mostrar un ban no reconocido)
+  function recorte(img, fx, fy, fr) {
+    const W = img.width, H = img.height, c = lienzo(64, 64), r = fr * W;
+    c.getContext("2d").drawImage(img, fx * W - r, fy * H - r, 2 * r, 2 * r, 0, 0, 64, 64);
+    return c.toDataURL("image/jpeg", 0.85);
+  }
+
+  // aprende el arte del juego de la cuadrícula de campeones: cada casilla tiene su nombre escrito debajo
+  const GRID = { x: [0.3535, 0.426, 0.499, 0.572, 0.645], y: [0.2576, 0.424, 0.59, 0.7576], h: 0.0285, texto: 0.079 };
+  function aprender(img, lineas, nombre, tapado) {
+    if (!lineas.length || !nombre) return 0;
+    const W = img.width, H = img.height, guardados = aprendidos(), ya = new Set((window.ICONOS_JUEGO || []).concat(Object.keys(guardados)));
+    const c = lienzo(64, 64), x = c.getContext("2d", { willReadFrequently: true });
+    let n = 0;
+    for (const gy of GRID.y) for (const gx of GRID.x) {
+      if (tapado(gx, gy, GRID.h)) continue;
+      const ln = lineas.find((l) => Math.abs(l.x + l.w / 2 - gx) < 0.035 && Math.abs(l.y + l.h / 2 - (gy + GRID.texto)) < 0.02);
+      const id = ln && nombre(ln.t);
+      if (!id || ya.has(id)) continue;
+      const hw = GRID.h * W * 0.92;
+      x.drawImage(img, gx * W - hw, gy * H - hw, 2 * hw, 2 * hw, 0, 0, 64, 64);
+      // las casillas en gris (baneado o no disponible) no sirven
+      const d = x.getImageData(8, 8, 48, 48).data; let sat = 0;
+      for (let i = 0; i < d.length; i += 4) sat += Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]);
+      if (sat / (d.length / 4) < 25) continue;
+      const url = c.toDataURL("image/jpeg", 0.85);
+      guardados[id] = url; ya.add(id); n++;
+      agregar(id, huellasDe(c));
+    }
+    if (n) try { localStorage.setItem(APR, JSON.stringify(guardados)); } catch (e) { }
+    return n;
   }
 
   // compara un círculo de la captura con todos los íconos (prueba pequeños corrimientos y tamaños)
@@ -73,7 +134,7 @@
     x.drawImage(img, 0, 0);
     // tono del texto claro de cada fila (nombre o línea y "Jugador en…"): el tuyo es cálido (más rojo que azul), el resto azulado
     const W = img.width, H = img.height, res = L.filaAli.map((fy) => {
-      const d = x.getImageData(Math.round(0.15 * W), Math.round((fy + 0.025) * H), Math.round(0.1 * W), Math.round(0.045 * H)).data;
+      const d = x.getImageData(Math.round(0.13 * W), Math.round((fy - 0.015) * H), Math.round(0.12 * W), Math.round(0.065 * H)).data;
       let s = 0, n = 0;
       for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2]; if (r + g + b > 360) { s += r - b; n++; } }
       return n >= 5 ? s / n : -99;
@@ -98,7 +159,7 @@
       const filas = lado === "a" ? L.filaAli : L.filaRiv;
       let k = 0, dmin = 9;
       filas.forEach((fy, i) => { const dd = Math.abs(fy - cy); if (dd < dmin) { dmin = dd; k = i; } });
-      if (dmin > 0.05) continue;
+      if (dmin > 0.02) continue; // debajo va el nombre del jugador: no cuenta
       (lado === "a" ? ali : riv)[k].push(t.replace(/^[^A-Za-zÁÉÍÓÚÑ]+/, ""));
     }
     return { ali, riv };
@@ -113,21 +174,56 @@
       fx + fr > x - M && fx - fr < x + w + M && fy + fr * W / H > y - M && fy - fr * W / H < y + h + M);
     const lineas = (opc.lineas || []).filter((ln) => !tapado(ln.x + ln.w / 2, ln.y + ln.h / 2, 0));
     const t = textosPorFila(lineas);
+    const nuevos = aprender(img, lineas, opc.nombre, tapado);
     // se acepta solo si se parece bastante y le saca ventaja clara al segundo (las casillas vacías no se confunden)
-    const ok = (r) => (r.s >= UMBRAL && r.margen >= 0.1) || (r.s >= 0.85 && r.margen >= 0.05);
+    const ok = (r) => (r.s >= UMBRAL && r.margen >= 0.1) || (r.s >= 0.75 && r.margen >= 0.07) || (r.s >= 0.85 && r.margen >= 0.05);
     const nada = { id: null, s: 0, margen: 0, otros: [], tapado: true };
     const leer = (p) => { if (tapado(p[0], p[1], p[2])) return Object.assign({}, nada); const r = reconocer(img, p[0], p[1], p[2]); return ok(r) ? r : Object.assign(r, { id: null }); };
     // el retrato de tu equipo se corre a la derecha cuando ya eligió (aparecen sus hechizos): se prueban las dos posiciones
-    const leerAli = (p) => { if (tapado(p[0], p[1], p[2]) || tapado(0.2, L.filaAli[L.ali.indexOf(p)] + 0.03, 0.05)) return Object.assign({}, nada); const a = reconocer(img, p[0], p[1], p[2]), b = reconocer(img, 0.079, p[1], p[2]); const r = ok(a) || (!ok(b) && a.s >= b.s) ? a : b; return ok(r) ? r : Object.assign(r, { id: null }); };
+    const leerAli = (p) => { if (tapado(p[0], p[1], p[2]) || tapado(0.2, L.filaAli[L.ali.indexOf(p)] + 0.03, 0.05)) return Object.assign({}, nada); const a = reconocer(img, p[0], p[1], p[2]), b = reconocer(img, L.aliSin, p[1], p[2]); const r = ok(a) || (!ok(b) && a.s >= b.s) ? a : b; return ok(r) ? r : Object.assign(r, { id: null }); };
+    // línea de cada aliado por el ícono bajo su retrato, comparado con los íconos de la barra de filtros de la misma captura
+    const tpl = L.filtro.map((p, i) => (tapado(p[0], p[1], p[2]) ? null : [LINEAS[i], huellaG(img, p[0] * W, p[1] * H, p[2] * W)])).filter(Boolean);
+    const rolIcono = (fx, fy, fr) => {
+      if (!tpl.length || tapado(fx, fy, fr)) return null;
+      const sc = tpl.map(([l, h]) => {
+        let b = -1;
+        for (const dz of [1, 0.85, 1.15]) for (const dx of [0, -0.2, 0.2]) for (const dy of [0, -0.2, 0.2]) b = Math.max(b, parecido(h, huellaG(img, (fx + dx * fr) * W, fy * H + dy * fr * W, fr * dz * W)));
+        return [b, l];
+      }).sort((a, b) => b[0] - a[0]);
+      return sc[0][0] >= 0.55 && sc[0][0] - (sc[1] ? sc[1][0] : 0) >= 0.08 ? sc[0][1] : null;
+    };
+    // un ban no reconocido guarda su recorte si hay un campeón (no la casilla vacía, que es oscura y sin color)
+    const leerBan = (p) => {
+      const r = leer(p);
+      if (!r.id && !r.tapado) {
+        const url = recorte(img, p[0], p[1], p[2] * 0.95), im2 = lienzo(16, 16), x2 = im2.getContext("2d", { willReadFrequently: true });
+        x2.drawImage(img, (p[0] - p[2] * 0.6) * W, p[1] * H - p[2] * 0.6 * W, p[2] * 1.2 * W, p[2] * 1.2 * W, 0, 0, 16, 16);
+        const d = x2.getImageData(0, 0, 16, 16).data; let luz = 0, sat = 0;
+        for (let i = 0; i < d.length; i += 4) { luz += d[i] + d[i + 1] + d[i + 2]; sat += Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]); }
+        luz /= 256 * 3; sat /= 256;
+        r.luz = +luz.toFixed(1); r.sat = +sat.toFixed(1);
+        if (luz > 35 || sat > 30) r.recorte = url; // casilla vacía: muy oscura y gris
+      }
+      return r;
+    };
     const res = {
-      bansA: L.banA.map(leer), bansR: L.banR.map(leer),
-      ali: L.ali.map((p, k) => { const r = leerAli(p); r.textos = t.ali[k]; r.rol = t.ali[k].map(rolDe).find(Boolean) || null; return r; }),
+      bansA: L.banA.map(leerBan), bansR: L.banR.map(leerBan),
+      ali: L.ali.map((p, k) => {
+        // casilla aún sin elegir: muestra el ícono grande de su línea en vez de un campeón
+        const grande = tapado(p[0], p[1], p[2]) ? null : rolIcono(L.aliSin, p[1], 0.013);
+        const r = grande ? { id: null, s: 0, margen: 0, otros: [] } : leerAli(p); r.textos = t.ali[k];
+        // la línea: por el texto ("CARRIL CENTRAL"…), por el ícono bajo el retrato o por el ícono grande antes de elegir
+        r.rolTexto = t.ali[k].map(rolDe).find(Boolean) || null;
+        r.rolIcono = r.tapado ? null : grande || rolIcono(p[0], p[1] + L.insignia[0], L.insignia[1]);
+        r.rol = r.rolTexto || r.rolIcono;
+        return r;
+      }),
       riv: L.riv.map((p, k) => { const r = leer(p); r.textos = t.riv[k]; return r; }),
-      yo: -1, conTexto: !!(opc.lineas && opc.lineas.length),
+      yo: -1, conTexto: !!(opc.lineas && opc.lineas.length), aprendidos: nuevos,
     };
     res.yo = filaDorada(img, res.ali.map((x, k) => (x.tapado ? k : -1)).filter((k) => k >= 0));
     return res;
   }
 
-  window.WR_CAPTURA = { analizar, rolDe, L };
+  window.WR_CAPTURA = { analizar, rolDe, L, ensenar };
 })();

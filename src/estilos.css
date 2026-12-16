@@ -331,3 +331,8 @@ button.mini-c { color: var(--txt); }
 .sc.mio::after { content: "★"; position: absolute; top: 2px; right: 4px; font-size: 12px; color: var(--oro2); text-shadow: 0 1px 3px #000; }
 body.mini .g-fases { grid-template-columns: 1fr; }
 body.mini .g-tuya, body.mini .g-eq p { font-size: 12px; }
+
+/* ban de una captura que no se reconoció: su recorte con "?" (tocar y elegir para enseñarle a la app) */
+#bans .duda { position: relative; border-color: var(--oro, #c8aa6e); border-style: dashed; }
+#bans .duda img { opacity: .75; }
+#bans .duda b { position: absolute; right: -3px; top: -5px; font-size: 12px; line-height: 16px; width: 16px; height: 16px; border-radius: 50%; background: #c8aa6e; color: #111; }
