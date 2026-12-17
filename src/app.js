@@ -162,30 +162,57 @@
     return { pen: tot ? (mal / tot) * 4 : 0, peores };
   }
 
+  // ---------- simulador de duelos (motor propio: habilidades, objetos y runas de cada campeón, fase por fase) ----------
+  const SIM = () => window.RECO && window.RECO.matrizValida && window.RECO.matrizValida() ? window.RECO : null;
+  const simIds = (l) => { const R = SIM(); if (!R) return new Set(); R.setLinea(l); return new Set(R.ids(l)); };
+  function simContra(l, rival) { // {id: resultado del duelo simulado de id contra el rival}
+    const R = SIM(); if (!R || !rival) return {}; R.setLinea(l);
+    if (!R.ids(l).includes(rival)) return {};
+    const m = {}; for (const r of R.recomendar(rival)) m[r.a] = r; return m;
+  }
+  function simCiegas(l, us) { // a ciegas: media contra todos los de la línea y peso de sus peores duelos (sin los ya elegidos o baneados)
+    const R = SIM(); if (!R) return {}; R.setLinea(l);
+    const m = {}; for (const r of R.firstPick()) m[r.a] = r;
+    return m;
+  }
+  const queDuelo = (l) => (l === "s" ? "el duelo de soportes" : l === "j" ? "el cruce de junglas" : l === "a" ? "el duelo de tiradores" : "la línea");
+
   function recomendar(l, n, modo) {
     modo = modo || MODO;
     const yo = D.ali[l], us = usados(), rival = rivalEn(l), eq = analizar(aliadosSin(l)), en = analizar(rivales());
     const frec = (leer("wr2-frec", { ali: {} }).ali || {})[l] || {};
     const solo = modo === "solo", mios = pool();
-    const cands = Object.keys(META.c).filter((id) => { const x = META.c[id].l[l]; return x && x.pr >= 0.8 && (!us.has(id) || id === yo); });
+    const sids = simIds(l), vs = simContra(l, rival), ciegas = simCiegas(l, us);
+    const conSim = (id) => (rival && Object.keys(vs).length ? vs[id] : ciegas[id]);
+    const cands = Object.keys(META.c).filter((id) => { const x = META.c[id].l[l]; return x && (x.pr >= 0.8 || (sids.has(id) && x.pr >= 0.2)) && (!us.has(id) || id === yo); });
     const lista = cands.map((id) => {
-      const x = META.c[id].l[l], p = perfil(id), r = [], tags = [];
-      // fuerza en la partida (no solo en la línea): el winrate real del parche en Diamante+
-      let s = (x.wr - 50) * 0.9, d = null;
+      const x = META.c[id].l[l], p = perfil(id), r = [], tags = [], sm = conSim(id);
+      let s = 0, d = null, sim = null;
+      if (sm && rival && Object.keys(vs).length) {
+        // el motor manda: duelo simulado nivel 1 → 3 objetos (más peso a la fase de línea)
+        sim = sm.puntos; s += (sm.puntos - 50) * (solo ? 0.65 : 0.45) + sm.counter * 3;
+        r.push(`<b class="${sm.puntos >= 50 ? "gana" : "pierde"}">Simulación: ${sm.puntos >= 55 ? "gana" : sm.puntos >= 45 ? "parejo en" : "pierde"} ${queDuelo(l)} contra ${esc(nom(rival))} (${sm.puntos}/100)</b>`);
+        r.push(`<b>${esc(sm.estilo.tipo)}:</b> ${esc(sm.estilo.texto)}${sm.estilo.avisos.length ? " " + sm.estilo.avisos.map(esc).join(" ") : ""}`);
+        if (sm.counter > 0) r.push(`Counter conocido de ${esc(nom(rival))} en esta línea`);
+        if (sm.counter < 0) r.push(`<span class="pierde">${esc(nom(rival))} es counter conocido suyo</span>`);
+      } else if (sm && !rival) {
+        sim = sm.nota; s += (sm.nota - 50) * (solo ? 0.6 : 0.45);
+        const peores = sm.peores.filter((e) => !us.has(e)).slice(0, 3).map((e) => esc(nom(e)));
+        if (sm.peor5 < 38) { tags.push(["Counteable", "pierde"]); r.push(`<b class="pierde">A ciegas es arriesgado:</b> pierde claro contra ${peores.join(", ")}. Mejor elígelo cuando ya veas a tu rival`); }
+        else r.push(`Simulación a ciegas: gana ${sm.ganaA} de ${sids.size - 1} duelos de la línea${peores.length ? `; cuidado con ${peores.join(", ")}` : ""}`);
+      } else {
+        // campeón que el simulador no conoce todavía (sin habilidades cargadas): solo su fuerza general, con poco peso
+        s += (x.wr - 50) * 0.4;
+        r.push(`El simulador aún no tiene a ${esc(nom(id))}: se usa solo su fuerza general`);
+      }
       if (rival) {
         d = duelo(id, rival, l);
-        // sin partidas de este cruce el "estimado" solo repite la fuerza de cada uno: pesa poco
-        s += d.directo ? (d.wr - 50) * (solo ? 1.2 : 0.8) + (d.esp != null ? (d.wr - d.esp) * 0.4 : 0) : (d.wr - 50) * 0.3;
         if (esMiCounter(l, id, rival)) { s -= 6; r.push(`<b class="pierde">Marcaste que ${esc(nom(rival))} te hace counter con ${esc(nom(id))}</b>`); }
-        const cr = contraTi(id, rival, l); if (cr.length) { const g = cr.filter((z) => z.gano).length; s += (g - (cr.length - g)) * 1.2; r.push(`Tus partidas de ${esc(nom(id))} vs ${esc(nom(rival))}: ${g} ganadas, ${cr.length - g} perdidas`); }
-        const qu = l === "s" ? "el duelo de soportes" : l === "j" ? "el cruce de junglas" : l === "a" ? "el duelo de tiradores" : "la línea";
-        r.push(d.directo ? `<b class="${d.wr >= 50 ? "gana" : "pierde"}">${d.wr >= 50 ? "Gana" : "Pierde"} ${qu} contra ${esc(nom(rival))}: ${d.wr}%</b>${d.esp != null ? ` (esperado ${d.esp}%)` : ""}` : `Sin datos directos contra ${esc(nom(rival))}; por fuerza ≈ ${d.wr}%`);
+        const cr = contraTi(id, rival, l); if (cr.length) { const g = cr.filter((z) => z.gano).length; s += (g - (cr.length - g)) * 1.5; r.push(`Tus partidas de ${esc(nom(id))} vs ${esc(nom(rival))}: ${g} ganadas, ${cr.length - g} perdidas`); }
       } else {
-        const rc = riesgoCiegas(id, l, us);
-        s -= rc.pen * (solo ? 1 : 0.6);
-        const top = rc.peores.slice(0, 3).map(([e, w, , mio]) => esc(nom(e)) + (mio ? " (tú lo marcaste)" : ` (${w}%)`));
-        if (rc.pen >= 1.2) { tags.push(["Counteable", "pierde"]); r.push(`<b class="pierde">A ciegas es arriesgado:</b> ${top.join(", ")} le ganan y se juegan mucho. Mejor elígelo cuando ya veas a tu rival`); }
-        else r.push(top.length ? `A ciegas: cuidado con ${top.join(", ")}` : "Seguro a ciegas: lo que más se juega en tu línea no le gana claro");
+        // a ciegas: los rivales que TÚ marcaste como counter pesan como riesgo
+        const marcados = Object.keys(miCounters()).filter((k) => k.startsWith(l + ":" + id + ":")).map((k) => k.split(":")[2]).filter((e) => !us.has(e));
+        if (marcados.length) { s -= 1.5 * marcados.length; r.push(`<span class="pierde">Marcaste como counter suyo: ${marcados.map((e) => esc(nom(e))).join(", ")}</span>`); }
       }
       // línea del dragón: 2 contra 2 (estilo de soporte y pareja con el tirador)
       if (l === "s") {
@@ -220,13 +247,13 @@
         if (eq.faltaTipo === p.t) { s += solo ? 1.4 : 1.8; tags.push([p.t === "m" ? "AP" : "AD", "gana"]); r.push(`Tu equipo necesita daño ${p.t === "m" ? "mágico" : "físico"}`); }
         else { s -= 1.2; r.push(`Tu equipo ya va cargado de daño ${p.t === "m" ? "mágico" : "físico"}`); }
       }
-      r.push(`Parche: tier ${esc(x.t)}, ${x.wr}% de victorias en ${LN[l]} (${x.pr}% lo eligen)`);
+      r.push(`<span class="fuente">Referencia (estadísticas del servidor chino, no cuentan en la nota): tier ${esc(x.t)}, ${x.wr}% en ${LN[l]}${d && d.directo ? `, ${d.wr}% contra ${esc(nom(rival))}` : ""}</span>`);
       if (mios.has(id)) { s += 4; tags.unshift(["★ Tuyo", "gana"]); }
       else if (frec[id]) { s += Math.min(1.5, frec[id] * 0.25); tags.push(["Lo juegas", ""]); }
       // tus resultados con él en esta línea pesan más que cualquier estadística general
       const pe = personal(id, l);
-      if (pe.n) { s += (pe.wr - 50) * 0.15 * Math.min(1, pe.n / 3); tags.unshift([`Tú ${pe.g}-${pe.p}`, pe.g >= pe.p ? "gana" : "pierde"]); r.unshift(`Tus partidas con ${esc(nom(id))} en ${LN[l]}: ${pe.g} ganadas, ${pe.p} perdidas`); }
-      return { id, s, r, x, d, tags, p };
+      if (pe.n) { s += (pe.wr - 50) * 0.2 * Math.min(1, pe.n / 3); tags.unshift([`Tú ${pe.g}-${pe.p}`, pe.g >= pe.p ? "gana" : "pierde"]); r.unshift(`Tus partidas con ${esc(nom(id))} en ${LN[l]}: ${pe.g} ganadas, ${pe.p} perdidas`); }
+      return { id, s, r, x, d, tags, p, sim, sm, sc: ciegas[id] };
     }).sort((a, b) => b.s - a.s);
     // en solo queue, entre los 3 primeros siempre va uno que cargue partidas (mucho daño), si está cerca
     if ((modo || MODO) === "solo" && l !== "s" && lista.length > 3) {
@@ -565,21 +592,21 @@
   // ---------- tarjeta de recomendación ----------
   const barra = (v, et) => `<div class="barra"><span>${et}</span><i><b style="width:${Math.round(Math.min(3, v) / 3 * 100)}%"></b></i></div>`;
   function tarjetaRec(r, i, rival) {
-    const x = r.x, p = r.p, l = D.linea, pct = r.d ? r.d.wr : x.wr;
-    const sufre = (x.dif || []).filter((m) => m[0] !== rival && m[1] < 49.5).slice(0, 3);
+    const x = r.x, p = r.p, l = D.linea, pct = r.sim != null ? r.sim : r.d ? r.d.wr : x.wr, unidad = r.sim != null ? "" : "%";
+    const sufre = r.sc && r.sc.peores ? r.sc.peores.filter((e) => e !== rival).slice(0, 3).map((e) => [e, null]) : (x.dif || []).filter((m) => m[0] !== rival && m[1] < 49.5).slice(0, 3);
     const tipo = p.t === "m" ? "mágico" : p.t === "f" ? "físico" : "mixto";
     const fila = (et, cont) => `<span class="etq">${et}</span><div>${cont}</div>`;
     return `<details class="rec ${i === 0 ? "top" : ""}">
       <summary>${img(r.id, "g")}<div class="rec-nom"><div class="n"><span>${i === 0 ? "★ " : ""}${esc(nom(r.id))}</span>${tierTag(x.t)}</div>
           <div class="cls">${esc(p.clase)} · ${tipo} · ${p.melee ? "melee" : "a distancia"}</div>
           ${r.tags.length ? `<div class="tags">${r.tags.slice(0, 3).map(([t, c]) => `<span class="tag ${c}">${t}</span>`).join("")}</div>` : ""}</div>
-        <div class="rec-pct ${pct >= 50 ? "gana" : "pierde"}"><b>${pct}%</b><span>${r.d ? "vs " + esc(nom(rival)) : LN[l]}</span></div><span class="flecha">▼</span></summary>
+        <div class="rec-pct ${pct >= 50 ? "gana" : "pierde"}"><b>${pct}${unidad}</b><span>${r.sim != null ? (rival ? "sim. vs " + esc(nom(rival)) : "sim. a ciegas") : r.d ? "vs " + esc(nom(rival)) : LN[l]}</span></div><span class="flecha">▼</span></summary>
       <div class="rec-cuerpo">
         <div class="barras">${barra(p.d, "Daño")}${barra(p.f, "Aguante")}${barra(p.e, "Control")}</div>
         <ul class="porque">${r.r.map((y) => `<li>${y}</li>`).join("")}</ul>
         ${(() => { const ar = armado(r.id, l); return ar ? bloqueBuild(ar, r.id, null) : ""; })()}
         <div class="datos">
-          ${sufre.length ? fila("Sufre vs", `<div class="chips-c">${sufre.map((m) => `<span class="mini-c">${img(m[0])}${esc(nom(m[0]))} <b class="pierde">${m[1]}%</b></span>`).join("")}</div>`) : ""}
+          ${sufre.length ? fila("Sufre vs", `<div class="chips-c">${sufre.map((m) => `<span class="mini-c">${img(m[0])}${esc(nom(m[0]))}${m[1] != null ? ` <b class="pierde">${m[1]}%</b>` : ""}</span>`).join("")}</div>`) : ""}
         </div>
         <div class="rec-acc"><button class="principal" data-elegir="${r.id}">✔ Elegir</button><button data-plan-con="${r.id}">📋 Plan</button><button data-ficha="${r.id}">ℹ Ficha</button><button class="b-pool ${pool().has(r.id) ? "on" : ""}" data-pool="${r.id}" title="Es de mis campeones">${pool().has(r.id) ? "★" : "☆"}</button></div>
       </div>
