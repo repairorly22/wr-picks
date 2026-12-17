@@ -20,7 +20,7 @@
   // ver: súbela cada vez que cambie la lógica del motor (invalida la matriz precalculada)
   const BOTAS = new Set(["Plated Steelcaps", "Mercury's Treads", "Boots of Mana", "Ionian Boots of Lucidity", "Gluttonous Greaves",
     "Berserker's Greaves", "Boots of Dynamism", "Boots of Swiftness"]);
-  const CFG = { ver: 8, dt: 0.05, tAllIn: 10, tTrade: 3.5, acierto: 0.7, kite: 0.55, critDmg: 1.75 };
+  const CFG = { ver: 9, dt: 0.05, tAllIn: 10, tTrade: 3.5, acierto: 0.7, kite: 0.55, critDmg: 1.75 };
 
   // ---------- utilidades de valores ----------
   function lvVal(x, nivel) {
@@ -129,6 +129,10 @@
     f.ru = runasDe(id);
     runasStats(f, nObjs);
     f.apBase = f.st.ap; f.runaAD = 0;
+    // temperamento para las decisiones del duelo: los agresivos se la juegan con Destello cuando se
+    // frustran; los pacientes guardan sus habilidades clave y solo entran con Destello si matan
+    const est = estiloDefecto(id);
+    f.temple = est === "agresivo" || est === "intercambios" || est === "presion" ? "agresivo" : "paciente";
     return f;
   }
 
@@ -601,7 +605,7 @@
     const fallo = f.cc.ciego > t || buffTiene(e, t, "esquivaAA") || buffTiene(e, t, "bloqueaAA") || inmune(e, t) ||
       (!f.st.melee && buffTiene(e, t, "bloqueaProy"));
     const aaN = f.aaNext; f.aaNext = null;
-    if (fallo) return;
+    if (fallo) { if (sim.modo === "allin") frustrar(sim, f, 0.2, f.cc.ciego > t ? "cegado" : "no le pega"); return; }
     const mult = (P.autoMult ? lvVal(P.autoMult, f.nivel) : 1) * (1 + Math.min(1, f.st.crit + buffSum(f, t, "crit")) * (CFG.critDmg + (tiene(f, "Infinity Edge") ? 0.35 : 0) - 1));
     danar(sim, f, e, "f", ad(f) * mult, "aa");
     efectosOnhit(sim, f, e, aaN);
@@ -788,6 +792,7 @@
     p -= Math.max(0, velMov(e, t) - 340) / 600;
     if (tieneDashListo(e)) p -= 0.12;
     if (sim.d > 700) p -= 0.1; else if (sim.d < 300) p += 0.1;
+    if ((f.cont.frus || 0) >= 1.5) p -= 0.05; // frustrado: lanza con prisa
     return Math.max(0.3, Math.min(1, p));
   }
   // huida: con poca vida y en clara desventaja, el campeón usa Destello, desplazamientos y
@@ -795,7 +800,9 @@
   function decideHuir(sim, f, e, t) {
     if (sim.modo !== "allin" || f.zombi || f.huye) return;
     const pf = f.hp / f.maxHp, pe = e.hp / e.maxHp;
-    if (pf < (f.huirPf || 0.3) && pe - pf > 0.3) f.huye = true;
+    let um = f.huirPf || 0.3;
+    if ((f.cont.frus || 0) >= 1.5 && f.temple === "agresivo") um *= 0.6; // tilteado: no se retira a tiempo
+    if (pf < um && pe - pf > 0.3) f.huye = true;
   }
   // En la línea se gasta primero lo más barato (desplazamientos, Fantasmal) y el Destello solo si el
   // rival sigue encima; en el duelo de 10 s se usa el Destello en cuanto toca huir.
@@ -835,8 +842,9 @@
       // acumulador por habilidad: cada una acierta ~70% de forma independiente
       const kk = "ss" + k;
       f.cont[kk] = (f.cont[kk] == null ? 0.5 : f.cont[kk]) + acierto(sim, f, e, t);
-      if (f.cont[kk] < 1) return;
+      if (f.cont[kk] < 1) { frustrar(sim, f, 0.35, "falla " + k); return; }
       f.cont[kk] -= 1;
+      f.cont.frus = Math.max(0, (f.cont.frus || 0) - 0.15);
     }
     if (inmune(e, t)) return;
     if (e.cont.escHech && (ab.d || ab.cc)) { e.cont.escHech = false; return; }
@@ -926,6 +934,82 @@
     if (sim.log) sim.log.push([+t.toFixed(2), f.id, "MEGA", "", 0, Math.round(sim.d), f === sim.A ? "A" : "B"]);
     if (sim.evento) sim.evento(f, "se transforma en Mega Gnar", "mega");
   }
+  // ---------- conciencia: frustración, combo adaptable y Destello para entrar ----------
+  function frustrar(sim, f, v, txt) {
+    const antes = f.cont.frus || 0;
+    f.cont.frus = Math.min(3, antes + v);
+    if (antes < 1 && f.cont.frus >= 1 && sim.log) sim.log.push([+sim.t.toFixed(2), f.id, "FRUSTRADO (" + txt + ")", "", 0, Math.round(sim.d), f === sim.A ? "A" : "B"]);
+  }
+  // Daño que puede meter ahora mismo con lo que tiene listo (habilidades, 3 básicos e Ignición)
+  function burst(sim, f, e, t) {
+    let v = 0;
+    for (const k of ["Q", "W", "E", "R"]) {
+      const ab = f.h[k];
+      if (!ab || !ab.d || rangoHab(f, k) <= 0 || f.cds[k] > 0.3) continue;
+      if (k === "R" && f.h.esp === "gnar" && !f.mega) continue;
+      const rank = rangoHab(f, k);
+      let x = estimar(f, e, ab, rank) * (ab.veces || 1);
+      if (ab.ticks) x *= rk(lvVal(ab.ticks.n, f.nivel), rank, f.nivel);
+      if (ab.ss) x *= acierto(sim, f, e, t);
+      v += x;
+    }
+    v += 3 * mitigar(f, e, "f", ad(f), t);
+    if (sumListo(f, "Ignite", t)) v += lerpN(72, 380, f.nivel);
+    return v;
+  }
+  function escudoDe(e, t) { let s = 0; for (const x of e.escudos) if (x.hasta > t) s += x.v; return s; }
+  // Alcance desde el que ya puede empezar el combo (básico o la habilidad de daño lista con más alcance)
+  function alcanceUtil(f, t) {
+    let r = alcance(f, t);
+    for (const k of ["Q", "W", "E", "R"]) {
+      const ab = f.h[k];
+      if (!ab || !(ab.d || ab.cc) || rangoHab(f, k) <= 0 || f.cds[k] > 0) continue;
+      if (k === "R" && f.h.esp === "gnar" && !f.mega) continue;
+      const u = ab.usar || "inicio";
+      if (u !== "inicio" && u !== "gap" && u !== "vsRango") continue;
+      r = Math.max(r, (ab.rango || 0) + (ab.dash && !ab.rango ? ab.dash : 0));
+    }
+    return r;
+  }
+  // Destello hacia delante en el all-in: si con lo que tiene listo lo mata, para rematar al que huye,
+  // o (agresivo y frustrado porque le kitean o falla) para forzar la pelea si va igual o mejor de vida
+  function entrarFlash(sim, f, e, t) {
+    if (sim.linea || sim.modo !== "allin" || f.huye || !sumListo(f, "Flash", t)) return false;
+    if (f.lock > t || f.cc.raiz > t || f.cc.duro > t) return false;
+    const hueco = sim.d - alcanceUtil(f, t);
+    if (hueco <= 30 || hueco > 400) return false;
+    const pf = f.hp / f.maxHp, pe = e.hp / e.maxHp, frus = f.cont.frus || 0;
+    let motivo = null;
+    if (burst(sim, f, e, t) >= e.hp + escudoDe(e, t)) motivo = "lo mata";
+    else if (e.huye && pe < 0.4) motivo = "rematar";
+    else if (f.temple === "agresivo" && frus >= 1 && pf >= pe - 0.05) motivo = "frustrado";
+    if (!motivo) return false;
+    sumUsar(sim, f, "Flash", t);
+    sim.d = Math.max(100, sim.d - 400);
+    f.cont.flashIn = true;
+    if (sim.log) sim.log.push([+t.toFixed(2), f.id, "ENTRA Destello (" + motivo + ")", "", 0, Math.round(sim.d), f === sim.A ? "A" : "B"]);
+    return true;
+  }
+  // Orden del combo según la situación: con el rival inmovilizado, primero lo esquivable;
+  // si huye, primero lo que lo frena o lo alcanza
+  function ordenCombo(sim, f, e, t) {
+    const base = f.h.combo || ["Q", "W", "E", "R"];
+    const atado = e.cc.duro > t + 0.25 || e.cc.raiz > t + 0.25 || e.cc.aire > t + 0.2;
+    if (!atado && !e.huye) return base;
+    const pr = (k) => { const ab = f.h[k]; if (!ab) return 2; return atado ? (ab.ss && ab.d ? 0 : 1) : (ab.cc || ab.dash ? 0 : 1); };
+    return base.slice().sort((a, b) => pr(a) - pr(b));
+  }
+  // Guardar el control esquivable mientras el rival tenga su desplazamiento listo; el paciente
+  // aguanta más y el frustrado ya no espera
+  function esperar(sim, f, e, t, k) {
+    const ab = f.h[k];
+    if (!ab || !ab.ss || !ab.cc || e.huye || sim.d < 250) return false;
+    const kk = "esp" + k;
+    if (!tieneDashListo(e) || (f.cont.frus || 0) >= 1.5) { f.cont[kk] = 0; return false; }
+    if (!f.cont[kk]) f.cont[kk] = t;
+    return t - f.cont[kk] < (f.temple === "paciente" ? 2.5 : 1.2);
+  }
+
   // Antes de huir, el que tiene la definitiva lista y al rival a tiro la lanza (p. ej. la R de Darius)
   function descarga(sim, f, e, t) {
     if (f.cont.descarga) return;
@@ -1051,17 +1135,23 @@
       if (!(f.cc.raiz > t)) return -velMov(f, t) * dt;
       return 0;
     }
+    if (f.cont.frus) f.cont.frus = Math.max(0, f.cont.frus - 0.05 * dt);
     if ((!o || o.objetos !== false) && objActivo(sim, f, e, t)) return 0;
+    if (entrarFlash(sim, f, e, t)) return 0;
     if (!(f.cc.silencio > t)) {
-      for (const k of f.h.combo || ["Q", "W", "E", "R"]) {
-        if ((!o || !o.lanzar || o.lanzar(k)) && puedeLanzar(sim, f, e, k)) { lanzar(sim, f, e, k); if (o) o.lanzo = k; return 0; }
+      for (const k of ordenCombo(sim, f, e, t)) {
+        if ((!o || !o.lanzar || o.lanzar(k)) && puedeLanzar(sim, f, e, k) && !esperar(sim, f, e, t, k)) { lanzar(sim, f, e, k); if (o) o.lanzo = k; return 0; }
       }
     }
     const rAA = rng + (f.aaNext ? 50 : 0);
     if ((!o || o.atacar !== false) && sim.d <= rAA + 5 && f.atkT <= 0 && f.noAA <= t) { basico(sim, f, e); if (o) o.ataco = true; return 0; }
     if (f.cc.raiz > t) return 0;
     const ms = velMov(f, t);
-    if (sim.d > rng) return !o || o.acercar !== false ? ms * dt : null;
+    if (sim.d > rng) {
+      // persigue sin llegar (le kitean o se aleja): se va frustrando
+      if (sim.modo === "allin" && !e.huye && !f.huye && t - f.ultimoAtq > 1.5) frustrar(sim, f, 0.3 * dt, "le kitean");
+      return !o || o.acercar !== false ? ms * dt : null;
+    }
     const kiter = rng > alcance(e, t) + 50;
     const libre = t - f.ultimoAtq > 0.3 / velAtaque(f, e, t);
     if (kiter && libre && sim.d < rng - 10) return -ms * dt * CFG.kite;
