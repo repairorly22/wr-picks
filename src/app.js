@@ -1228,7 +1228,7 @@
     }
     return f[b.length];
   }
-  function porNombre(t) { // nombre leído en la captura → campeón (tolera 1-2 letras mal leídas)
+  function porNombre(t, sinPrefijo) { // nombre leído en la captura → campeón (tolera 1-2 letras mal leídas)
     const q = limpio(t); if (q.length < 2) return null; // Vi tiene 2 letras
     let mejor = null, md = 9;
     for (const [id, ns] of NOMLIMPIO) for (const n of ns) {
@@ -1236,7 +1236,10 @@
       if (Math.abs(n.length - q.length) > 2) continue;
       const d = lev(n, q); if (d < md) { md = d; mejor = id; }
     }
-    return md <= (q.length >= 7 ? 2 : q.length >= 5 ? 1 : 0) ? mejor : null;
+    if (md <= (q.length >= 7 ? 2 : q.length >= 5 ? 1 : 0)) return mejor;
+    // a veces el juego pone un emblema delante del nombre (maestría) y se lee como letras sueltas: "ECAITLYN"
+    if (!sinPrefijo && q.length >= 5) for (let i = 1; i <= 3 && q.length - i >= 3; i++) { const r = porNombre(q.slice(i), true); if (r) return r; }
+    return null;
   }
   // Cada captura de la MISMA partida completa el draft (no lo borra): lo que no se ve o está tapado se conserva,
   // y la línea de cada fila se recuerda de capturas anteriores (al elegir, el juego cambia la línea por el nombre).
@@ -1253,10 +1256,12 @@
     avisar(gano ? "✔ Anotado: ganaste con " + nom(pt.yo) : "✖ Anotado: perdiste con " + nom(pt.yo), 1800);
   }
   function aplicarLectura(r) {
-    const campeon = (x) => (x.textos || []).map(porNombre).find(Boolean) || x.id || null;
+    const campeon = (x) => (x.textos || []).map((t) => porNombre(t)).find(Boolean) || x.id || null;
     const mano = Object.assign({}, D.mano || {}), quitados = new Set(D.quitados || []);
     // casilla vacía: el juego escribe la línea ("CARRIL CENTRAL") hasta que eliges; al elegir la cambia por el nombre del campeón
-    const vacia = (x) => !(x.textos || []).map(porNombre).some(Boolean) && (!!x.vacio || (!!x.rolTexto && (!x.id || x.s < 0.85)));
+    // si en la fila hay un texto que no es la línea, el juego ya puso el nombre del campeón (aunque se lea mal por el emblema)
+    const conNombre = (x) => (x.textos || []).some((t) => !WR_CAPTURA.rolDe(t) && limpio(t).length >= 3);
+    const vacia = (x) => !(x.textos || []).map((t) => porNombre(t)).some(Boolean) && (!!x.vacio || (!!x.rolTexto && !conNombre(x) && (!x.id || x.s < 0.85)));
     const filas = r.ali.map((x, k) => { const v = vacia(x); let id = v ? null : campeon(x); if (quitados.has(id)) id = null; return { k, id, rol: x.rol, tapado: x.tapado, vacia: v }; });
     const rivs = r.riv.map(campeon), bans = [...r.bansA, ...r.bansR].map((x) => x.id).filter(Boolean);
     const vistos = [...filas.map((f) => f.id), ...rivs, ...bans].filter(Boolean);
