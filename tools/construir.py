@@ -66,7 +66,7 @@ for p in iconos:
     shutil.copy(p, SITIO / "icons" / "campeones")
 for p in iconos_obj:
     shutil.copy(p, SITIO / "icons" / "obj")
-for p in sorted((RAIZ / "icons" / "juego").glob("*.jpg")):
+for p in sorted([*(RAIZ / "icons" / "juego").glob("*.jpg"), *(RAIZ / "icons" / "juego").glob("*.png")]):
     shutil.copy(p, SITIO / "icons" / "juego")
 archivos = ["./", "index.html", "manifest.webmanifest"] + [
     p.relative_to(SITIO).as_posix() for p in sorted((SITIO / "icons").rglob("*.*"))]

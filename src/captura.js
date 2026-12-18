@@ -67,6 +67,19 @@ const ZOOMS = [1.15, 1, 0.9, 0.8, 0.7];
   let FALTAN = [];
   // casilla de tu equipo aún sin elegir (el emblema de la línea en un círculo azul): antes se confundía con Jhin, que es oscuro y sin color
   const VACIO = "_vacio", VACIOS = [0, 1, 2, 3, 4, 5, 6, 7];
+  // modelos fijos de los íconos de línea (el emblema chico bajo el retrato "c" y el grande de la casilla sin elegir "g"),
+  // sacados de capturas reales: así la línea se lee aunque el letrero o la burbuja tapen la barra de filtros
+  const MODLIN = { b: ["c0", "c1", "c2", "g0", "g1"], j: ["c0", "c1", "c2", "g0", "g1", "g2"], m: ["c0", "c1", "g0", "g1", "g2"], a: ["c0", "c1", "c2", "g0"], s: ["c0", "c1", "c2", "g0"] };
+  let LINMOD = null; // [[línea, huella], …]
+  async function cargarLineas() {
+    if (LINMOD && LINMOD.length) return LINMOD;
+    const res = [];
+    await Promise.all(Object.entries(MODLIN).flatMap(([l, vs]) => vs.map(async (v) => {
+      const im = await cargarConReintento("icons/juego/_linea_" + l + v + ".png");
+      if (im) res.push([l, huellaG(im, 16, 16, 16)]);
+    })));
+    LINMOD = res; return res;
+  }
   const cargarConReintento = async (src) => { for (let i = 0; i < 3; i++) { const im = await cargarImg(src); if (im) return im; await new Promise((ok) => setTimeout(ok, 300 * (i + 1))); } return null; };
   async function enTandas(lista, n, fn) { for (let i = 0; i < lista.length; i += n) await Promise.all(lista.slice(i, i + n).map(fn)); }
   async function cargarIconos(ids, url) {
@@ -181,6 +194,7 @@ const ZOOMS = [1.15, 1, 0.9, 0.8, 0.7];
   const UMBRAL = 0.65; // parecido mínimo para aceptar un campeón por la imagen
   async function analizar(img, opc) {
     await cargarIconos(opc.ids, opc.url);
+    const modelos = await cargarLineas();
     const W = img.width, H = img.height, M = 0.012;
     // casillas que tapaba la burbuja (o el panel): no se leen y se conserva lo que ya había
     const tapado = (fx, fy, fr) => (opc.tapa || []).some(([x, y, w, h]) =>
@@ -197,14 +211,14 @@ const ZOOMS = [1.15, 1, 0.9, 0.8, 0.7];
       if ([a, b].some((x) => x.id === VACIO && x.s >= 0.7)) return { id: null, s: 0, margen: 0, otros: [], vacio: true };
       const r = ok(a) || (!ok(b) && a.s >= b.s) ? a : b; return ok(r) ? r : Object.assign(r, { id: null }); };
     // línea de cada aliado por el ícono bajo su retrato, comparado con los íconos de la barra de filtros de la misma captura
-    const tpl = L.filtro.map((p, i) => (tapado(p[0], p[1], p[2]) ? null : [LINEAS[i], huellaG(img, p[0] * W, p[1] * H, p[2] * W)])).filter(Boolean);
+    const tpl = L.filtro.map((p, i) => (tapado(p[0], p[1], p[2]) ? null : [LINEAS[i], huellaG(img, p[0] * W, p[1] * H, p[2] * W)])).filter(Boolean).concat(modelos);
     const rolIcono = (fx, fy, fr) => {
       if (!tpl.length || tapado(fx, fy, fr)) return null;
-      const sc = tpl.map(([l, h]) => {
-        let b = -1;
-        for (const dz of [1, 0.85, 1.15]) for (const dx of [0, -0.2, 0.2]) for (const dy of [0, -0.2, 0.2]) b = Math.max(b, parecido(h, huellaG(img, (fx + dx * fr) * W, fy * H + dy * fr * W, fr * dz * W)));
-        return [b, l];
-      }).sort((a, b) => b[0] - a[0]);
+      const cs = [];
+      for (const dz of [1, 0.85, 1.15]) for (const dx of [0, -0.2, 0.2]) for (const dy of [0, -0.2, 0.2]) cs.push(huellaG(img, (fx + dx * fr) * W, fy * H + dy * fr * W, fr * dz * W));
+      const mej = {}; // el mejor parecido de cada línea entre todos sus modelos
+      for (const [l, h] of tpl) for (const c of cs) { const v = parecido(h, c); if (!(mej[l] >= v)) mej[l] = v; }
+      const sc = Object.entries(mej).map(([l, v]) => [v, l]).sort((a, b) => b[0] - a[0]);
       return sc[0][0] >= 0.55 && sc[0][0] - (sc[1] ? sc[1][0] : 0) >= 0.08 ? sc[0][1] : null;
     };
     // un ban no reconocido guarda su recorte si hay un campeón (no la casilla vacía, que es oscura y sin color)
