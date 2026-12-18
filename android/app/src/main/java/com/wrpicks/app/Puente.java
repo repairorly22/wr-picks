@@ -56,7 +56,38 @@ public class Puente {
         this.ctx = ctx;
         this.web = web;
         this.act = act;
+        synchronized (TODOS) { TODOS.add(new java.lang.ref.WeakReference<>(this)); }
     }
+
+    // todas las webs abiertas (la app y el panel de la burbuja), para avisos que van a las dos
+    private static final ArrayList<java.lang.ref.WeakReference<Puente>> TODOS = new ArrayList<>();
+    static void aTodos(String codigo) {
+        synchronized (TODOS) {
+            for (int i = TODOS.size() - 1; i >= 0; i--) { Puente p = TODOS.get(i).get(); if (p == null) TODOS.remove(i); else p.js(codigo); }
+        }
+    }
+
+    /** Lectura en vivo del draft: pide a Android permiso para grabar la pantalla (o la apaga). */
+    @JavascriptInterface
+    public void enVivo(final boolean on) {
+        main.post(() -> {
+            if (!on) { BurbujaService.apagarVivo(); EnVivo.avisar(false, null); return; }
+            if (EnVivo.activo) { EnVivo.avisar(true, null); return; }
+            // la lectura en vivo trabaja con la burbuja (sus resultados llegan al panel sobre el juego)
+            if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(ctx)) { burbuja(true); return; }
+            if (Build.VERSION.SDK_INT >= 33 && act != null && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                act.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
+            try {
+                Intent i = new Intent(ctx, PermisoPantalla.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(i);
+                js("window.ASISTENTE && window.ASISTENTE.avisoNativo && window.ASISTENTE.avisoNativo('Acepta el aviso de Android (pantalla completa o solo Wild Rift). Luego abre Wild Rift: en la selección el draft se llena solo.')");
+            } catch (Exception e) { EnVivo.avisar(false, "No se pudo pedir el permiso: " + e.getMessage()); }
+        });
+    }
+
+    @JavascriptInterface
+    public boolean enVivoActivo() { return EnVivo.activo; }
 
     private void js(final String codigo) {
         main.post(() -> { try { web.evaluateJavascript(codigo, null); } catch (Exception e) { } });

@@ -61,6 +61,43 @@ final class Captura {
         return res;
     }
 
+    /** Texto de la imagen, leído en el teléfono (ML Kit, alfabeto latino): [{t,x,y,w,h}] en proporción. */
+    static JSONArray texto(Bitmap bm, JSONObject o) {
+        int W = bm.getWidth(), H = bm.getHeight();
+        JSONArray lineas = new JSONArray();
+        TextRecognizer rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+        try {
+            Text tx = Tasks.await(rec.process(InputImage.fromBitmap(bm, 0)));
+            for (Text.TextBlock bl : tx.getTextBlocks()) {
+                for (Text.Line ln : bl.getLines()) {
+                    Rect r = ln.getBoundingBox();
+                    if (r == null) continue;
+                    JSONObject l = new JSONObject();
+                    l.put("t", ln.getText());
+                    l.put("x", r.left / (double) W); l.put("y", r.top / (double) H);
+                    l.put("w", r.width() / (double) W); l.put("h", r.height() / (double) H);
+                    lineas.put(l);
+                }
+            }
+        } catch (Exception e) {
+            try { if (o != null) o.put("avisoTexto", "No se pudo leer el texto: " + e.getMessage()); } catch (Exception x) { }
+        } finally {
+            try { rec.close(); } catch (Exception e) { }
+        }
+        return lineas;
+    }
+
+    /** Pone en o la imagen reducida (para reconocer bans y retratos en la web) y el texto. */
+    static void armar(JSONObject o, Bitmap bm, JSONArray lineas) throws Exception {
+        int W = bm.getWidth(), H = bm.getHeight();
+        int ancho = Math.min(1400, W);
+        Bitmap chica = ancho == W ? bm : Bitmap.createScaledBitmap(bm, ancho, Math.round(H * (ancho / (float) W)), true);
+        ByteArrayOutputStream s = new ByteArrayOutputStream();
+        chica.compress(Bitmap.CompressFormat.JPEG, 88, s);
+        o.put("img", "data:image/jpeg;base64," + Base64.encodeToString(s.toByteArray(), Base64.NO_WRAP));
+        o.put("lineas", lineas);
+    }
+
     /** tapa: lo que la burbuja (o el panel) tapaba en la pantalla, [[x,y,w,h], ...] en proporción; puede ser null. */
     static String leer(Context ctx, String tapa) {
         JSONObject o = new JSONObject();
@@ -84,37 +121,7 @@ final class Captura {
             Bitmap bm;
             try (InputStream in = ctx.getContentResolver().openInputStream(uri)) { bm = BitmapFactory.decodeStream(in, null, op); }
             if (bm == null) { o.put("error", "No pude abrir la captura."); return o.toString(); }
-            int W = bm.getWidth(), H = bm.getHeight();
-
-            // texto en el teléfono (ML Kit, alfabeto latino)
-            JSONArray lineas = new JSONArray();
-            TextRecognizer rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-            try {
-                Text tx = Tasks.await(rec.process(InputImage.fromBitmap(bm, 0)));
-                for (Text.TextBlock bl : tx.getTextBlocks()) {
-                    for (Text.Line ln : bl.getLines()) {
-                        Rect r = ln.getBoundingBox();
-                        if (r == null) continue;
-                        JSONObject l = new JSONObject();
-                        l.put("t", ln.getText());
-                        l.put("x", r.left / (double) W); l.put("y", r.top / (double) H);
-                        l.put("w", r.width() / (double) W); l.put("h", r.height() / (double) H);
-                        lineas.put(l);
-                    }
-                }
-            } catch (Exception e) {
-                o.put("avisoTexto", "No se pudo leer el texto: " + e.getMessage());
-            } finally {
-                try { rec.close(); } catch (Exception e) { }
-            }
-
-            // la imagen reducida va a la web para reconocer bans y retratos por su imagen
-            int ancho = Math.min(1400, W);
-            Bitmap chica = ancho == W ? bm : Bitmap.createScaledBitmap(bm, ancho, Math.round(H * (ancho / (float) W)), true);
-            ByteArrayOutputStream s = new ByteArrayOutputStream();
-            chica.compress(Bitmap.CompressFormat.JPEG, 88, s);
-            o.put("img", "data:image/jpeg;base64," + Base64.encodeToString(s.toByteArray(), Base64.NO_WRAP));
-            o.put("lineas", lineas);
+            armar(o, bm, texto(bm, o));
             o.put("edad", Math.max(0, System.currentTimeMillis() / 1000 - fecha));
         } catch (Exception e) {
             try { o.put("error", "No pude leer la captura: " + e.getMessage()); } catch (Exception x) { }

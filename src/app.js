@@ -1312,7 +1312,11 @@
     const n = { b: nd.bans.length, a: Object.keys(nd.ali).length, r: nd.riv.filter(Boolean).length, nuevos: vistos.length, tapados: filas.filter((f) => f.tapado).length + r.riv.filter((x) => x.tapado).length };
     return { nd, n, yo: r.yo >= 0, misma };
   }
+  // lectura en vivo del draft (la APK graba la pantalla solo durante la selección y manda una imagen cada pocos segundos)
+  let vivoOcupado = false, vivoAvisado = false;
+  const firmaDraft = (d) => JSON.stringify([d.ali, d.riv, d.bans, d.linea]);
   function analizarCaptura(r, auto) {
+    if (r && r.vivo) return analizarVivo(r);
     const b = $("#b-auto");
     // en la burbuja cerrada el aviso sale en el globo junto a la burbuja
     const fin = (t, ms) => { b.classList.remove("leyendo"); if (!t) return; avisar(t, ms); if (auto) { try { AND().globo(t, "[]"); } catch (e) {} } };
@@ -1333,6 +1337,39 @@
     };
     im.src = r.img;
   }
+  function analizarVivo(r) {
+    if (vivoOcupado || !r.img) return; // la imagen anterior aún se está leyendo: esta se salta
+    vivoOcupado = true;
+    const im = new Image();
+    im.onerror = () => { vivoOcupado = false; };
+    im.onload = () => {
+      window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: r.lineas || [], tapa: r.tapa || [], nombre: porNombre }).then((res) => {
+        vivoOcupado = false;
+        recargar();
+        const { nd, n, yo, misma } = aplicarLectura(res);
+        if (!yo && n.nuevos < 3) return;
+        const cambio = firmaDraft(nd) !== firmaDraft(D) || !misma;
+        if (!cambio) { D.cap = nd.cap; guardar(); return; } // nada nuevo: solo se recuerda la lectura
+        pendiente(D); D = nd; P = { yo: null, rv: null }; guardar(); todo();
+        if (!vivoAvisado) { vivoAvisado = true; const t = "🔴 En vivo: leyendo el draft. El draft y el letrero se actualizan solos."; avisar(t, 4000); try { AND().globo(t, "[]"); } catch (e) {} }
+      }).catch(() => { vivoOcupado = false; });
+    };
+    im.src = r.img;
+  }
+  // la APK avisa cuando la lectura en vivo empieza o se apaga
+  window.WR_VIVO = {
+    estado(on, msg) {
+      $("#b-vivo").classList.toggle("on", !!on);
+      $("#b-vivo").textContent = on ? "🔴 En vivo" : "🔴 Vivo";
+      if (!on) vivoAvisado = false;
+      if (msg) { avisar(msg, 5000); try { AND().globo(msg, "[]"); } catch (e) {} }
+    },
+  };
+  const vivoNativo = () => !!(AND() && typeof AND().enVivo === "function");
+  $("#b-vivo").hidden = !vivoNativo();
+  const syncVivo = () => { try { if (vivoNativo()) { const on = !!AND().enVivoActivo(); if (on !== $("#b-vivo").classList.contains("on")) window.WR_VIVO.estado(on); } } catch (e) {} };
+  syncVivo(); document.addEventListener("visibilitychange", () => { if (!document.hidden) syncVivo(); });
+  $("#b-vivo").addEventListener("click", () => { try { AND().enVivo(!$("#b-vivo").classList.contains("on")); } catch (e) {} });
   window.WR_AUTO = { resultado(txt, auto) { let r = txt; if (typeof txt === "string") { try { r = JSON.parse(txt); } catch (e) { r = null; } } analizarCaptura(r, !!auto); } };
   const autoNativo = () => !!(AND() && typeof AND().leerCaptura === "function");
   $("#b-auto").hidden = !!AND() && !autoNativo(); // APK anterior: no tiene cómo leer la galería

@@ -80,15 +80,38 @@ public class BurbujaService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || "cerrar".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
-        try { primerPlano(); }
-        catch (Exception e) { stopSelf(); return START_NOT_STICKY; } // sin permiso para primer plano: mejor no caerse
+        boolean pantalla = "envivo".equals(intent.getAction());
+        try { primerPlano(pantalla); }
+        catch (Exception e) {
+            if (pantalla) EnVivo.avisar(false, "Android no dejó leer la pantalla: " + e.getMessage());
+            if (burbuja == null) { stopSelf(); return START_NOT_STICKY; } // sin permiso para primer plano: mejor no caerse
+            return START_NOT_STICKY;
+        }
         if (burbuja == null) crearVistas();
         activa = true; yo = this;
         vigilarCapturas();
+        if (pantalla) iniciarVivo(intent);
         return START_NOT_STICKY;
     }
 
-    private void primerPlano() {
+    // ---- lectura en vivo del draft (grabación de pantalla con tu permiso; se apaga sola al empezar la partida) ----
+    private EnVivo vivo;
+    private void iniciarVivo(Intent intent) {
+        if (vivo != null) vivo.detener(null);
+        vivo = new EnVivo(this, new EnVivo.Salida() {
+            public String tapa() { return tapaJson(panelVisible); }
+            public void enviar(final String json) {
+                if (burbuja != null) burbuja.post(() -> { if (panel != null) panel.evaluateJavascript("window.WR_AUTO && window.WR_AUTO.resultado(" + JSONObject.quote(json) + ", true)", null); });
+            }
+        }, () -> { if (burbuja != null) burbuja.post(() -> { vivo = null; try { primerPlano(false); } catch (Exception e) { } }); });
+        Intent datos = Build.VERSION.SDK_INT >= 33 ? intent.getParcelableExtra("datos", Intent.class) : intent.getParcelableExtra("datos");
+        if (datos == null || !vivo.iniciar(intent.getIntExtra("codigo", 0), datos)) vivo = null;
+    }
+
+    /** Desde la web (botón 🔴): apaga la lectura en vivo. */
+    static void apagarVivo() { BurbujaService s = yo; if (s != null && s.vivo != null) s.vivo.detener("Lectura en vivo apagada."); }
+
+    private void primerPlano(boolean pantalla) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
@@ -104,7 +127,13 @@ public class BurbujaService extends Service {
             .setContentIntent(abrir)
             .addAction(new Notification.Action.Builder(null, "Quitar burbuja", cerrar).build())
             .setOngoing(true).build();
-        if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+        if (Build.VERSION.SDK_INT >= 30) {
+            int tipo = 0;
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) tipo |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+            if (pantalla) tipo |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
+            if (tipo == 0) tipo = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+            startForeground(1, n, tipo);
+        } else if (Build.VERSION.SDK_INT >= 29 && pantalla) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
         else startForeground(1, n);
     }
 
@@ -515,6 +544,7 @@ public class BurbujaService extends Service {
     @Override
     public void onDestroy() {
         activa = false; yo = null;
+        if (vivo != null) { EnVivo v = vivo; vivo = null; v.detener("Lectura en vivo apagada (se quitó la burbuja)."); }
         try { if (obs != null) getContentResolver().unregisterContentObserver(obs); } catch (Exception e) { }
         try { if (burbuja != null) wm.removeView(burbuja); } catch (Exception e) { }
         try { if (globo != null) wm.removeView(globo); } catch (Exception e) { }

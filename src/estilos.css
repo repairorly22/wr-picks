@@ -75,6 +75,8 @@ main { padding: 8px 8px 24px; }
 #b-nuevo { padding: 5px 9px; font-size: 12px; white-space: nowrap; }
 #b-auto { padding: 5px 9px; font-size: 14px; line-height: 1; white-space: nowrap; }
 #b-auto.leyendo { opacity: .6; animation: latir 1s infinite alternate; }
+#b-vivo { padding: 5px 9px; font-size: 13px; line-height: 1; white-space: nowrap; }
+#b-vivo.on { background: #e5484d; color: #fff; border-color: #e5484d; animation: latir 1.2s infinite alternate; }
 @keyframes latir { to { opacity: .25; } }
 #b-nuevo.confirmar { background: rgba(255, 111, 125, .18); border-color: var(--rojo); color: var(--rojo); }
 .ayuda { line-height: 1.3; font-size: 11px; }
