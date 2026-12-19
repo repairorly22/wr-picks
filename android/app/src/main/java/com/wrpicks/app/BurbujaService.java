@@ -207,7 +207,7 @@ public class BurbujaService extends Service {
             public boolean onTouch(View v, MotionEvent ev) {
                 switch (ev.getAction()) {
                     case MotionEvent.ACTION_DOWN:
-                        tocandoBurbuja = true; if (panel != null) panel.removeCallbacks(cerrarPorFuera);
+                        tocandoBurbuja = true; despertar(); if (panel != null) panel.removeCallbacks(cerrarPorFuera);
                         x0 = ev.getRawX(); y0 = ev.getRawY(); bx = pb.x; by = pb.y; t0 = System.currentTimeMillis(); movio = false; largo = false;
                         v.postDelayed(alMantener, 450);
                         return true;
@@ -219,7 +219,7 @@ public class BurbujaService extends Service {
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         v.removeCallbacks(alMantener);
-                        tocandoBurbuja = false;
+                        tocandoBurbuja = false; despertar();
                         if (movio) { pb.x = entre(pb.x, 0, anchoP() - TAM); pb.y = entre(pb.y, 0, altoP() - TAM); try { wm.updateViewLayout(burbuja, pb); } catch (Exception e) { } colocarGlobo(); colocarLetrero(); if (panelVisible) colocarPanel(); }
                         if (!movio && !largo) { if (panelVisible) mostrarPanel(false); else if (System.currentTimeMillis() - cerradoFuera > 400) mostrarPanel(true); }
                         return true;
@@ -467,7 +467,20 @@ public class BurbujaService extends Service {
         g.setStroke(dp("ninguno".equals(semColor) || "gris".equals(semColor) ? 2 : 4), Color.parseColor(borde));
         burbuja.setText("⚔");
         burbuja.setBackground(g);
+        despertar();
+    }
+
+    // en reposo (sin tocarla, sin panel ni aviso) la burbuja se vuelve casi transparente para no tapar el juego
+    private final Runnable reposo = () -> {
+        if (burbuja == null || panelVisible || tocandoBurbuja || escuchando || alerta) return;
+        burbuja.animate().alpha(0.35f).setDuration(600).start();
+    };
+    private void despertar() {
+        if (burbuja == null) return;
+        burbuja.removeCallbacks(reposo);
+        burbuja.animate().cancel();
         burbuja.setAlpha(0.92f);
+        burbuja.postDelayed(reposo, 4000);
     }
 
     private void mostrarPanel(boolean ver) {
@@ -478,6 +491,7 @@ public class BurbujaService extends Service {
         if (ver) pp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         else pp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         colocarPanel();
+        despertar();
         if (ver) { vigilarCapturas(); alerta = false; marcar(false); if (globo != null) globo.setVisibility(View.GONE); panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.abrir()", null); }
     }
 
