@@ -500,10 +500,12 @@ public class BurbujaService extends Service {
         int ancho = anchoP(), alto = altoP();
         boolean horizontal = ancho > alto; // en el juego: media pantalla de ancho y casi todo el alto
         pp.width = horizontal ? Math.min(dp(390), ancho / 2) : Math.min(dp(340), ancho - dp(16));
-        pp.height = horizontal ? Math.min(dp(420), alto - dp(12)) : Math.min(dp(520), alto - dp(16));
+        // en el juego el panel empieza debajo del título de la pantalla ("¡ELIGE A TU CAMPEÓN!"…): la lectura en vivo lo necesita
+        int arriba = horizontal ? Math.max(dp(2), Math.round(alto * 0.075f)) : dp(2);
+        pp.height = horizontal ? Math.min(dp(420), alto - arriba - dp(6)) : Math.min(dp(520), alto - dp(16));
         pp.x = pb.x + TAM / 2 < ancho / 2 ? pb.x + TAM + dp(4) : pb.x - pp.width - dp(4);
         pp.x = entre(pp.x, dp(2), ancho - pp.width - dp(2));
-        pp.y = entre(pb.y - dp(16), dp(2), alto - pp.height - dp(2));
+        pp.y = entre(pb.y - dp(16), arriba, alto - pp.height - dp(2));
         try { wm.updateViewLayout(panel, pp); } catch (Exception e) { }
     }
 

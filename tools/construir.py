@@ -51,7 +51,6 @@ if SITIO.exists():
     shutil.rmtree(SITIO)
 (SITIO / "icons" / "campeones").mkdir(parents=True)
 (SITIO / "icons" / "obj").mkdir(parents=True)
-(SITIO / "icons" / "juego").mkdir(parents=True)
 (SITIO / "icons" / "runas").mkdir(parents=True)
 for p in iconos_runa:
     shutil.copy(p, SITIO / "icons" / "runas")
@@ -66,8 +65,8 @@ for p in iconos:
     shutil.copy(p, SITIO / "icons" / "campeones")
 for p in iconos_obj:
     shutil.copy(p, SITIO / "icons" / "obj")
-for p in sorted([*(RAIZ / "icons" / "juego").glob("*.jpg"), *(RAIZ / "icons" / "juego").glob("*.png")]):
-    shutil.copy(p, SITIO / "icons" / "juego")
+# el lector de capturas usa una sola hoja con todas sus referencias (tools/sprite.py la arma desde icons/juego)
+shutil.copy(RAIZ / "icons" / "ref.jpg", SITIO / "icons")
 archivos = ["./", "index.html", "manifest.webmanifest"] + [
     p.relative_to(SITIO).as_posix() for p in sorted((SITIO / "icons").rglob("*.*"))]
 h = hashlib.sha1()

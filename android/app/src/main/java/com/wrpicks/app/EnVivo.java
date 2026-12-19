@@ -126,9 +126,10 @@ final class EnVivo {
         salida.enviar(o.toString());
     }
 
-    // ¿es la selección de campeones? el título de arriba ("…ESTÁ SELECCIONANDO", "¡ELIGE A TU CAMPEÓN!", "FASE DE BLOQUEO")
-    // o los rivales sin nombre a la derecha ("Jugador 1…5"); el texto de la burbuja o del letrero no cuenta
-    private static final Pattern TITULO = Pattern.compile("SELECCION|ELIGE|BLOQUEO|CONFIRMAR|SELECTING|CHOOSE|PICK|BAN PHASE", Pattern.CASE_INSENSITIVE);
+    // ¿es la selección de campeones? el título de arriba ("…ESTÁ SELECCIONANDO", "¡ELIGE A TU CAMPEÓN!", "FASE DE BLOQUEO",
+    // "FASE DE PREPARACIÓN" justo después de elegir) o los rivales sin nombre a la derecha ("Jugador 1…5");
+    // el texto de la burbuja o del letrero no cuenta. El panel de la app se abre por debajo del título para no taparlo.
+    private static final Pattern TITULO = Pattern.compile("SELECCION|ELIGE|BLOQUEO|CONFIRMAR|PREPARACI|SELECTING|CHOOSE|PICK|BAN PHASE|PREPARATION", Pattern.CASE_INSENSITIVE);
     private static final Pattern RIVAL = Pattern.compile("^\\s*(JUGADOR|PLAYER)\\b", Pattern.CASE_INSENSITIVE);
     static boolean esDraft(JSONArray lineas) {
         int rivales = 0;

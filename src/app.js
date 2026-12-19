@@ -1255,7 +1255,34 @@
     const hs = hist(); hs.push({ t: Date.now(), l: pt.l, yo: pt.yo, rv: pt.rv || null, gano }); escribir("wr2-hist", hs.slice(-300));
     avisar(gano ? "✔ Anotado: ganaste con " + nom(pt.yo) : "✖ Anotado: perdiste con " + nom(pt.yo), 1800);
   }
+  // fase de preparación (después de la selección): arriba se ven los 10 campeones elegidos, sin bans ni filas.
+  // Solo se completa lo que faltaba (el último en elegir suele quedar fuera de la selección): nunca se borra nada
+  function aplicarPrep(r) {
+    const a = r.picksA.filter(Boolean), rv = r.picksR.filter(Boolean), enDraft = usados();
+    const misma = [...a, ...rv].some((id) => enDraft.has(id)) || Date.now() - ((D.cap && D.cap.t) || 0) < 8 * 60e3;
+    const nd = misma ? JSON.parse(JSON.stringify(D)) : Object.assign(nuevoDraft(), { linea: D.linea });
+    const puestos = () => new Set([...Object.values(nd.ali), ...nd.riv].filter(Boolean));
+    let nuevos = 0;
+    // aliado que faltaba: a la línea libre donde más se juega (las demás ya están ocupadas por los que se vieron elegir)
+    for (const id of a) {
+      if (puestos().has(id)) continue;
+      const libres = LIN.filter((l) => !nd.ali[l]).sort((x, y) => pr(id, y) - pr(id, x));
+      if (!libres.length) break;
+      nd.ali[libres[0]] = id; nuevos++;
+    }
+    for (const id of rv) {
+      if (puestos().has(id)) continue;
+      const k = nd.riv.findIndex((x) => !x);
+      if (k < 0) break;
+      nd.riv[k] = id; nuevos++;
+    }
+    nd.bans = (nd.bans || []).filter((id) => !puestos().has(id));
+    nd.cap = Object.assign({ roles: {}, aliK: {}, yoK: -1 }, misma ? D.cap : {}, { t: Date.now() });
+    const n = { b: nd.bans.length, a: Object.keys(nd.ali).filter((l) => nd.ali[l]).length, r: nd.riv.filter(Boolean).length, nuevos: a.length + rv.length, tapados: 0, prep: nuevos };
+    return { nd, n, yo: a.length + rv.length >= 3, misma };
+  }
   function aplicarLectura(r) {
+    if (r.prep) return aplicarPrep(r);
     const campeon = (x) => (x.textos || []).map((t) => porNombre(t)).find(Boolean) || x.id || null;
     const mano = Object.assign({}, D.mano || {}), quitados = new Set(D.quitados || []);
     // casilla vacía: el juego escribe la línea ("CARRIL CENTRAL") hasta que eliges; al elegir la cambia por el nombre del campeón
@@ -1266,7 +1293,18 @@
     const rivs = r.riv.map(campeon), bans = [...r.bansA, ...r.bansR].map((x) => x.id).filter(Boolean);
     const vistos = [...filas.map((f) => f.id), ...rivs, ...bans].filter(Boolean);
     const prev = D.cap || { t: 0, roles: {}, aliK: {}, yoK: -1 }, antes = usados();
-    const misma = vistos.some((id) => antes.has(id)) || Date.now() - prev.t < 8 * 60e3;
+    // ¿es la misma partida? lo más seguro son los nombres de tus compañeros (debajo de cada campeón): si se leen
+    // al menos 2 y ninguno coincide con los de antes, es otra selección (por ejemplo, alguien abandonó y se armó otra)
+    const normJ = (t) => sinAc(String(t || "")).replace(/[^a-z0-9]/g, "");
+    const propios = new Set(leer("wr2-yo-nombres", []));
+    if (r.yo >= 0 && r.jugadores && normJ(r.jugadores[r.yo]).length >= 3) {
+      propios.add(normJ(r.jugadores[r.yo]));
+      try { localStorage.setItem("wr2-yo-nombres", JSON.stringify([...propios].slice(-5))); } catch (e) {}
+    }
+    const jug = (r.jugadores || []).map((t, k) => (k === r.yo ? "" : normJ(t))).filter((x) => x.length >= 3 && !propios.has(x));
+    const igualJ = (a, b) => a === b || (a.length >= 5 && Math.abs(a.length - b.length) <= 1 && lev(a, b) <= 1);
+    const prevJ = prev.jug || [], comunes = jug.filter((j) => prevJ.some((q) => igualJ(q, j))).length;
+    const misma = jug.length >= 2 && prevJ.length >= 2 ? comunes >= 1 : vistos.some((id) => antes.has(id)) || Date.now() - prev.t < 8 * 60e3;
     const nd = nuevoDraft(); nd.linea = D.linea;
     if (misma) nd.rivL = D.rivL.slice();
     const roles = Object.assign({}, misma ? prev.roles : {});
@@ -1306,12 +1344,20 @@
     nd.riv = rivs.map((id, k) => { id = id || (misma ? D.riv[k] : null); if (!id || puestos.has(id)) return null; puestos.add(id); return id; });
     nd.bans = [...new Set([...bans, ...(misma ? D.bans : [])])].filter((id) => !puestos.has(id));
     const asigN = {}; for (const l of LIN) if (nd.ali[l]) asigN[nd.ali[l]] = l;
-    nd.cap = { t: Date.now(), roles, aliK, yoK, asig: asigN };
+    nd.cap = { t: Date.now(), roles, aliK, yoK, asig: asigN, jug: [...new Set([...(misma ? prevJ : []), ...jug])].slice(-8) };
     if (misma) { nd.mano = mano; nd.quitados = [...quitados]; }
     nd.banDudas = [...r.bansA, ...r.bansR].filter((x) => !x.id && x.recorte).map((x) => x.recorte).slice(0, Math.max(0, 10 - nd.bans.length));
     const n = { b: nd.bans.length, a: Object.keys(nd.ali).length, r: nd.riv.filter(Boolean).length, nuevos: vistos.length, tapados: filas.filter((f) => f.tapado).length + r.riv.filter((x) => x.tapado).length };
     return { nd, n, yo: r.yo >= 0, misma };
   }
+  // banco de pruebas (solo en la PC de desarrollo): lee una captura con un draft vacío y devuelve lo leído
+  if (location.hostname === "localhost") window.WR_PRUEBA = {
+    async leer(im, lineas, tapa) {
+      const res = await window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: lineas || [], tapa: tapa || [], nombre: porNombre, aprender: false });
+      const antes = D; D = nuevoDraft(); D.cap = { t: 0, roles: {}, aliK: {}, yoK: -1 };
+      try { const { nd } = aplicarLectura(res); return { res, nd }; } finally { D = antes; }
+    }, porNombre, nombres: () => Object.fromEntries(NOMLIMPIO.flatMap(([id, ns]) => ns.map((n) => [n, id]))),
+  };
   // lectura en vivo del draft (la APK graba la pantalla solo durante la selección y manda una imagen cada pocos segundos)
   let vivoOcupado = false, vivoAvisado = false;
   const firmaDraft = (d) => JSON.stringify([d.ali, d.riv, d.bans, d.linea]);
@@ -1343,7 +1389,7 @@
     const im = new Image();
     im.onerror = () => { vivoOcupado = false; };
     im.onload = () => {
-      window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: r.lineas || [], tapa: r.tapa || [], nombre: porNombre }).then((res) => {
+      window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: r.lineas || [], tapa: r.tapa || [], nombre: porNombre, vivo: true }).then((res) => {
         vivoOcupado = false;
         recargar();
         const { nd, misma } = aplicarLectura(res);
