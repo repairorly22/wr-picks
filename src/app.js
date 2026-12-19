@@ -1346,8 +1346,8 @@
       window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: r.lineas || [], tapa: r.tapa || [], nombre: porNombre }).then((res) => {
         vivoOcupado = false;
         recargar();
-        const { nd, n, yo, misma } = aplicarLectura(res);
-        if (!yo && n.nuevos < 3) return;
+        const { nd, misma } = aplicarLectura(res);
+        // la APK ya comprobó que es la selección: cualquier cosa leída cuenta (y un draft de otra partida se limpia)
         const cambio = firmaDraft(nd) !== firmaDraft(D) || !misma;
         if (!cambio) { D.cap = nd.cap; guardar(); return; } // nada nuevo: solo se recuerda la lectura
         pendiente(D); D = nd; P = { yo: null, rv: null }; guardar(); todo();

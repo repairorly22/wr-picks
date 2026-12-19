@@ -30,9 +30,10 @@ final class EnVivo {
     interface Salida { String tapa(); void enviar(String json); }
 
     static volatile boolean activo = false;
-    private static final long CADA = 2500;               // una imagen cada 2,5 s
+    private static final long CADA = 1000;               // en la selección: una imagen por segundo
+    private static final long CADA_ESPERA = 2000;        // mientras esperas la selección (cola): cada 2 s
     private static final long ESPERA_MAX = 20 * 60000L;  // sin draft en 20 min (cola larga): se apaga
-    private static final int FIN_DRAFT = 4;              // 4 imágenes seguidas sin draft (unos 10 s): terminó la selección
+    private static final int FIN_DRAFT = 8;              // 8 imágenes seguidas sin draft (unos 8-10 s): terminó la selección
 
     /** Avisa a la web (app y burbuja) si la lectura en vivo está prendida, con un mensaje opcional. */
     static void avisar(boolean on, String msg) {
@@ -76,7 +77,7 @@ final class EnVivo {
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, ir.getSurface(), null, h);
             activo = true;
             inicio = System.currentTimeMillis();
-            h.postDelayed(paso, 1500);
+            h.postDelayed(paso, 400);
             avisar(true, "🔴 Lectura en vivo activada: en la selección de campeones el draft se llena solo. Se apaga sola al empezar la partida.");
             return true;
         } catch (Exception e) {
@@ -89,7 +90,7 @@ final class EnVivo {
         public void run() {
             if (!activo) return;
             try { tic(); } catch (Throwable e) { }
-            if (activo && h != null) h.postDelayed(this, CADA);
+            if (activo && h != null) h.postDelayed(this, vioDraft ? CADA : CADA_ESPERA);
         }
     };
 
@@ -99,7 +100,7 @@ final class EnVivo {
         Image img = ir.acquireLatestImage();
         if (img == null) return;
         Bitmap bm;
-        try { bm = aBitmap(img); } finally { img.close(); }
+        try { bm = recortar(aBitmap(img)); } finally { img.close(); }
         JSONArray lineas = Captura.texto(bm, null);
         if (!esDraft(lineas)) {
             bm.recycle();
@@ -111,7 +112,8 @@ final class EnVivo {
         vioDraft = true;
         // si los costados (equipos y bans) no cambiaron, no hace falta volver a leer todo
         int[] f = firma(bm);
-        if (firmaPrev != null && diferencia(f, firmaPrev) < 5 && ahora - ultimoEnvio < 15000) { bm.recycle(); return; }
+        // basta con que cambie un retrato o un ban (unas pocas celdas) para volver a leer; igual se relee cada 4 s
+        if (firmaPrev != null && cambiadas(f, firmaPrev) < 3 && ahora - ultimoEnvio < 4000) { bm.recycle(); return; }
         firmaPrev = f;
         ultimoEnvio = ahora;
         JSONObject o = new JSONObject();
@@ -168,10 +170,37 @@ final class EnVivo {
         return res;
     }
 
-    private static double diferencia(int[] a, int[] b) {
-        long s = 0;
-        for (int i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
-        return s / (double) a.length;
+    // cuántas celdas de la huella cambiaron de verdad (un retrato nuevo cambia varias aunque el resto siga igual)
+    private static int cambiadas(int[] a, int[] b) {
+        int n = 0;
+        for (int i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 18) n++;
+        return n;
+    }
+
+    // quita las franjas negras (si Android pone el juego con bordes, las posiciones del draft no cuadrarían)
+    private static Bitmap recortar(Bitmap b) {
+        int W = b.getWidth(), H = b.getHeight();
+        int[] fila = new int[W], col = new int[H];
+        int iz = 0, de = W - 1, ar = 0, ab = H - 1;
+        while (iz < W / 3 && negra(b, iz, true, col)) iz++;
+        while (de > W * 2 / 3 && negra(b, de, true, col)) de--;
+        while (ar < H / 3 && negra(b, ar, false, fila)) ar++;
+        while (ab > H * 2 / 3 && negra(b, ab, false, fila)) ab--;
+        int w = de - iz + 1, hh = ab - ar + 1;
+        if (w >= W - 4 && hh >= H - 4) return b;
+        Bitmap c = Bitmap.createBitmap(b, iz, ar, w, hh);
+        if (c != b) b.recycle();
+        return c;
+    }
+    private static boolean negra(Bitmap b, int i, boolean columna, int[] buf) {
+        int n;
+        if (columna) { n = b.getHeight(); b.getPixels(buf, 0, 1, i, 0, 1, n); }
+        else { n = b.getWidth(); b.getPixels(buf, 0, n, 0, i, n, 1); }
+        for (int k = 0; k < n; k += 4) {
+            int v = buf[k];
+            if (((v >> 16) & 255) > 14 || ((v >> 8) & 255) > 14 || (v & 255) > 14) return false;
+        }
+        return true;
     }
 
     /** Apaga la grabación (desde la app, la burbuja, Android o al terminar el draft). */
