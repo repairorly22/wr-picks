@@ -26,11 +26,11 @@
   const HAB = window.HAB || {};
   const LIN = ["b", "j", "m", "a", "s"], LN = { b: "Top", j: "Jungla", m: "Mid", a: "ADC", s: "Soporte" };
   const ICO_L = {
-    b: '<rect class="il-m" x="3" y="3" width="18" height="18" rx="3"/><path d="M4.5 19.5v-15h15"/><rect class="il-r" x="4" y="4" width="6" height="6" rx="1"/>',
-    m: '<rect class="il-m" x="3" y="3" width="18" height="18" rx="3"/><path d="M5.5 18.5l13-13"/>',
-    a: '<rect class="il-m" x="3" y="3" width="18" height="18" rx="3"/><path d="M4.5 19.5h15v-15"/><rect class="il-r" x="14" y="14" width="6" height="6" rx="1"/>',
-    j: '<path d="M12 3c5 4.5 6 10.5 0 18c-6-7.5-5-13.5 0-18z"/><path d="M12 8v9"/>',
-    s: '<path d="M12 3l7 3v5.5c0 4.6-3 7.7-7 9.5c-4-1.8-7-4.9-7-9.5V6z"/><path d="M12 8v8M8.5 11.5h7"/>',
+    b: '<path d="M12 2l3.2 5.2 5.8-1.4-2.6 6.2 2.6 6.2-6-1-3 4.8-3-4.8-6 1 2.6-6.2L3 5.8l5.8 1.4z"/><path class="il-h" d="M12 8l1.6 4L12 16l-1.6-4z"/>',
+    j: '<path d="M12 22c-2.2-6-2.6-12 0-19 2.6 7 2.2 13 0 19z"/><path d="M10.2 20.5C6 17 3.6 12 4 5.5c3 3.4 5 7.6 6.6 12.4zM13.8 20.5C18 17 20.4 12 20 5.5c-3 3.4-5 7.6-6.6 12.4z"/>',
+    m: '<path d="M12 1.5l3 10-3 11-3-11z"/><path d="M6.5 8l2 5.5-1.6 6.5L3.5 13zM17.5 8l3 5-3.4 7-1.6-6.5z"/>',
+    a: '<path d="M7.5 2l3.5 5.5H8.6V17l1.9 2.2V22L7.5 19.6 4.5 22v-2.8L6.4 17V7.5H4zM16.5 2L20 7.5h-2.4V17l1.9 2.2V22l-3-2.4-3 2.4v-2.8l1.9-2.2V7.5H13z"/>',
+    s: '<path d="M12 3.5l2.2 5.5L12 21l-2.2-12z"/><path d="M1.5 5.5c4.6.6 7.6 2.8 8.8 7-3.8.2-7-1.8-8.8-7zM22.5 5.5c-4.6.6-7.6 2.8-8.8 7 3.8.2 7-1.8 8.8-7zM4.5 13.5c2.4.4 4.4 1.4 5.8 3.4-2.4.6-4.6-.4-5.8-3.4zM19.5 13.5c-2.4.4-4.4 1.4-5.8 3.4 2.4.6 4.6-.4 5.8-3.4z"/>',
   };
   const icoL = (l, cls) => ICO_L[l] ? `<svg class="il ${cls || ""}" viewBox="0 0 24 24" role="img" aria-label="${LN[l]}"><title>${LN[l]}</title>${ICO_L[l]}</svg>` : "";
   const nom = (id) => (META.c[id] && META.c[id].n) || (EST[id] && EST[id].n) || id;
@@ -1213,16 +1213,17 @@
     const lb = l || lins[0] || mejorLinea(id);
     const bp = buildPropia(id, lb), ly = META.c[id] && META.c[id].l[lb];
     const obj = (bp ? bp.obj : (ly && ly.obj) || []).slice(0, 6);
-    const fase = (m, t) => { const v = fv(id, m); return v == null ? "" : `<span class="fz"><span>${t}</span><i><b style="width:${v * 10}%"></b></i></span>`; };
+    const fase = (m, t) => { const v = fv(id, m); const c = v == null ? "" : v >= 7 ? "alto" : v >= 4 ? "medio" : "bajo"; return `<span class="fz ${c}" title="${t}: ${v == null ? "sin dato" : v + "/10"}"><i></i><span>${t}</span></span>`; };
+    const tit = (window.TITULOS || {})[id] || (fi && fi.rol) || "";
     return `<button class="cc" data-ficha="${id}"><span class="cc-arte"><img src="icons/arte/${id}.jpg" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='icons/campeones/${id}.jpg';this.className='ic'"></span>`
-      + `<span class="cc-info"><b class="cc-n">${esc(nom(id))}</b><span class="cc-roles">${lins.map((x) => icoL(x)).join("")}</span>`
-      + `<span class="cc-obj">${obj.map((n) => icoObj(n)).join("")}</span>`
-      + `<span class="cc-fases">${fase("temprana", "Inicio")}${fase("medio", "Medio")}${fase("tardia", "Final")}</span></span></button>`;
+      + `<span class="cc-info"><b class="cc-n">${esc(nom(id))}</b><span class="cc-t">${esc(tit)}</span><span class="cc-roles">${lins.map((x) => icoL(x)).join("")}</span>`
+      + `<span class="cc-obj">${obj.slice(0, 5).map((n) => icoObj(n)).join("")}</span>`
+      + `<span class="cc-imp"><span class="cc-imp-t">Impacto</span><span class="cc-fases">${fase("temprana", "Inicio")}${fase("medio", "Medio")}${fase("tardia", "Final")}</span></span></span></button>`;
   }
   function pintarCamps() {
     document.querySelectorAll("[data-cm]").forEach((b) => b.classList.toggle("on", b.dataset.cm === CM));
     const tier = CM === "tier", lt = tier ? rolC || D.linea : rolC;
-    $("#camps-roles").innerHTML = (tier ? LIN : [null, ...LIN]).map((l) => `<button data-rc="${l || ""}" class="${(l || null) === (lt || null) ? "on" : ""}">${l ? icoL(l) + `<span>${LN[l]}</span>` : "Todos"}</button>`).join("");
+    $("#camps-roles").innerHTML = (tier ? LIN : [null, ...LIN]).map((l) => `<button data-rc="${l || ""}" title="${l ? LN[l] : "Todos"}" class="${(l || null) === (lt || null) ? "on" : ""}">${l ? icoL(l) : "Todos"}</button>`).join("");
     $("#camps-q").hidden = tier; $("#camps").hidden = tier; $("#tier").hidden = !tier;
     if (tier) {
       $("#tier").innerHTML = (META.tiers[lt] || []).map(([id, t, wr, p]) => `<button class="tl-fila" data-ficha="${id}">${tierTag(t)}${img(id, "c")}<span class="nom">${esc(nom(id))}</span><span class="num">${wr}%</span><span class="num">${p}% pick</span></button>`).join("") || `<p class="fuente">Sin datos.</p>`;
@@ -1231,7 +1232,7 @@
       const ids = IDS.filter((id) => (!rolC || juegaEn(id, rolC)) && (!q || NOMBRES[id].includes(q)));
       $("#camps").innerHTML = ids.map((id) => tarjetaCamp(id, rolC)).join("") || `<p class="fuente">Ningún campeón con ese nombre.</p>`;
     }
-    $("#fuente-tier").innerHTML = (tier ? esc(fuente() + " Tier list ordenada por tier y % de victorias (solo referencia).") : "Build: la tuya o la guardada en la web; si no hay, la más usada. Inicio, Medio y Final: fuerza en cada fase según su ficha. Imágenes: Riot Games.")
+    $("#fuente-tier").innerHTML = (tier ? esc(fuente() + " Tier list ordenada por tier y % de victorias (solo referencia).") : "Build: la tuya o la guardada en la web; si no hay, la más usada. Impacto: fuerza al inicio, en el medio y al final según su ficha (verde fuerte, naranja normal, rojo débil). Imágenes: Riot Games.")
       + `<br><button class="ext" data-web="${new URL("campeones.html", location.href).href}">Documento: fortalezas, debilidades y counters ↗</button> <button class="ext" data-web="${new URL("fichas.html", location.href).href}">Fichas de campeones (medidas 1-10) ↗</button>`;
   }
 
