@@ -30,10 +30,11 @@ final class EnVivo {
     interface Salida { String tapa(); void enviar(String json); }
 
     static volatile boolean activo = false;
-    private static final long CADA = 1000;               // en la selección: una imagen por segundo
+    private static final long CADA = 250;                // en la selección: se mira la pantalla 4 veces por segundo
+    private static final long REFRESCO = 2000;           // aunque nada cambie, se relee cada 2 s
     private static final long CADA_ESPERA = 2000;        // mientras esperas la selección (cola): cada 2 s
     private static final long ESPERA_MAX = 20 * 60000L;  // sin draft en 20 min (cola larga): se apaga
-    private static final int FIN_DRAFT = 8;              // 8 imágenes seguidas sin draft (unos 8-10 s): terminó la selección
+    private static final long FIN_DRAFT = 8000;          // 8 s sin ver la selección: terminó
 
     /** Avisa a la web (app y burbuja) si la lectura en vivo está prendida, con un mensaje opcional. */
     static void avisar(boolean on, String msg) {
@@ -48,9 +49,8 @@ final class EnVivo {
     private ImageReader ir;
     private HandlerThread hilo;
     private Handler h;
-    private boolean vioDraft = false, cerrado = false;
-    private int sinDraft = 0;
-    private long inicio, ultimoEnvio = 0;
+    private boolean vioDraft = false, cerrado = false, confirmar = false;
+    private long inicio, ultimoEnvio = 0, ultimoDraft = 0;
     private int[] firmaPrev = null;
 
     EnVivo(Context ctx, Salida salida, Runnable alTerminar) { this.ctx = ctx; this.salida = salida; this.alTerminar = alTerminar; }
@@ -89,8 +89,11 @@ final class EnVivo {
     private final Runnable paso = new Runnable() {
         public void run() {
             if (!activo) return;
+            long t0 = System.currentTimeMillis();
             try { tic(); } catch (Throwable e) { }
-            if (activo && h != null) h.postDelayed(this, vioDraft ? CADA : CADA_ESPERA);
+            // a ritmo fijo: lo que tardó esta vuelta se descuenta de la espera
+            long dt = System.currentTimeMillis() - t0;
+            if (activo && h != null) h.postDelayed(this, Math.max(30, (vioDraft ? CADA : CADA_ESPERA) - dt));
         }
     };
 
@@ -101,20 +104,27 @@ final class EnVivo {
         if (img == null) return;
         Bitmap bm;
         try { bm = recortar(aBitmap(img)); } finally { img.close(); }
+        // mirar es barato (una huella de 960 puntos); leer el texto y mandar la imagen, no: solo se hace si algo cambió.
+        // Basta con que cambie un retrato o un ban (unas pocas celdas) frente a la imagen anterior
+        int[] f = firma(bm);
+        boolean cambio = firmaPrev == null || cambiadas(f, firmaPrev) >= 3;
+        firmaPrev = f;
+        // tras un cambio se manda también la imagen siguiente, ya quieta: la web confirma cada campeón en dos imágenes
+        if (vioDraft && !cambio && !confirmar && ahora - ultimoEnvio < REFRESCO) {
+            bm.recycle();
+            if (ahora - ultimoDraft > FIN_DRAFT) ultimoEnvio = 0; // se relee pronto para ver si terminó
+            return;
+        }
         JSONArray lineas = Captura.texto(bm, null);
         if (!esDraft(lineas)) {
             bm.recycle();
             // lo que no es la selección no se usa para nada; si ya hubo draft, es que empezó la partida
-            if (vioDraft && ++sinDraft >= FIN_DRAFT) detener("Lectura en vivo apagada sola: terminó la selección de campeones. Durante la partida no se lee nada.");
+            if (vioDraft && ahora - ultimoDraft > FIN_DRAFT) detener("Lectura en vivo apagada sola: terminó la selección de campeones. Durante la partida no se lee nada.");
             return;
         }
-        sinDraft = 0;
+        ultimoDraft = ahora;
         vioDraft = true;
-        // si los costados (equipos y bans) no cambiaron, no hace falta volver a leer todo
-        int[] f = firma(bm);
-        // basta con que cambie un retrato o un ban (unas pocas celdas) para volver a leer; igual se relee cada 4 s
-        if (firmaPrev != null && cambiadas(f, firmaPrev) < 3 && ahora - ultimoEnvio < 4000) { bm.recycle(); return; }
-        firmaPrev = f;
+        confirmar = cambio;
         ultimoEnvio = ahora;
         JSONObject o = new JSONObject();
         o.put("vivo", true);

@@ -1572,7 +1572,7 @@
     porNombre, nombres: () => Object.fromEntries(NOMLIMPIO.flatMap(([id, ns]) => ns.map((n) => [n, id]))),
   };
   // lectura en vivo del draft (la APK graba la pantalla solo durante la selección y manda una imagen cada pocos segundos)
-  let vivoOcupado = false, vivoAvisado = false;
+  let vivoOcupado = false, vivoAvisado = false, vivoSig = null;
   const firmaDraft = (d) => JSON.stringify([d.ali, d.riv, d.bans, d.linea]);
   function analizarCaptura(r, auto) {
     if (r && r.vivo) return analizarVivo(r);
@@ -1597,21 +1597,23 @@
     im.src = r.img;
   }
   function analizarVivo(r) {
-    if (vivoOcupado || !r.img) return; // la imagen anterior aún se está leyendo: esta se salta
+    if (!r.img) return;
+    if (vivoOcupado) { vivoSig = r; return; } // la anterior aún se está leyendo: se guarda la más nueva y se lee al terminar
     vivoOcupado = true;
+    const listo = () => { vivoOcupado = false; const sig = vivoSig; vivoSig = null; if (sig) setTimeout(() => analizarVivo(sig), 0); };
     const im = new Image();
-    im.onerror = () => { vivoOcupado = false; };
+    im.onerror = listo;
     im.onload = () => {
       window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: r.lineas || [], tapa: r.tapa || [], nombre: porNombre, vivo: true }).then((res) => {
-        vivoOcupado = false;
         recargar();
         const { nd, misma } = aplicarLectura(res, true);
         // la APK ya comprobó que es la selección: cualquier cosa leída cuenta (y un draft de otra partida se limpia)
         const cambio = firmaDraft(nd) !== firmaDraft(D) || !misma;
-        if (!cambio) { D.cap = nd.cap; guardar(); return; } // nada nuevo: solo se recuerda la lectura
+        if (!cambio) { D.cap = nd.cap; guardar(); return listo(); } // nada nuevo: solo se recuerda la lectura
         pendiente(D); D = nd; P = { yo: null, rv: null }; guardar(); todo();
         if (!vivoAvisado) { vivoAvisado = true; const t = "🔴 En vivo: leyendo el draft. El draft y el letrero se actualizan solos."; avisar(t, 4000); try { AND().globo(t, "[]"); } catch (e) {} }
-      }).catch(() => { vivoOcupado = false; });
+        listo();
+      }).catch(listo);
     };
     im.src = r.img;
   }
