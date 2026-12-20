@@ -25,14 +25,8 @@
   const EST = (window.ESTADISTICAS || {}).campeones || {};
   const HAB = window.HAB || {};
   const LIN = ["b", "j", "m", "a", "s"], LN = { b: "Top", j: "Jungla", m: "Mid", a: "ADC", s: "Soporte" };
-  const ICO_L = {
-    b: '<path d="M12 2l3.2 5.2 5.8-1.4-2.6 6.2 2.6 6.2-6-1-3 4.8-3-4.8-6 1 2.6-6.2L3 5.8l5.8 1.4z"/><path class="il-h" d="M12 8l1.6 4L12 16l-1.6-4z"/>',
-    j: '<path d="M12 22c-2.2-6-2.6-12 0-19 2.6 7 2.2 13 0 19z"/><path d="M10.2 20.5C6 17 3.6 12 4 5.5c3 3.4 5 7.6 6.6 12.4zM13.8 20.5C18 17 20.4 12 20 5.5c-3 3.4-5 7.6-6.6 12.4z"/>',
-    m: '<path d="M12 1.5l3 10-3 11-3-11z"/><path d="M6.5 8l2 5.5-1.6 6.5L3.5 13zM17.5 8l3 5-3.4 7-1.6-6.5z"/>',
-    a: '<path d="M7.5 2l3.5 5.5H8.6V17l1.9 2.2V22L7.5 19.6 4.5 22v-2.8L6.4 17V7.5H4zM16.5 2L20 7.5h-2.4V17l1.9 2.2V22l-3-2.4-3 2.4v-2.8l1.9-2.2V7.5H13z"/>',
-    s: '<path d="M12 3.5l2.2 5.5L12 21l-2.2-12z"/><path d="M1.5 5.5c4.6.6 7.6 2.8 8.8 7-3.8.2-7-1.8-8.8-7zM22.5 5.5c-4.6.6-7.6 2.8-8.8 7 3.8.2 7-1.8 8.8-7zM4.5 13.5c2.4.4 4.4 1.4 5.8 3.4-2.4.6-4.6-.4-5.8-3.4zM19.5 13.5c-2.4.4-4.4 1.4-5.8 3.4 2.4.6 4.6-.4 5.8-3.4z"/>',
-  };
-  const icoL = (l, cls) => ICO_L[l] ? `<svg class="il ${cls || ""}" viewBox="0 0 24 24" role="img" aria-label="${LN[l]}"><title>${LN[l]}</title>${ICO_L[l]}</svg>` : "";
+  // íconos de línea oficiales del juego (máscaras en estilos.css): se pintan del color del texto
+  const icoL = (l, cls) => LN[l] ? `<i class="il il-${l} ${cls || ""}" role="img" aria-label="${LN[l]}" title="${LN[l]}"></i>` : "";
   const nom = (id) => (META.c[id] && META.c[id].n) || (EST[id] && EST[id].n) || id;
   const IDS = [...new Set(Object.keys(META.c).concat(Object.keys(EST)))].sort((a, b) => nom(a).localeCompare(nom(b), "es"));
   const img = (id, cls) => `<img class="img ${cls || ""}" src="icons/campeones/${id}.jpg" alt="" loading="lazy" onerror="this.onerror=null;this.src='icons/app-192.png'">`;
