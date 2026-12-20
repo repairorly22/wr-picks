@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fichas de campeones · WR Picks</title>
+<style>
+  :root { --f: #0f1420; --c: #182033; --b: #26304a; --t: #e8ecf5; --m: #8f9bb8; --ok: #3ccf7e; --mid: #f0b43c; --bad: #ef5b5b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--f); color: var(--t); font: 14px/1.35 system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: #0b0f19ee; backdrop-filter: blur(6px); padding: 10px 12px; border-bottom: 1px solid var(--b); }
+  h1 { font-size: 17px; margin: 0 0 8px; }
+  .ctl { display: flex; gap: 6px; flex-wrap: wrap; }
+  input, select { background: var(--c); color: var(--t); border: 1px solid var(--b); border-radius: 8px; padding: 7px 9px; font-size: 14px; }
+  input { flex: 1 1 140px; }
+  .lin { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+  .lin button { background: var(--c); color: var(--m); border: 1px solid var(--b); border-radius: 14px; padding: 4px 10px; font-size: 13px; }
+  .lin button.on { color: #fff; border-color: #5b7cff; background: #24346b; }
+  .ley { color: var(--m); font-size: 12px; margin-top: 6px; }
+  main { padding: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+  .card { background: var(--c); border: 1px solid var(--b); border-radius: 12px; padding: 10px; }
+  .top { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+  .top img { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; background: #000; }
+  .nom { font-weight: 700; font-size: 16px; }
+  .sub { color: var(--m); font-size: 12px; overflow-wrap: anywhere; }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 8px; margin-left: 4px; vertical-align: 2px; }
+  .rev { background: #1d4d33; color: #8ff0b8; } .apx { background: #4d3a1d; color: #f0c98f; }
+  .rep { display: flex; height: 7px; border-radius: 4px; overflow: hidden; margin: 8px 0 2px; background: #000; }
+  .rep i { display: block; } .rf { background: #e8853c; } .rm { background: #4f8cff; } .rv { background: #f2f2f2; }
+  .repl { font-size: 11px; color: var(--m); display: flex; gap: 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+  .chip { font-size: 12px; border-radius: 10px; padding: 2px 7px; background: #1f2a44; }
+  .chip.b { background: #173c2a; color: #9af0c0; } .chip.m { background: #4a1f25; color: #ffb3b3; }
+  .grupos { margin-top: 8px; display: none; }
+  .card.open .grupos { display: block; }
+  .g { margin-top: 8px; }
+  .gt { font-size: 12px; color: var(--m); margin-bottom: 4px; }
+  .ms { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 5px 12px; }
+  .m { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 6px; font-size: 12.5px; }
+  .m .lab { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+  .m .lab small { color: var(--m); }
+  .bar { grid-column: 1 / -1; height: 4px; background: #0b0f19; border-radius: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; }
+  .n { text-align: right; font-weight: 700; }
+  .cnt { margin-top: 8px; font-size: 12.5px; }
+  .cnt b { color: #ffb3b3; } .cnt > b:first-child { display: block; }
+  .cnt.bld > b:first-child { color: #9fd0ff; }
+  .cnt div { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+  .cnt img { width: 24px; height: 24px; border-radius: 6px; }
+  .hint { color: var(--m); font-size: 11px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fichas de campeones <span class="sub" id="cuantos"></span></h1>
+  <div class="ctl">
+    <input id="q" placeholder="Buscar campeón…">
+    <select id="orden"><option value="">Orden: nombre</option></select>
+  </div>
+  <div class="lin" id="lin"></div>
+  <div class="ley">1-10 (10 = el mejor de Wild Rift). Verde alto, rojo bajo; en debilidades al revés. ✎ = medida de criterio (no sale de datos). Toca una ficha para ver todo.</div>
+</header>
+<main id="lista"></main>
+<script src="data/fichas.js"></script>
+<script>
+(function () {
+  const F = window.FICHAS, M = F.medidas, IDX = Object.fromEntries(M.map((m, i) => [m.id, i]));
+  const ICON = { dano: "⚔️", aguante: "🛡️", control: "🌀", mov: "🏹", equipo: "🤝", tiempo: "⏳", extra: "⭐", debil: "⚠️" };
+  const CRIT = new Set(["area", "aliados", "mejoras", "objetivos", "dificultad"]);
+  const LIN = [["", "Todas"], ["b", "Top"], ["j", "Jungla"], ["m", "Mid"], ["a", "ADC"], ["s", "Soporte"]];
+  const NL = { b: "Top", j: "Jungla", m: "Mid", a: "ADC", s: "Soporte" };
+  let filtro = "", orden = "", q = "";
+  const sel = document.getElementById("orden");
+  for (const g of Object.keys(F.grupos)) {
+    const og = document.createElement("optgroup"); og.label = ICON[g] + " " + F.grupos[g];
+    M.filter((m) => m.g === g).forEach((m) => { const o = document.createElement("option"); o.value = m.id; o.textContent = m.n; og.appendChild(o); });
+    sel.appendChild(og);
+  }
+  const lin = document.getElementById("lin");
+  LIN.forEach(([k, n]) => { const b = document.createElement("button"); b.textContent = n; b.dataset.k = k; if (!k) b.className = "on"; lin.appendChild(b); });
+  lin.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; filtro = b.dataset.k; [...lin.children].forEach((x) => x.classList.toggle("on", x === b)); pintar(); };
+  sel.onchange = () => { orden = sel.value; pintar(); };
+  document.getElementById("q").oninput = (e) => { q = e.target.value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); pintar(); };
+  const color = (v, inv) => { const x = inv ? 11 - v : v; return x >= 7 ? "var(--ok)" : x >= 4 ? "var(--mid)" : "var(--bad)"; };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function resumen(c) {
+    const fuertes = M.map((m, i) => [m, c.v[i]]).filter(([m]) => m.g !== "debil" && !["basicos", "oro", "dificultad", "unahab", "devuelto"].includes(m.id))
+      .sort((a, b) => b[1] - a[1]).slice(0, 4).filter(([, v]) => v >= 7);
+    const debiles = M.map((m, i) => [m, c.v[i]]).filter(([m, v]) => (m.g === "debil" && v >= 7) || (["aguante", "escape"].includes(m.id) && v <= 2)).slice(0, 3);
+    return fuertes.map(([m, v]) => `<span class="chip b">${esc(m.n)} ${v}</span>`).join("") +
+      debiles.map(([m, v]) => `<span class="chip m">${m.g === "debil" ? esc(m.n) : esc(m.n) + " bajo"} ${v}</span>`).join("");
+  }
+  function ficha(id, c) {
+    const [f, mg, v] = c.rep;
+    const grupos = Object.keys(F.grupos).map((g) => {
+      const ms = M.map((m, i) => [m, i]).filter(([m]) => m.g === g).map(([m, i]) => {
+        const val = c.v[i], inv = g === "debil";
+        // sin control no hay nada que acertar
+        if (m.id === "acierto" && c.v[IDX.duro] <= 1 && c.v[IDX.blando] <= 1)
+          return `<div class="m"><span class="lab">${esc(m.n)}</span><span class="n" style="color:var(--m)">–</span><span class="bar"></span></div>`;
+        return `<div class="m" title="${esc(m.d)}"><span class="lab">${esc(m.n)}${CRIT.has(m.id) ? " <small>✎</small>" : ""}</span><span class="n" style="color:${color(val, inv)}">${val}</span>` +
+          `<span class="bar"><i style="width:${val * 10}%;background:${color(val, inv)}"></i></span></div>`;
+      }).join("");
+      return `<div class="g"><div class="gt">${ICON[g]} ${esc(F.grupos[g])}</div><div class="ms">${ms}</div></div>`;
+    }).join("");
+    // counters: los revisados a mano (texto) o los calculados por reglas (lista de motivos)
+    const lista = c.counters || (c.contra || []).filter((x) => x[2]).map(([cid, , por]) => [cid, por.join("; ")]);
+    const cnt = lista.length ? `<div class="cnt"><b>Le hacen counter${c.counters ? "" : " <small style=\"color:var(--m)\">(calculado)</small>"}</b>${lista.map(([cid, por]) => `<div><img src="icons/campeones/${cid}.jpg" alt=""><span><b style="color:var(--t)">${esc((F.c[cid] || {}).n || cid)}</b>: ${esc(por)}</span></div>`).join("")}</div>` : "";
+    const build = c.build && c.build.length ? `<div class="cnt bld"><b>Build usada para medir</b><span class="sub">${c.build.map(esc).join(" · ")}</span><br><small style="color:var(--m)">${esc(c.bfuente || "")}</small></div>` : "";
+    const lineas = [...(c.l || "")].map((x) => NL[x]).filter(Boolean).join(" · ");
+    return `<div class="card" data-id="${id}"><div class="top"><img src="icons/campeones/${id}.jpg" alt="" loading="lazy"><div>` +
+      `<div class="nom">${esc(c.n)}${c.rev ? '<span class="badge rev">revisada</span>' : ""}${c.conf === "bajo" ? '<span class="badge apx">datos aproximados</span>' : ""}</div>` +
+      `<div class="sub">${esc(c.rol)} · ${lineas || "—"} · ${c.melee ? "cuerpo a cuerpo" : "distancia"} (${c.rango})</div></div>` +
+      (orden ? `<div class="n" style="margin-left:auto;font-size:20px;color:${color(c.v[IDX[orden]], M[IDX[orden]].g === "debil")}">${c.v[IDX[orden]]}</div>` : "") + `</div>` +
+      `<div class="rep"><i class="rf" style="width:${f}%"></i><i class="rm" style="width:${mg}%"></i><i class="rv" style="width:${v}%"></i></div>` +
+      `<div class="repl"><span>🟠 físico ${f}%</span><span>🔵 mágico ${mg}%</span><span>⚪ verdadero ${v}%</span></div>` +
+      `<div class="chips">${resumen(c)}</div><div class="grupos">${grupos}${cnt}${build}</div></div>`;
+  }
+  const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  function pintar() {
+    let ids = Object.keys(F.c).filter((id) => (!filtro || (F.c[id].l || "").includes(filtro)) && (!q || norm(F.c[id].n).includes(q)));
+    if (orden) ids.sort((a, b) => F.c[b].v[IDX[orden]] - F.c[a].v[IDX[orden]] || F.c[a].n.localeCompare(F.c[b].n, "es"));
+    else ids.sort((a, b) => F.c[a].n.localeCompare(F.c[b].n, "es"));
+    document.getElementById("lista").innerHTML = ids.map((id) => ficha(id, F.c[id])).join("");
+    document.getElementById("cuantos").textContent = `· ${ids.length} de ${Object.keys(F.c).length}`;
+  }
+  document.getElementById("lista").onclick = (e) => { const t = e.target.closest(".top"); if (t) t.parentElement.classList.toggle("open"); };
+  pintar();
+})();
+</script>
+</body>
+</html>

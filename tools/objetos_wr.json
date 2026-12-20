@@ -1,0 +1,1565 @@
+{
+"fuente": "wiki.leagueoflegends.com Module:WRItemData/data",
+"fecha": "2026-12-19",
+"objetos": {
+"Abyssal Mask": {
+"stats": {
+"ah": 10.0,
+"hp": 350.0,
+"mr": 45.0
+},
+"classic": true
+},
+"Actualizer": {
+"stats": {
+"ap": 80.0,
+"mana": 400.0,
+"ah": 10.0
+},
+"classic": false
+},
+"Aether Wisp": {
+"stats": {
+"ap": 35.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Amplifying Tome": {
+"stats": {
+"ap": 20.0
+},
+"classic": true
+},
+"Amaranth's Twinguard": {
+"stats": {
+"hp": 300.0,
+"armor": 50.0,
+"mr": 50.0
+},
+"classic": true
+},
+"Archangel's Staff": {
+"stats": {
+"ah": 25.0,
+"ap": 60.0,
+"mana": 500.0
+},
+"classic": true
+},
+"Ardent Censer": {
+"stats": {
+"ap": 50.0,
+"mp5": 50.0,
+"hsp": 8.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Armorcrusher Boots": {
+"stats": {
+"ap": 20.0,
+"armpenflat": 10.0,
+"armpen": 6.0
+},
+"classic": true
+},
+"Armored Advance": {
+"stats": {
+"armor": 35.0
+},
+"classic": true
+},
+"Atma's Reckoning": {
+"stats": {
+"hp": 500.0,
+"crit": 25.0
+},
+"classic": false
+},
+"Awakened Soulstealer": {
+"stats": {
+"ah": 20.0,
+"ap": 80.0,
+"hp": 150.0
+},
+"classic": false
+},
+"Axiom Arc": {
+"stats": {
+"ad": 55.0,
+"ah": 20.0,
+"armpenflat": 18.0
+},
+"classic": false
+},
+"B. F. Sword": {
+"stats": {
+"ad": 40.0
+},
+"classic": true
+},
+"Bami's Cinder": {
+"stats": {
+"hp": 250.0,
+"ah": 5.0
+},
+"classic": true
+},
+"Bandleglass Mirror": {
+"stats": {
+"ap": 20.0,
+"ah": 10.0,
+"mp5": 50.0
+},
+"classic": true
+},
+"Banshee's Veil": {
+"stats": {
+"ap": 105.0,
+"mr": 40.0
+},
+"classic": true
+},
+"Berserker's Greaves": {
+"stats": {
+"as": 35.0,
+"msflat": 45.0
+},
+"classic": true
+},
+"Black Cleaver": {
+"stats": {
+"ad": 40.0,
+"ah": 20.0,
+"hp": 400.0
+},
+"classic": true
+},
+"Black Mist Scythe": {
+"stats": {
+"ah": 10.0
+},
+"classic": true
+},
+"Black Spear": {
+"stats": {},
+"classic": true
+},
+"Blackfire Torch": {
+"stats": {
+"ap": 80.0,
+"ah": 20.0,
+"mana": 500.0
+},
+"classic": true
+},
+"Blade of the Ruined King": {
+"stats": {
+"ad": 40.0,
+"as": 30.0,
+"lifesteal": 12.0
+},
+"classic": true
+},
+"Blasting Wand": {
+"stats": {
+"ap": 40.0
+},
+"classic": true
+},
+"Bloodthirster": {
+"stats": {
+"ad": 75.0,
+"lifesteal": 15.0
+},
+"classic": true
+},
+"Bloodletter's Curse": {
+"stats": {
+"ap": 65.0,
+"hp": 350.0,
+"ah": 15.0
+},
+"classic": true
+},
+"Boots of Dynamism": {
+"stats": {
+"ad": 15.0,
+"msflat": 45.0,
+"armpenflat": 10.0
+},
+"classic": true
+},
+"Boots of Mana": {
+"stats": {
+"ap": 25.0,
+"mp5": 75.0,
+"msflat": 45.0,
+"mpenflat": 8.0
+},
+"classic": true
+},
+"Boots of Speed": {
+"stats": {
+"msflat": 25.0
+},
+"classic": true
+},
+"Bramble Vest": {
+"stats": {
+"armor": 30.0
+},
+"classic": true
+},
+"Brawler's Gloves": {
+"stats": {
+"crit": 10.0
+},
+"classic": true
+},
+"Bulwark of the Mountain": {
+"stats": {
+"ah": 10.0,
+"hp": 175.0
+},
+"classic": true
+},
+"Catalyst of Aeons": {
+"stats": {
+"hp": 200.0,
+"mana": 300.0
+},
+"classic": true
+},
+"Caulfield's Warhammer": {
+"stats": {
+"ad": 25.0,
+"ah": 10.0
+},
+"classic": true
+},
+"Chain Vest": {
+"stats": {
+"armor": 40.0
+},
+"classic": true
+},
+"Chainlaced Crushers": {
+"stats": {
+"mr": 35.0
+},
+"classic": true
+},
+"Chempunk Chainsword": {
+"stats": {
+"ad": 45.0,
+"ah": 15.0,
+"hp": 400.0
+},
+"classic": true
+},
+"Cloth Armor": {
+"stats": {
+"armor": 20.0
+},
+"classic": true
+},
+"Control Ward": {
+"stats": {},
+"classic": true
+},
+"Cosmic Drive": {
+"stats": {
+"hp": 300.0,
+"ap": 70.0,
+"ah": 25.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Crimson Lucidity": {
+"stats": {
+"mp5": 75.0,
+"ah": 25.0
+},
+"classic": true
+},
+"Cryptbloom": {
+"stats": {
+"ah": 20.0,
+"ap": 75.0,
+"mpen": 30.0
+},
+"classic": true
+},
+"Echoes of Helia": {
+"stats": {
+"ap": 40.0,
+"hp": 200.0,
+"mp5": 50.0,
+"ah": 20.0
+},
+"classic": true
+},
+"Endless Hunger": {
+"stats": {
+"ad": 65.0,
+"tenacity": 20.0,
+"omnivamp": 8.0
+},
+"classic": false
+},
+"Dagger": {
+"stats": {
+"as": 12.0
+},
+"classic": true
+},
+"Dawncore": {
+"stats": {
+"ap": 60.0,
+"ah": 15.0,
+"mana": 400.0
+},
+"classic": false
+},
+"Dawnshroud": {
+"stats": {
+"armor": 50.0,
+"hp": 250.0,
+"mr": 30.0
+},
+"classic": true
+},
+"Dead Man's Plate": {
+"stats": {
+"armor": 70.0,
+"hp": 350.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Death's Dance": {
+"stats": {
+"ad": 50.0,
+"ah": 15.0,
+"armor": 45.0
+},
+"classic": true
+},
+"Diadem of Songs": {
+"stats": {
+"mana": 1200.0
+},
+"classic": true
+},
+"Divine Sunderer": {
+"stats": {
+"ad": 25.0,
+"ah": 25.0,
+"hp": 425.0
+},
+"classic": true
+},
+"Dusk and Dawn": {
+"stats": {
+"ah": 20.0,
+"ap": 60.0,
+"as": 20.0,
+"hp": 300.0
+},
+"classic": true
+},
+"Duskblade of Draktharr": {
+"stats": {
+"ad": 55.0,
+"ah": 10.0,
+"armpenflat": 18.0
+},
+"classic": true
+},
+"Eclipse": {
+"stats": {
+"ad": 60.0,
+"ah": 20.0
+},
+"classic": true
+},
+"Edge of Durand": {
+"stats": {
+"ad": 25.0,
+"crit": 25.0,
+"as": 25.0
+},
+"classic": false
+},
+"Edge of Night": {
+"stats": {
+"ad": 50.0,
+"hp": 250.0,
+"armpenflat": 12.0
+},
+"classic": true
+},
+"Essence Reaver": {
+"stats": {
+"ad": 55.0,
+"crit": 25.0,
+"ah": 20.0
+},
+"classic": true
+},
+"Executioner's Calling": {
+"stats": {
+"ad": 15.0
+},
+"classic": true
+},
+"Experimental Hexplate": {
+"stats": {
+"ad": 35.0,
+"as": 20.0,
+"hp": 400.0
+},
+"classic": true
+},
+"Fated Ashes": {
+"stats": {
+"ap": 40.0
+},
+"classic": true
+},
+"Fiendhunter Bolts": {
+"stats": {
+"ms": 4.0,
+"as": 45.0,
+"crit": 25.0
+},
+"classic": true
+},
+"Fiendish Codex": {
+"stats": {
+"ah": 10.0,
+"ap": 25.0
+},
+"classic": true
+},
+"Fimbulwinter": {
+"stats": {
+"ah": 15.0,
+"mana": 1200.0
+},
+"classic": true
+},
+"Forbidden Idol": {
+"stats": {
+"hsp": 6.0,
+"mp5": 25.0
+},
+"classic": true
+},
+"Force of Nature": {
+"stats": {
+"hp": 400.0,
+"mr": 60.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Frozen Heart": {
+"stats": {
+"armor": 80.0,
+"mana": 200.0,
+"ah": 25.0
+},
+"classic": true
+},
+"Galeforce": {
+"stats": {
+"ad": 60.0,
+"crit": 25.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Gambler's Blade": {
+"stats": {
+"ah": 10.0,
+"msflat": 20.0
+},
+"classic": false
+},
+"Gargoyle Stoneplate": {
+"stats": {
+"ah": 10.0,
+"armor": 45.0,
+"mr": 45.0,
+"hp": 200.0
+},
+"classic": true
+},
+"Giant's Belt": {
+"stats": {
+"hp": 300.0
+},
+"classic": true
+},
+"Glacial Shroud": {
+"stats": {
+"ah": 10.0,
+"armor": 20.0,
+"mana": 150.0
+},
+"classic": true
+},
+"Gluttonous Greaves": {
+"stats": {
+"msflat": 45.0
+},
+"classic": true
+},
+"Goredrinker": {
+"stats": {
+"hp": 400.0,
+"ad": 45.0,
+"ah": 15.0
+},
+"classic": true
+},
+"Guardian Angel": {
+"stats": {
+"ad": 45.0,
+"armor": 40.0
+},
+"classic": true
+},
+"Gunmetal Greaves": {
+"stats": {
+"as": 50.0,
+"lifesteal": 5.0
+},
+"classic": true
+},
+"Guinsoo's Rageblade": {
+"stats": {
+"ad": 35.0,
+"ap": 30.0,
+"as": 30.0
+},
+"classic": true
+},
+"Harmonic Echo": {
+"stats": {
+"ah": 20.0,
+"ap": 40.0,
+"hp": 200.0,
+"mp5": 50.0
+},
+"classic": true
+},
+"Haunting Guise": {
+"stats": {
+"ap": 30.0,
+"hp": 100.0
+},
+"classic": true
+},
+"Hearthbound Axe": {
+"stats": {
+"ad": 20.0,
+"as": 15.0
+},
+"classic": true
+},
+"Heartsteel": {
+"stats": {
+"ah": 25.0,
+"hp": 700.0,
+"hp5": 150.0
+},
+"classic": true
+},
+"Hellfire Hatchet": {
+"stats": {
+"ad": 55.0,
+"ah": 15.0
+},
+"classic": false
+},
+"Hexdrinker": {
+"stats": {
+"ad": 20.0,
+"mr": 20.0
+},
+"classic": true
+},
+"Hextech Alternator": {
+"stats": {
+"ap": 45.0
+},
+"classic": true
+},
+"Hextech Rocketbelt": {
+"stats": {
+"ah": 20.0,
+"ap": 70.0,
+"hp": 300.0
+},
+"classic": true
+},
+"Hexoptics C44": {
+"stats": {
+"ad": 55.0,
+"crit": 25.0
+},
+"classic": true
+},
+"Hollow Radiance": {
+"stats": {
+"ah": 15.0,
+"hp": 400.0,
+"mr": 40.0
+},
+"classic": true
+},
+"Horizon Focus": {
+"stats": {
+"ah": 25.0,
+"ap": 80.0
+},
+"classic": true
+},
+"Hubris": {
+"stats": {
+"ad": 65.0,
+"ah": 15.0,
+"armpenflat": 18.0
+},
+"classic": false
+},
+"Hullbreaker": {
+"stats": {
+"ad": 50.0,
+"hp": 400.0,
+"ms": 5.0
+},
+"classic": true
+},
+"Iceborn Gauntlet": {
+"stats": {
+"ah": 30.0,
+"armor": 50.0,
+"hp": 250.0,
+"mana": 250.0
+},
+"classic": true
+},
+"Immortal Shieldbow": {
+"stats": {
+"ad": 55.0,
+"crit": 25.0
+},
+"classic": true
+},
+"Immortal Treads": {
+"stats": {},
+"classic": true
+},
+"Imperial Mandate": {
+"stats": {
+"ah": 15.0,
+"ap": 60.0,
+"mp5": 50.0
+},
+"classic": true
+},
+"Infinity Edge": {
+"stats": {
+"ad": 75.0,
+"crit": 25.0
+},
+"classic": true
+},
+"Infinity Orb": {
+"stats": {
+"ap": 110.0,
+"mpenflat": 15.0
+},
+"classic": true
+},
+"Ionian Boots of Lucidity": {
+"stats": {
+"ah": 15.0,
+"mp5": 50.0,
+"msflat": 45.0
+},
+"classic": true
+},
+"Jaurim's Fist": {
+"stats": {
+"ad": 15.0,
+"hp": 200.0
+},
+"classic": true
+},
+"Kaenic Rookern": {
+"stats": {
+"hp5": 100.0,
+"hp": 350.0,
+"mr": 75.0
+},
+"classic": true
+},
+"Kindlegem": {
+"stats": {
+"ah": 10.0,
+"hp": 175.0
+},
+"classic": true
+},
+"Kircheis Shard": {
+"stats": {
+"as": 20.0
+},
+"classic": true
+},
+"Knight's Vow": {
+"stats": {
+"ah": 10.0,
+"armor": 40.0,
+"hp": 200.0,
+"hp5": 100.0
+},
+"classic": true
+},
+"Last Whisper": {
+"stats": {
+"ad": 15.0,
+"armpen": 15.0
+},
+"classic": true
+},
+"Lord Dominik's Regards": {
+"stats": {
+"ad": 35.0,
+"crit": 25.0,
+"armpen": 35.0
+},
+"classic": true
+},
+"Kraken Slayer": {
+"stats": {
+"ad": 45.0,
+"as": 35.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Liandry's Torment": {
+"stats": {
+"ap": 60.0,
+"hp": 300.0
+},
+"classic": true
+},
+"Lich Bane": {
+"stats": {
+"ah": 10.0,
+"ap": 100.0,
+"ms": 6.0
+},
+"classic": true
+},
+"Locket of the Iron Solari": {
+"stats": {
+"ah": 10.0,
+"armor": 30.0,
+"mr": 30.0,
+"hp": 300.0
+},
+"classic": true
+},
+"Long Sword": {
+"stats": {
+"ad": 12.0
+},
+"classic": true
+},
+"Lost Chapter": {
+"stats": {
+"ap": 35.0,
+"mana": 200.0,
+"ah": 10.0
+},
+"classic": true
+},
+"Luden's Echo": {
+"stats": {
+"ah": 10.0,
+"ap": 100.0,
+"mana": 500.0
+},
+"classic": true
+},
+"Malignance": {
+"stats": {
+"ah": 15.0,
+"ap": 90.0,
+"mana": 500.0
+},
+"classic": true
+},
+"Manamune": {
+"stats": {
+"ad": 40.0,
+"ah": 15.0,
+"mana": 500.0
+},
+"classic": true
+},
+"Mantle of the Twelfth Hour": {
+"stats": {
+"hp": 600.0,
+"ah": 20.0
+},
+"classic": true
+},
+"Maw of Malmortius": {
+"stats": {
+"ad": 55.0,
+"ah": 10.0,
+"mr": 45.0
+},
+"classic": true
+},
+"Mejai's Soulstealer": {
+"stats": {
+"ap": 25.0,
+"hp": 70.0
+},
+"classic": true
+},
+"Mikael's Blessing": {
+"stats": {
+"ah": 15.0,
+"hp": 300.0,
+"mp5": 50.0,
+"hsp": 9.0
+},
+"classic": true
+},
+"Mercurial Scimitar": {
+"stats": {
+"ad": 45.0,
+"mr": 30.0,
+"lifesteal": 12.0
+},
+"classic": true
+},
+"Mercury's Treads": {
+"stats": {
+"hp": 150.0,
+"tenacity": 30.0,
+"mr": 25.0,
+"msflat": 45.0
+},
+"classic": true
+},
+"Mogul's Mail": {
+"stats": {
+"hp": 400.0,
+"hp5": 100.0,
+"armor": 40.0
+},
+"classic": false
+},
+"Morellonomicon": {
+"stats": {
+"ah": 15.0,
+"ap": 75.0,
+"hp": 300.0
+},
+"classic": true
+},
+"Mortal Reminder": {
+"stats": {
+"ad": 35.0,
+"crit": 25.0,
+"armpen": 30.0
+},
+"classic": true
+},
+"Muramana": {
+"stats": {
+"mana": 1200.0
+},
+"classic": true
+},
+"Nashor's Tooth": {
+"stats": {
+"ah": 15.0,
+"as": 50.0,
+"ap": 80.0
+},
+"classic": true
+},
+"Navori Quickblades": {
+"stats": {
+"as": 40.0,
+"crit": 25.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Needlessly Large Rod": {
+"stats": {
+"ap": 65.0
+},
+"classic": true
+},
+"Negatron Cloak": {
+"stats": {
+"mr": 40.0
+},
+"classic": true
+},
+"Noonquiver": {
+"stats": {
+"ad": 25.0,
+"crit": 15.0
+},
+"classic": true
+},
+"Null-Magic Mantle": {
+"stats": {
+"mr": 20.0
+},
+"classic": true
+},
+"Oblivion Orb": {
+"stats": {
+"ap": 35.0
+},
+"classic": true
+},
+"Oceanid's Trident": {
+"stats": {
+"ap": 80.0,
+"hp": 200.0,
+"ah": 10.0
+},
+"classic": true
+},
+"Overlord's Bloodmail": {
+"stats": {
+"ad": 30.0,
+"hp": 450.0
+},
+"classic": true
+},
+"Perplexity": {
+"stats": {
+"ap": 85.0
+},
+"classic": false
+},
+"Phage": {
+"stats": {
+"ad": 15.0,
+"hp": 150.0
+},
+"classic": true
+},
+"Phantom Dancer": {
+"stats": {
+"as": 40.0,
+"crit": 25.0,
+"ms": 7.0
+},
+"classic": true
+},
+"Pickaxe": {
+"stats": {
+"ad": 20.0
+},
+"classic": true
+},
+"Plated Steelcaps": {
+"stats": {
+"armor": 20.0,
+"hp": 150.0,
+"hp5": 50.0,
+"msflat": 45.0
+},
+"classic": true
+},
+"Profane Hydra": {
+"stats": {
+"ad": 55.0,
+"armpenflat": 18.0,
+"ah": 10.0
+},
+"classic": false
+},
+"Psychic Projector": {
+"stats": {
+"ah": 15.0,
+"ap": 70.0,
+"hp": 300.0
+},
+"classic": false
+},
+"Quicksilver Sash": {
+"stats": {
+"mr": 30.0
+},
+"classic": true
+},
+"Rabadon's Deathcap": {
+"stats": {
+"ap": 130.0
+},
+"classic": true
+},
+"Rapid Firecannon": {
+"stats": {
+"as": 40.0,
+"crit": 25.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Radiant Virtue": {
+"stats": {
+"ah": 10.0,
+"armor": 30.0,
+"mr": 30.0,
+"hp": 300.0
+},
+"classic": true
+},
+"Randuin's Omen": {
+"stats": {
+"armor": 75.0,
+"hp": 400.0
+},
+"classic": true
+},
+"Recurve Bow": {
+"stats": {
+"as": 20.0
+},
+"classic": true
+},
+"Redemption": {
+"stats": {
+"ah": 20.0,
+"ap": 40.0,
+"mp5": 50.0,
+"hsp": 8.0
+},
+"classic": true
+},
+"Relic Shield": {
+"stats": {
+"hp": 125.0
+},
+"classic": true
+},
+"Riftmaker": {
+"stats": {
+"ah": 15.0,
+"ap": 80.0,
+"hp": 350.0
+},
+"classic": true
+},
+"Ring of Revelation": {
+"stats": {
+"ah": 5.0
+},
+"classic": true
+},
+"Rite of Ruin": {
+"stats": {
+"ap": 60.0,
+"ah": 20.0,
+"crit": 25.0
+},
+"classic": false
+},
+"Rod of Ages": {
+"stats": {
+"ap": 50.0,
+"hp": 350.0,
+"mana": 400.0
+},
+"classic": true
+},
+"Ruby Crystal": {
+"stats": {
+"hp": 150.0
+},
+"classic": true
+},
+"Runaan's Hurricane": {
+"stats": {
+"as": 35.0,
+"crit": 25.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Rylai's Crystal Scepter": {
+"stats": {
+"ap": 65.0,
+"hp": 350.0
+},
+"classic": true
+},
+"Seeker's Armguard": {
+"stats": {
+"ap": 35.0,
+"armor": 20.0
+},
+"classic": true
+},
+"Seraph's Embrace": {
+"stats": {
+"ah": 25.0,
+"mana": 1200.0
+},
+"classic": true
+},
+"Serpent's Fang": {
+"stats": {
+"ah": 10.0,
+"ad": 50.0,
+"armpenflat": 15.0
+},
+"classic": true
+},
+"Serrated Dirk": {
+"stats": {
+"ad": 20.0,
+"armpenflat": 10.0
+},
+"classic": true
+},
+"Serylda's Grudge": {
+"stats": {
+"ad": 40.0,
+"armpen": 35.0,
+"ah": 15.0
+},
+"classic": true
+},
+"Sheen": {
+"stats": {
+"ah": 10.0
+},
+"classic": true
+},
+"Shurelya's Battlesong": {
+"stats": {
+"ah": 20.0,
+"ap": 55.0,
+"mp5": 50.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Soul Weep": {
+"stats": {
+"ad": 40.0,
+"as": 25.0,
+"crit": 25.0
+},
+"classic": false
+},
+"Spectral Cutlass": {
+"stats": {
+"ad": 55.0,
+"armpenflat": 20.0
+},
+"classic": false
+},
+"Spear of Shojin": {
+"stats": {
+"ad": 40.0,
+"hp": 450.0
+},
+"classic": true
+},
+"Spectral Sickle": {
+"stats": {},
+"classic": true
+},
+"Spectre's Cowl": {
+"stats": {
+"hp": 175.0,
+"mr": 20.0
+},
+"classic": true
+},
+"Spellslinger's Shoes": {
+"stats": {
+"ap": 35.0,
+"mp5": 100.0,
+"mpenflat": 18.0,
+"mpen": 8.0
+},
+"classic": true
+},
+"Staff of Flowing Waters": {
+"stats": {
+"ah": 10.0,
+"ap": 50.0,
+"hsp": 8.0,
+"mp5": 50.0
+},
+"classic": true
+},
+"Statikk Shiv": {
+"stats": {
+"as": 30.0,
+"ad": 40.0,
+"ap": 40.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Sterak's Gage": {
+"stats": {
+"hp": 400.0,
+"tenacity": 20.0
+},
+"classic": true
+},
+"Stormrazor": {
+"stats": {
+"ad": 50.0,
+"as": 20.0,
+"crit": 25.0
+},
+"classic": true
+},
+"Stormsurge": {
+"stats": {
+"ap": 90.0,
+"mpenflat": 15.0,
+"ms": 5.0
+},
+"classic": true
+},
+"Stridebreaker": {
+"stats": {
+"hp": 400.0,
+"ad": 40.0,
+"as": 25.0
+},
+"classic": true
+},
+"Sundered Sky": {
+"stats": {
+"ad": 40.0,
+"ah": 15.0,
+"hp": 350.0
+},
+"classic": true
+},
+"Sunfire Aegis": {
+"stats": {
+"ah": 15.0,
+"armor": 40.0,
+"hp": 350.0
+},
+"classic": true
+},
+"Sweeping Lens": {
+"stats": {},
+"classic": true
+},
+"Terminus": {
+"stats": {
+"ad": 35.0,
+"as": 35.0
+},
+"classic": true
+},
+"The Collector": {
+"stats": {
+"ad": 50.0,
+"crit": 25.0,
+"armpenflat": 10.0
+},
+"classic": true
+},
+"Tear of the Goddess": {
+"stats": {
+"mana": 200.0
+},
+"classic": true
+},
+"Thornmail": {
+"stats": {
+"armor": 75.0,
+"hp": 200.0
+},
+"classic": true
+},
+"Titanic Hydra": {
+"stats": {
+"ad": 40.0,
+"hp": 450.0
+},
+"classic": true
+},
+"Trinity Force": {
+"stats": {
+"ad": 36.0,
+"ah": 15.0,
+"as": 35.0,
+"hp": 333.0
+},
+"classic": true
+},
+"Unending Despair": {
+"stats": {
+"armor": 45.0,
+"hp": 200.0,
+"mr": 45.0
+},
+"classic": true
+},
+"Vampiric Scepter": {
+"stats": {
+"ad": 20.0,
+"lifesteal": 8.0
+},
+"classic": true
+},
+"Verdant Barrier": {
+"stats": {
+"ap": 40.0,
+"mr": 25.0
+},
+"classic": true
+},
+"Void Amethyst": {
+"stats": {
+"ap": 20.0,
+"mpen": 10.0
+},
+"classic": true
+},
+"Void Staff": {
+"stats": {
+"ap": 95.0,
+"mpen": 40.0
+},
+"classic": true
+},
+"Warden's Mail": {
+"stats": {
+"armor": 35.0
+},
+"classic": true
+},
+"Warding Totem": {
+"stats": {},
+"classic": true
+},
+"Warmog's Armor": {
+"stats": {
+"ah": 20.0,
+"hp": 700.0,
+"hp5": 100.0
+},
+"classic": true
+},
+"Winged Moonplate": {
+"stats": {
+"hp": 150.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Winter's Approach": {
+"stats": {
+"ah": 15.0,
+"hp": 500.0,
+"mana": 500.0
+},
+"classic": true
+},
+"Whispering Circlet": {
+"stats": {
+"hp": 200.0,
+"hsp": 6.0,
+"mana": 500.0,
+"mp5": 50.0
+},
+"classic": true
+},
+"Wit's End": {
+"stats": {
+"as": 50.0,
+"mr": 45.0,
+"tenacity": 20.0
+},
+"classic": true
+},
+"Yordle Trap": {
+"stats": {
+"ah": 15.0,
+"armor": 20.0,
+"mr": 20.0,
+"hp": 200.0
+},
+"classic": true
+},
+"Youmuu's Ghostblade": {
+"stats": {
+"ad": 55.0,
+"ah": 15.0,
+"armpenflat": 15.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Yun Tal Wildarrows": {
+"stats": {
+"ad": 55.0,
+"as": 35.0,
+"crit": 0.0
+},
+"classic": true
+},
+"Zeal": {
+"stats": {
+"as": 15.0,
+"crit": 15.0,
+"ms": 4.0
+},
+"classic": true
+},
+"Zeke's Convergence": {
+"stats": {
+"ah": 10.0,
+"armor": 25.0,
+"mr": 25.0,
+"hp": 300.0
+},
+"classic": true
+},
+"Zhonya's Hourglass": {
+"stats": {
+"ap": 110.0,
+"armor": 40.0
+},
+"classic": true
+}
+},
+"es": {
+"Abrazo del Serafín": "Seraph's Embrace",
+"Agrietador": "Riftmaker",
+"Antorcha de Fuegoscuro": "Blackfire Torch",
+"Arcoescudo Inmortal": "Immortal Shieldbow",
+"Armadura Pétrea": "Gargoyle Stoneplate",
+"Armadura de Warmog": "Warmog's Armor",
+"Bailarín Espectral": "Phantom Dancer",
+"Baluarte de la Montaña": "Bulwark of the Mountain",
+"Botas de Mercurio": "Mercury's Treads",
+"Báculo de Agua Fluyente": "Staff of Flowing Waters",
+"Báculo del Vacío": "Void Staff",
+"Cañón de Fuego Rápido": "Rapid Firecannon",
+"Cercenador Divino": "Divine Sunderer",
+"Cetro de Cristal de Rylai": "Rylai's Crystal Scepter",
+"Cielo Desgarrado": "Sundered Sky",
+"Cinturón Cohete Hextech": "Hextech Rocketbelt",
+"Colmillo de Serpiente": "Serpent's Fang",
+"Convergencia de Zeke": "Zeke's Convergence",
+"Coraza Dual de Amaranto": "Amaranth's Twinguard",
+"Corazón de Acero": "Heartsteel",
+"Corazón de Hielo": "Frozen Heart",
+"Cota Sangrienta del Soberano": "Overlord's Bloodmail",
+"Cota de Espinas": "Thornmail",
+"Criptorretoño": "Cryptbloom",
+"Cuchilla Oscura": "Black Cleaver",
+"Cuchillas Raudas de Navori": "Navori Quickblades",
+"Danza de la Muerte": "Death's Dance",
+"Descarga Tormentosa": "Stormsurge",
+"Desesperación Eterna": "Unending Despair",
+"Diadema Musical": "Diadem of Songs",
+"Diente de Nashor": "Nashor's Tooth",
+"Eclipse": "Eclipse",
+"Eco Armónico": "Harmonic Echo",
+"Eco de Luden": "Luden's Echo",
+"Ecos de Helia": "Echoes of Helia",
+"El Coleccionista": "The Collector",
+"El Tormento de Liandry": "Liandry's Torment",
+"Enfoque al Horizonte": "Horizon Focus",
+"Espada Fantasma de Youmuu": "Youmuu's Ghostblade",
+"Espada del Rey Arruinado": "Blade of the Ruined King",
+"Espadafuria de Guinsoo": "Guinsoo's Rageblade",
+"Filo de la Tormenta": "Stormrazor",
+"Filo del Infinito": "Infinity Edge",
+"Flechas Salvajes de Yun Tal": "Yun Tal Wildarrows",
+"Fuerza de la Naturaleza": "Force of Nature",
+"Fuerza de la Trinidad": "Trinity Force",
+"Fuerza del Viento": "Galeforce",
+"Guadaña de Niebla Oscura": "Black Mist Scythe",
+"Guantelete de Sterak": "Sterak's Gage",
+"Guantelete del Hijo del Hielo": "Iceborn Gauntlet",
+"Hexóptica C44": "Hexoptics C44",
+"Hoja Crepuscular de Draktharr": "Duskblade of Draktharr",
+"Huracán de Runaan": "Runaan's Hurricane",
+"Impulso Cósmico": "Cosmic Drive",
+"Invierno Nórdico": "Fimbulwinter",
+"Lanza de Shojin": "Spear of Shojin",
+"Maldad": "Malignance",
+"Maldición de la Vampiresa": "Bloodletter's Curse",
+"Maldición del Liche": "Lich Bane",
+"Manto de la Medianoche": "Mantle of the Twelfth Hour",
+"Matakrakens": "Kraken Slayer",
+"Morellonomicón": "Morellonomicon",
+"Muramaná": "Muramana",
+"Navaja de Statikk": "Statikk Shiv",
+"Ocaso y Alba": "Dusk and Dawn",
+"Orbe del Infinito": "Infinity Orb",
+"Pebetero Ardiente": "Ardent Censer",
+"Placa del Hombre Muerto": "Dead Man's Plate",
+"Presagio de Randuin": "Randuin's Omen",
+"Promesa del Caballero": "Knight's Vow",
+"Punteras de Acero Revestidas": "Plated Steelcaps",
+"Recordatorio Mortal": "Mortal Reminder",
+"Recuerdos de Lord Dominik": "Lord Dominik's Regards",
+"Relicario de los Solari de Hierro": "Locket of the Iron Solari",
+"Rencor de Serylda": "Serylda's Grudge",
+"Resplandor Vacío": "Hollow Radiance",
+"Rompeavances": "Stridebreaker",
+"Rompecascos": "Hullbreaker",
+"Saqueador de Esencias": "Essence Reaver",
+"Sombrero Mortífero de Rabadon": "Rabadon's Deathcap",
+"Terminus": "Terminus",
+"Vara de las Edades": "Rod of Ages",
+"Velo del Amanecer": "Dawnshroud",
+"Virtud Radiante": "Radiant Virtue",
+"Égida de Fuego Solar": "Sunfire Aegis",
+"Bendición de Mikael": "Mikael's Blessing",
+"Canción de batalla de Shurelya": "Shurelya's Battlesong",
+"Dardos rastreademonios": "Fiendhunter Bolts",
+"Filo de la noche": "Edge of Night",
+"Hidra titánica": "Titanic Hydra",
+"Mandato imperial": "Imperial Mandate",
+"Mecanoespada punki": "Chempunk Chainsword",
+"Máscara abisal": "Abyssal Mask",
+"Reloj de arena de Zhonya": "Zhonya's Hourglass",
+"Sanguinaria": "Bloodthirster",
+"Trampa para yordles": "Yordle Trap",
+"Ángel de la guarda": "Guardian Angel",
+"Diadema susurrante": "Diadem of Songs"
+}
+}

@@ -49,7 +49,7 @@ Object.assign(window.HAB, {
   aurora: {
     inicio: "QEW", max: "QEW", combo: ["E", "Q", "R", "W"], conf: "medio",
     notas: "Recast de la Q con el mismo daño base. W (salto invisible) usada para acercarse.",
-    P: { golpes3: { n: 3, d: [{ t: "m", thp: 0.025, apThp: 2 }] } },
+    P: { golpes3: { n: 3, d: [{ t: "m", thp: 0.025, apThp: 0.02 }] } },
     Q: { cd: [8, 7.5, 7, 6.5], rango: 900, lanz: 0.25, ss: true, d: [{ t: "m", b: [35, 65, 95, 125], ap: 0.3 }],
          segundo: { retardo: 1, rango: 900, d: [{ t: "m", b: [35, 65, 95, 125], ap: 0.3, ampMiss: 0.5 }] } },
     W: { cd: [21, 20, 19, 18], rango: 400, dash: 400, usar: "gap" },
@@ -141,7 +141,7 @@ Object.assign(window.HAB, {
     notas: "Kit de 5 rangos reducido a 4. R limitada a 1 cada 4 s (en el juego el coste de maná crece). Explosión al morir omitida.",
     Q: { cd: 7, rango: 1200, lanz: 0.25, ss: true, d: [{ t: "m", b: [80, 125, 170, 215], ap: 0.9 }], debuff: { dur: 4, armorRed: [0.16, 0.2, 0.24, 0.28], mrRed: [0.16, 0.2, 0.24, 0.28] },
          pasiva: { as: [0.05, 0.1, 0.15, 0.2] } },
-    W: { cd: 17, buff: { dur: 8, rangoExtra: [130, 150, 170, 190], onhit: [{ t: "m", thp: [0.015, 0.025, 0.035, 0.045], apThp: 1.5 }] } },
+    W: { cd: 17, buff: { dur: 8, rangoExtra: [130, 150, 170, 190], onhit: [{ t: "m", thp: [0.015, 0.025, 0.035, 0.045], apThp: 0.01 }] } },
     E: { cd: 12, rango: 1200, lanz: 0.25, ss: true, d: [{ t: "m", b: [70, 110, 150, 190], ap: 0.65 }], cc: { t: "slow", v: [0.4, 0.45, 0.5, 0.55], dur: 1.5 } },
     R: { cd: 4, rango: 1300, lanz: 0.25, retardo: 0.6, ss: true, d: [{ t: "m", b: [100, 120, 140], bad: 0.75, ap: 0.35, ampMiss: 1 }] },
   },

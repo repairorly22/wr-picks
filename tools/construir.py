@@ -67,6 +67,10 @@ for p in iconos_obj:
     shutil.copy(p, SITIO / "icons" / "obj")
 # el lector de capturas usa una sola hoja con todas sus referencias (tools/sprite.py la arma desde icons/juego)
 shutil.copy(RAIZ / "icons" / "ref.jpg", SITIO / "icons")
+# fichas de campeones (página aparte que lee data/fichas.js)
+(SITIO / "data").mkdir(exist_ok=True)
+shutil.copy(RAIZ / "data" / "fichas.js", SITIO / "data")
+shutil.copy(RAIZ / "fichas.html", SITIO)
 archivos = ["./", "index.html", "manifest.webmanifest"] + [
     p.relative_to(SITIO).as_posix() for p in sorted((SITIO / "icons").rglob("*.*"))]
 h = hashlib.sha1()

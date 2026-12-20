@@ -134,6 +134,63 @@
     a.faltaTipo = a.ad >= a.ap + 2 ? "m" : a.ap >= a.ad + 2 ? "f" : null;
     return a;
   }
+  // ---------- fichas (medidas 1-10 de cada campeón, data/fichas.js) ----------
+  // Draft: el que menos counters tenga entre TODOS los rivales elegidos (el de tu línea pesa doble), que pueda cargar
+  // la partida (impacto) y que aporte lo que le falta al equipo. Nunca uno que quede en desventaja clara.
+  const FI = window.FICHAS || null;
+  const FIDX = FI ? Object.fromEntries(FI.medidas.map((m, i) => [m.id, i])) : {};
+  const fv = (id, m) => { const c = FI && FI.c[id]; return c ? c.v[FIDX[m]] : null; };
+  function contraDe(x, y) { // cuánto le hace counter y a x (0 si no está entre sus 15 peores)
+    const c = FI && FI.c[x]; if (!c || !c.contra) return null;
+    const k = c.contra.findIndex((e) => e[0] === y);
+    return k < 0 ? null : { sc: c.contra[k][1], pos: k, por: c.contra[k][2] || (c.contra[k - 1] && null) };
+  }
+  function equipoFichas(ids) {
+    const e = { n: 0, fis: 0, mag: 0, total: 0, frente: 0, inicio: 0, control: 0 };
+    for (const id of ids) {
+      const c = FI && id && FI.c[id]; if (!c) continue;
+      e.n++; e.fis += c.rep[0] + c.rep[2] / 2; e.mag += c.rep[1] + c.rep[2] / 2;
+      e.total += fv(id, "total"); e.frente = Math.max(e.frente, fv(id, "aguante")); e.inicio = Math.max(e.inicio, fv(id, "inicia")); e.control += fv(id, "duro");
+    }
+    e.dano = e.n ? e.total / e.n : 0;
+    return e;
+  }
+  function porFichas(id, l, aliados, enemigos, rival, solo) {
+    const c = FI && FI.c[id]; if (!c) return null;
+    let s = 0; const r = [], tags = [];
+    // 1) counters entre todos los rivales elegidos
+    let contra = 0, aFavor = 0, peor = null;
+    for (const e of enemigos) {
+      const peso = e === rival ? 2 : 1;
+      const k = contraDe(id, e);
+      if (k) { const p = k.sc * peso; contra += p; if (!peor || p > peor.p) peor = { e, p, k }; }
+      const g = contraDe(e, id);
+      if (g) { aFavor += g.sc * peso; r.push(`Le hace counter a ${esc(nom(e))}${g.por ? ": " + esc(g.por.join("; ")) : ""}`); }
+    }
+    s += aFavor * 2.2 - contra * 2.6;
+    if (peor) r.push(`<span class="pierde">${esc(nom(peor.e))} le hace counter${peor.k.por ? ": " + esc(peor.k.por.join("; ")) : ""}</span>`);
+    // desventaja clara: el rival de línea, o dos rivales, entre sus peores counters
+    const fuertes = enemigos.filter((e) => { const k = contraDe(id, e); return k && k.pos < 4; });
+    if ((rival && fuertes.includes(rival)) || fuertes.length >= 2) { s -= 8; tags.push(["Counteado", "pierde"]); }
+    else if (enemigos.length && !contra) { s += 1.5; tags.push(["Sin counters", "gana"]); }
+    // 2) capacidad de cargar la partida
+    const imp = fv(id, "impacto");
+    s += (imp - 5) * (solo ? 1.3 : 0.8);
+    if (imp >= 8) { tags.push(["Carga partidas", "gana"]); r.push(`Impacto ${imp}/10: puede cargar la partida`); }
+    // 3) lo que le falta al equipo (sin repetir lo que ya sobra)
+    const eq = equipoFichas(aliados);
+    if (eq.n >= 2) {
+      const fis = c.rep[0] + c.rep[2] / 2, mag = c.rep[1] + c.rep[2] / 2, tot = eq.fis + eq.mag || 1;
+      if (eq.fis / tot >= 0.68 && mag >= 60) { s += 2.5; tags.push(["AP", "gana"]); r.push("Tu equipo va casi todo con daño físico: este pega mágico"); }
+      else if (eq.mag / tot >= 0.68 && fis >= 60) { s += 2.5; tags.push(["AD", "gana"]); r.push("Tu equipo va casi todo con daño mágico: este pega físico"); }
+      else if ((eq.fis / tot >= 0.68 && fis >= 70) || (eq.mag / tot >= 0.68 && mag >= 70)) { s -= 2; r.push(`<span class="pierde">Tu equipo ya va cargado de daño ${fis >= 70 ? "físico" : "mágico"}</span>`); }
+      if (eq.frente < 7 && fv(id, "aguante") >= 7) { s += 2.2; tags.push(["Frente", "gana"]); r.push("Tu equipo no tiene quien aguante: este da el frente"); }
+      if (eq.inicio < 7 && fv(id, "inicia") >= 7) { s += 1.6; tags.push(["Inicio", "gana"]); r.push("Aporta el inicio de peleas que le falta al equipo"); }
+      if (eq.dano >= 6.5 && fv(id, "total") >= 7 && fv(id, "aguante") < 5 && fv(id, "inicia") < 6) { s -= 1.8; r.push("<span class=\"pierde\">Tu equipo ya tiene mucho daño y le falta otra cosa</span>"); }
+      if (eq.dano < 4.5 && fv(id, "total") >= 7) { s += 2; tags.push(["Daño", "gana"]); r.push("Tu equipo pega poco: este pone el daño"); }
+    }
+    return { s, r, tags, contra, aFavor };
+  }
   const aliadosSin = (l) => LIN.filter((x) => x !== l).map((x) => D.ali[x]);
   const rivales = () => D.riv.filter(Boolean);
 
@@ -190,13 +247,13 @@
       let s = 0, d = null, sim = null;
       if (sm && rival && Object.keys(vs).length) {
         // el motor manda: duelo simulado nivel 1 → 3 objetos (más peso a la fase de línea)
-        sim = sm.puntos; s += (sm.puntos - 50) * (solo ? 0.65 : 0.45) + sm.counter * 3;
+        sim = sm.puntos; s += ((sm.puntos - 50) * (solo ? 0.65 : 0.45) + sm.counter * 3) * (FI ? 0.3 : 1);
         r.push(`<b class="${sm.puntos >= 50 ? "gana" : "pierde"}">Simulación: ${sm.puntos >= 55 ? "gana" : sm.puntos >= 45 ? "parejo en" : "pierde"} ${queDuelo(l)} contra ${esc(nom(rival))} (${sm.puntos}/100)</b>`);
         r.push(`<b>${esc(sm.estilo.tipo)}:</b> ${esc(sm.estilo.texto)}${sm.estilo.avisos.length ? " " + sm.estilo.avisos.map(esc).join(" ") : ""}`);
         if (sm.counter > 0) r.push(`Counter conocido de ${esc(nom(rival))} en esta línea`);
         if (sm.counter < 0) r.push(`<span class="pierde">${esc(nom(rival))} es counter conocido suyo</span>`);
       } else if (sm && !rival) {
-        sim = sm.nota; s += (sm.nota - 50) * (solo ? 0.6 : 0.45);
+        sim = sm.nota; s += (sm.nota - 50) * (solo ? 0.6 : 0.45) * (FI ? 0.3 : 1);
         const peores = sm.peores.filter((e) => !us.has(e)).slice(0, 3).map((e) => esc(nom(e)));
         if (sm.peor5 < 38) { tags.push(["Counteable", "pierde"]); r.push(`<b class="pierde">A ciegas es arriesgado:</b> pierde claro contra ${peores.join(", ")}. Mejor elígelo cuando ya veas a tu rival`); }
         else r.push(`Simulación a ciegas: gana ${sm.ganaA} de ${sids.size - 1} duelos de la línea${peores.length ? `; cuidado con ${peores.join(", ")}` : ""}`);
@@ -205,6 +262,9 @@
         s += (x.wr - 50) * 0.4;
         r.push(`El simulador aún no tiene a ${esc(nom(id))}: se usa solo su fuerza general`);
       }
+      // fichas: counters contra todos los rivales, impacto y lo que le falta al equipo (manda sobre el simulador)
+      const pf = porFichas(id, l, aliadosSin(l), rivales(), rival, solo);
+      if (pf) { s += pf.s; r.unshift(...pf.r.slice(0, 4)); tags.push(...pf.tags); }
       if (rival) {
         d = duelo(id, rival, l);
         if (esMiCounter(l, id, rival)) { s -= 6; r.push(`<b class="pierde">Marcaste que ${esc(nom(rival))} te hace counter con ${esc(nom(id))}</b>`); }
@@ -229,7 +289,8 @@
         const sn = sinergia(id, D.ali.s);
         if (sn) { s += sn.v * 1.6; if (sn.v >= 1) tags.push(["Pareja", "gana"]); r.push(textoSinergia(sn, id, D.ali.s)); }
       }
-      if (solo) {
+      if (pf) { /* el equipo ya lo evaluaron las fichas */ }
+      else if (solo) {
         const peso = (eq.faltaDano ? 2.4 : 1.4) * (l === "s" ? 0.35 : 1);
         s += (p.d - 2) * peso;
         if (p.d >= 2.5) { tags.push(["Daño", "gana"]); r.push(eq.faltaDano ? `Tu equipo pega poco: ${p.clase} que gana partidas por kills` : `Mucho daño (${p.clase}): gana peleas y kills`); }
@@ -243,7 +304,7 @@
         if (en.n >= 3 && en.e >= en.n * 1.6 && p.f >= 2) { s += 0.6; r.push("Aguanta la entrada de su equipo"); }
         if (!eq.faltaFrente && !eq.faltaInicio && !eq.faltaDano && p.d >= 2.5) s += 0.5;
       }
-      if (p.t && eq.faltaTipo) {
+      if (!pf && p.t && eq.faltaTipo) {
         if (eq.faltaTipo === p.t) { s += solo ? 1.4 : 1.8; tags.push([p.t === "m" ? "AP" : "AD", "gana"]); r.push(`Tu equipo necesita daño ${p.t === "m" ? "mágico" : "físico"}`); }
         else { s -= 1.2; r.push(`Tu equipo ya va cargado de daño ${p.t === "m" ? "mágico" : "físico"}`); }
       }
@@ -253,11 +314,11 @@
       // tus resultados con él en esta línea pesan más que cualquier estadística general
       const pe = personal(id, l);
       if (pe.n) { s += (pe.wr - 50) * 0.2 * Math.min(1, pe.n / 3); tags.unshift([`Tú ${pe.g}-${pe.p}`, pe.g >= pe.p ? "gana" : "pierde"]); r.unshift(`Tus partidas con ${esc(nom(id))} en ${LN[l]}: ${pe.g} ganadas, ${pe.p} perdidas`); }
-      return { id, s, r, x, d, tags, p, sim, sm, sc: ciegas[id] };
+      return { id, s, r, x, d, tags, p, sim, sm, sc: ciegas[id], pf };
     }).sort((a, b) => b.s - a.s);
     // en solo queue, entre los 3 primeros siempre va uno que cargue partidas (mucho daño), si está cerca
     if ((modo || MODO) === "solo" && l !== "s" && lista.length > 3) {
-      const carry = (y) => y.p.d >= 2.7;
+      const carry = (y) => (y.pf ? fv(y.id, "impacto") >= 8 : y.p.d >= 2.7);
       if (!lista.slice(0, 3).some(carry)) {
         const k = lista.findIndex((y, i) => i >= 3 && carry(y) && y.s >= lista[2].s - 3);
         if (k > 0) { const [c] = lista.splice(k, 1); c.tags.unshift(["Carry", "gana"]); c.r.unshift("Opción para cargar la partida: mucho daño para ganar por kills"); lista.splice(2, 0, c); }
@@ -779,10 +840,21 @@
 
   // el armado completo recomendado contra ESTE equipo: botas según su daño, los objetos base y los de situación
   const HECH = new Set(["Destello", "Ignición", "Castigo", "Fantasma", "Purificación", "Curación", "Teleportación", "Barrera"]);
+  // builds propias: las que tú cargas (las más jugadas en LAN). Primero la de este teléfono, luego la guardada en la web
+  // (data/builds-lan.js) y si no hay, la de SeeMeta. Se guardan por campeón y línea.
+  const misBuilds = () => leer("wr2-builds", {});
+  function buildPropia(id, l) {
+    const m = misBuilds()[id], w = (window.BUILDS_LAN || {})[id];
+    const b = (m && (m[l] || m["*"])) || (w && (w[l] || w["*"]));
+    return b && b.obj && b.obj.length ? { ...b, tuya: !!(m && (m[l] || m["*"])) } : null;
+  }
   function armado(id, l) {
-    const ly = META.c[id] && META.c[id].l[l]; if (!ly) return null;
-    const base = (ly.obj || []).slice(), a = rivales().length ? ajustes(id, l) : { items: [], sums: [], runas: [] };
-    const botas = a.items.map((x) => x[0]).find((n) => /^Botas/.test(n)) || null;
+    const ly0 = META.c[id] && META.c[id].l[l], bp = buildPropia(id, l);
+    if (!ly0 && !bp) return null;
+    const ly = { ...(ly0 || {}), ...(bp ? { obj: bp.obj.filter((n) => !/^Botas/.test(n)) } : {}) };
+    const botasTuyas = bp ? bp.obj.find((n) => /^Botas/.test(n)) : null;
+    const base = (botasTuyas ? [botasTuyas] : []).concat(ly.obj || []), a = rivales().length ? ajustes(id, l) : { items: [], sums: [], runas: [] };
+    const botas = botasTuyas ? null : a.items.map((x) => x[0]).find((n) => /^Botas/.test(n)) || null;
     const extra = a.items.map((x) => x[0]).filter((n) => !/^Botas/.test(n) && !base.includes(n));
     const items = (botas ? [botas] : []).concat(base, extra).slice(0, 6);
     // hechizos: los de siempre, cambiando el segundo si un consejo lo pide
@@ -792,7 +864,56 @@
     const runas = (ly.runas || []).slice();
     for (const t of a.runas) { const m = /<b>(Inquebrantable|Agarre del Perpetuo)<\/b>/.exec(t); if (m && !runas.includes(m[1])) runas.push(m[1] + " (secundaria)"); }
     if (runas.length > 5) runas.splice(5 - runas.filter((x) => /secundaria/.test(x)).length, runas.length - 5); // reemplaza una menor, no alarga
-    return { items, nuevos: new Set([botas, ...extra].filter(Boolean)), hech, cambio, runas };
+    return { items, nuevos: new Set([botas, ...extra].filter(Boolean)), hech, cambio, runas, propia: bp };
+  }
+
+  // ---------- editor de builds ----------
+  const todosObjetos = () => {
+    const s = new Set(Object.keys(window.OBJ_ICO || {}));
+    for (const c of Object.values(META.c)) for (const x of Object.values(c.l)) { (x.obj || []).forEach((n) => s.add(n)); (x.builds || []).forEach((b) => b[0].forEach((n) => s.add(n))); }
+    return [...s].sort((a, b) => a.localeCompare(b, "es"));
+  };
+  let EB = null; // {id, l, obj: []}
+  function abrirEditorBuild(id, l) {
+    const bp = buildPropia(id, l), ly = META.c[id] && META.c[id].l[l];
+    EB = { id, l, obj: bp ? bp.obj.slice() : ((ly && ly.obj) || []).slice(), q: "" };
+    let m = $("#ed-build");
+    if (!m) { m = document.createElement("div"); m.id = "ed-build"; m.className = "selector"; m.style.zIndex = 60; document.body.appendChild(m); }
+    m.hidden = false; pintarEditorBuild();
+  }
+  function pintarEditorBuild() {
+    const m = $("#ed-build"); if (!m || !EB) return;
+    const norm = (x) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const lista = todosObjetos().filter((n) => !EB.q || norm(n).includes(norm(EB.q)));
+    const tuya = (misBuilds()[EB.id] || {})[EB.l], web = ((window.BUILDS_LAN || {})[EB.id] || {})[EB.l];
+    m.innerHTML = `<div class="sel-caja"><div class="sel-cab"><b>Build de ${esc(nom(EB.id))} · ${esc(LN[EB.l] || EB.l)}</b><button data-eb="cerrar">✕</button></div>`
+      + `<p class="fuente">Toca un objeto de la lista para agregarlo (en orden de compra, hasta 6, botas incluidas). Toca uno de arriba para quitarlo. ${tuya ? "Ahora usas la tuya." : web ? "Ahora usas la guardada en la web." : "Ahora usas la del servidor chino."}</p>`
+      + `<div class="bchips">${EB.obj.map((n, i) => `<button class="bchip" data-eb="quitar" data-i="${i}"><b class="bnum">${i + 1}</b>${icoObj(n)}<span>${esc(n)} ✕</span></button>`).join("") || '<span class="fuente">Vacía</span>'}</div>`
+      + `<input id="eb-q" type="search" placeholder="Buscar objeto…" value="${esc(EB.q)}">`
+      + `<div class="bchips" style="max-height:40vh;overflow:auto">${lista.map((n) => `<button class="bchip" data-eb="poner" data-n="${esc(n)}">${icoObj(n)}<span>${esc(n)}</span></button>`).join("")}</div>`
+      + `<div class="chips"><button class="gana" data-eb="guardar">Guardar</button>${tuya ? '<button data-eb="borrar">Volver a la recomendada</button>' : ""}<button data-eb="exportar">Exportar todas mis builds</button><button data-eb="importar">Importar</button></div>`
+      + `<p class="fuente">Se guardan en este teléfono. Para que queden en la web (y las usen las fichas), toca <b>Exportar</b> y mándame el archivo: lo subo a la app.</p></div>`;
+    const inp = $("#eb-q"); inp.oninput = () => { EB.q = inp.value; const pos = inp.selectionStart; pintarEditorBuild(); const n = $("#eb-q"); n.focus(); n.setSelectionRange(pos, pos); };
+  }
+  function accionEditorBuild(b) {
+    const a = b.dataset.eb, mb = misBuilds();
+    if (a === "cerrar") { $("#ed-build").hidden = true; EB = null; return; }
+    if (a === "poner") { if (EB.obj.length < 6 && !EB.obj.includes(b.dataset.n)) EB.obj.push(b.dataset.n); }
+    else if (a === "quitar") EB.obj.splice(+b.dataset.i, 1);
+    else if (a === "guardar") { (mb[EB.id] = mb[EB.id] || {})[EB.l] = { obj: EB.obj.slice(), fecha: new Date().toISOString().slice(0, 10) }; escribir("wr2-builds", mb); $("#ed-build").hidden = true; EB = null; todo(); return; }
+    else if (a === "borrar") { if (mb[EB.id]) { delete mb[EB.id][EB.l]; if (!Object.keys(mb[EB.id]).length) delete mb[EB.id]; } escribir("wr2-builds", mb); $("#ed-build").hidden = true; EB = null; todo(); return; }
+    else if (a === "exportar") {
+      const txt = JSON.stringify({ app: "wr-picks", tipo: "builds-lan", fecha: new Date().toISOString().slice(0, 10), builds: mb }, null, 1);
+      try { navigator.clipboard && navigator.clipboard.writeText(txt); } catch (e) {}
+      try { const u = URL.createObjectURL(new Blob([txt], { type: "application/json" })); const x = document.createElement("a"); x.href = u; x.download = "builds-lan.json"; document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); } catch (e) {}
+      alert(`Copiadas ${Object.keys(mb).length} builds (también se descargó builds-lan.json). Mándame el texto o el archivo y las subo a la web.`);
+      return;
+    }
+    else if (a === "importar") {
+      const t = prompt("Pega aquí el texto exportado de las builds:"); if (!t) return;
+      try { const j = JSON.parse(t), nb = j.builds || j; for (const id in nb) mb[id] = { ...(mb[id] || {}), ...nb[id] }; escribir("wr2-builds", mb); alert("Builds importadas."); } catch (e) { alert("Ese texto no es una exportación de builds."); }
+    }
+    pintarEditorBuild();
   }
   // ícono del objeto (icons/obj) junto a su nombre
   const objSlug = (n) => (window.OBJ_ICO || {})[n] || null;
@@ -825,7 +946,8 @@
       + (r.length ? fila("Runa clave", chip(icoRuna(r[0]), `<b>${esc(r[0])}</b>`, "clave")) : "")
       + fila("Runas", rch(pri)) + fila("Secundaria", rch(sec))
       + (ob.length ? fila("Otras que ganan", `<div class="bcol">${ob.map((b) => `<div class="botra"><div class="botra-i">${b[0].map((n) => icoObj(n)).join("")}<span class="gana">${b[1]}%</span><span class="fuente">${b[2]}% la usa</span></div><div class="fuente">${b[0].map(esc).join(" · ")}</div></div>`).join("")}</div>`) : "")
-      + `</div>` + (ar.nuevos.size ? `<p class="fuente">En verde: lo que cambia por este equipo.</p>` : "") + linkTop(id);
+      + `</div>` + (ar.nuevos.size ? `<p class="fuente">En verde: lo que cambia por este equipo.</p>` : "")
+      + `<p class="fuente">${ar.propia ? (ar.propia.tuya ? "Base: tu build (LAN)." : "Base: build LAN guardada en la web.") : "Base: la más usada en el servidor chino."} <button class="ext" data-ebuild="${id}" data-l="${l || D.linea}">✎ Editar build</button></p>` + linkTop(id);
   }
 
   // la tarjeta
@@ -1097,7 +1219,7 @@
   function pintarTiers() {
     const l = lineaTier || D.linea;
     $("#tier-lineas").innerHTML = LIN.map((x) => `<button data-tl="${x}" class="${x === l ? "on" : ""}">${LN[x]}</button>`).join("");
-    $("#fuente-tier").textContent = fuente() + " Ordenado por tier y % de victorias.";
+    $("#fuente-tier").innerHTML = esc(fuente() + " Ordenado por tier y % de victorias.") + ` <button class="ext" data-web="${new URL("fichas.html", location.href).href}">Fichas de campeones (medidas 1-10 y counters) ↗</button>`;
     $("#tier").innerHTML = (META.tiers[l] || []).map(([id, t, wr, p]) => `<button class="tl-fila" data-ficha="${id}">${tierTag(t)}${img(id, "c")}<span class="nom">${esc(nom(id))}</span><span class="num">${wr}%</span><span class="num">${p}% pick</span></button>`).join("") || `<p class="fuente">Sin datos.</p>`;
   }
 
@@ -1191,6 +1313,9 @@
       const k = b.dataset.micounter, m = miCounters(); if (m[k]) delete m[k]; else m[k] = Date.now(); escribir("wr2-counters", m);
       const [, yo, rv] = k.split(":"); avisar(m[k] ? `⚠ Anotado: ${nom(rv)} te hace counter con ${nom(yo)}. No te lo recomendaré contra él y a ciegas pesará como riesgo.` : "Quitado de tus counters", 2600); return todo();
     }
+    if ((b = q("[data-eb]"))) { accionEditorBuild(b); return; }
+    if (t.id === "ed-build") { t.hidden = true; EB = null; return; }
+    if ((b = q("[data-ebuild]"))) { abrirEditorBuild(b.dataset.ebuild, b.dataset.l); return; }
     if ((b = q("[data-web]"))) { const u = b.dataset.web; try { if (AND() && AND().abrirWeb) AND().abrirWeb(u); else window.open(u, "_blank", "noopener"); } catch (e) {} return; }
     if ((b = q("[data-modo]"))) { MODO = b.dataset.modo; guardar(); return todo(); }
     if ((b = q("[data-banear]"))) { const id = b.dataset.banear; quitarDeTodo(id); D.bans.push(id); guardar(); return todo(); }
