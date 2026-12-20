@@ -29,7 +29,7 @@
   const icoL = (l, cls) => LN[l] ? `<i class="il il-${l} ${cls || ""}" role="img" aria-label="${LN[l]}" title="${LN[l]}"></i>` : "";
   const nom = (id) => (META.c[id] && META.c[id].n) || (EST[id] && EST[id].n) || id;
   const IDS = [...new Set(Object.keys(META.c).concat(Object.keys(EST)))].sort((a, b) => nom(a).localeCompare(nom(b), "es"));
-  const img = (id, cls) => `<img class="img ${cls || ""}" src="icons/campeones/${id}.jpg" alt="" loading="lazy" onerror="this.onerror=null;this.src='icons/app-192.png'">`;
+  const img = (id, cls) => `<img class="img ${cls || ""}" src="icons/cara/${id}.png" alt="" loading="lazy" decoding="async" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='icons/campeones/${id}.jpg'}else{this.onerror=null;this.src='icons/app-192.png'}">`;
   const tierTag = (t) => `<span class="tier t-${String(t).replace("+", "plus")}">${esc(t)}</span>`;
   const fuente = () => `Fuente: ${META.fuente || "sin datos"}${META.parche ? " · parche " + META.parche : ""}${META.fecha ? " · " + META.fecha : ""}.`;
 
@@ -475,8 +475,8 @@
     }
     if (lrv) {
       const lc = ((FI && FI.c[rv] && FI.c[rv].contra && FI.c[rv].contra[l]) || []).slice(0, 5);
-      out.push(`<div class="caja"><h4>${esc(nom(rv))}</h4>${lrv.obj ? `<div class="fuente">Arma: ${esc(lrv.obj.join(" → "))}. Runas: ${runasHtml(lrv.runas)}.</div>` : ""}`
-        + (lc.length ? `<h4 style="margin-top:8px">Le hacen counter</h4><div class="mini-camps">${lc.map(([id]) => `<button class="mini-camp" data-ficha="${id}">${img(id, "c")}${esc(nom(id))}</button>`).join("")}</div>` : "")
+      out.push(`<div class="caja"><h4>${esc(nom(rv))}</h4>${lrv.obj ? `<div class="bfila"><span class="bet">Arma</span><div class="tira obj">${lrv.obj.map((n) => objTi(n)).join("")}</div></div><div class="bfila"><span class="bet">Runas</span>${runasHtml(lrv.runas)}</div>` : ""}`
+        + (lc.length ? `<div class="bfila"><span class="bet">Le hacen counter</span><div class="fotos">${lc.map(([id]) => fotoC(id, porQue(id, rv, l, "Le hace counter"), "gana")).join("")}</div></div>` : "")
         + `</div>`);
     }
     const hab = (cr && cr.hab) || [];
@@ -642,7 +642,7 @@
     const sufre = ((FI && FI.c[r.id] && FI.c[r.id].contra && FI.c[r.id].contra[l]) || []).filter((m) => m[0] !== rival).slice(0, 3).map((m) => [m[0], null]);
     const tipo = p.t === "m" ? "mágico" : p.t === "f" ? "físico" : "mixto";
     const fila = (et, cont) => `<span class="etq">${et}</span><div>${cont}</div>`;
-    return `<details class="rec ${i === 0 ? "top" : ""}">
+    return `<details class="rec ${i === 0 ? "top" : ""}" ${i === 0 ? "open" : ""}>
       <summary>${img(r.id, "g")}<div class="rec-nom"><div class="n"><span>${i === 0 ? "★ " : ""}${esc(nom(r.id))}</span></div>
           <div class="tags">${r.tags.length ? r.tags.slice(0, 3).map(([t, c]) => `<span class="tag ${c}">${t}</span>`).join("") : `<span class="cls">${esc(p.clase)}</span>`}</div></div>
         ${r.d ? `<div class="rec-pct ${ventajaCls(r.d)}"><b class="txt">${ventajaTxt(r.d)}</b><span>vs ${esc(nom(rival))}</span></div>` : `<div class="rec-pct ${imp >= 7 ? "gana" : ""}"><b>${imp != null ? imp : "–"}</b><span>impacto</span></div>`}<span class="flecha">▼</span></summary>
@@ -652,9 +652,9 @@
         <ul class="porque">${r.r.map((y) => `<li>${y}</li>`).join("")}</ul>
         ${(() => { const ar = armado(r.id, l); return ar ? bloqueBuild(ar, r.id, null) : ""; })()}
         <div class="datos">
-          ${sufre.length ? fila("Sufre vs", `<div class="chips-c">${sufre.map((m) => `<span class="mini-c">${img(m[0])}${esc(nom(m[0]))}${m[1] != null ? ` <b class="pierde">${m[1]}%</b>` : ""}</span>`).join("")}</div>`) : ""}
+          ${sufre.length ? fila("Sufre vs", `<div class="fotos">${sufre.map((m) => fotoC(m[0], porQue(m[0], r.id, l, "Le hace counter"), "pierde")).join("")}</div>`) : ""}
         </div>
-        <div class="rec-acc"><button class="principal" data-elegir="${r.id}">✔ Elegir</button><button data-plan-con="${r.id}">📋 Plan</button><button data-ficha="${r.id}">ℹ Ficha</button><button class="b-pool ${pool().has(r.id) ? "on" : ""}" data-pool="${r.id}" title="Es de mis campeones">${pool().has(r.id) ? "★" : "☆"}</button></div>
+        <div class="rec-acc"><button class="principal" data-elegir="${r.id}">✔ Elegir</button><button data-plan-con="${r.id}">📋 Plan</button><button data-ficha="${r.id}">ℹ Ficha</button>${estrella(r.id)}</div>
       </div>
     </details>`;
   }
@@ -906,9 +906,36 @@
   // ícono de runa o hechizo (icons/runas)
   const runaSlug = (n) => (window.RUNA_ICO || {})[String(n).replace(/\s*\(secundaria\)$/, "")] || null;
   const icoRuna = (n) => { const s = runaSlug(n); return s ? `<img class="io ir" src="${(window.ICONOS_RUNA && window.ICONOS_RUNA[s]) || "icons/runas/" + s + ".png"}" alt="" loading="lazy">` : ""; };
-  const conRuna = (n) => `<span class="obj">${icoRuna(n)}${esc(n)}</span>`;
-  const hechHtml = (a) => (a || []).map(conRuna).join(" + ");
-  const runasHtml = (r, corto) => { if (!r || !r.length) return "—"; if (corto) return [r[0], r[1], ...r.slice(2).filter((x) => /secundaria/.test(x))].filter(Boolean).map(conRuna).join(", "); return conRuna(r[0]) + (r.length > 1 ? " <span class=\"fuente\">(</span>" + r.slice(1).map(conRuna).join(", ") + "<span class=\"fuente\">)</span>" : ""); };
+  // ---------- íconos con detalle al tocar (objetos, runas, hechizos, habilidades y campeones) ----------
+  const objTi = (n, cls, det) => `<button class="ti ${cls || ""}" data-it="${esc(n)}" data-id="${esc(det || "")}" title="${esc(n)}">${icoObj(n) || `<b>${esc(n.slice(0, 2))}</b>`}</button>`;
+  const runaTi = (n, cls, det) => { const limpio = String(n).replace(/\s*\(secundaria\)$/, ""); return `<button class="ti r ${cls || ""}" data-it="${esc(limpio)}" data-id="${esc(det || (/secundaria/.test(n) ? "Runa secundaria" : ""))}" title="${esc(limpio)}">${icoRuna(n) || `<b>${esc(limpio.slice(0, 2))}</b>`}</button>`; };
+  const fotoC = (id, det, cls) => `<button class="fc ${cls || ""}" data-ic="${id}" data-id="${esc(det || "")}" title="${esc(nom(id))}">${img(id)}</button>`;
+  const porQue = (x, y, l, pref) => { const k = FI && contraDe(y, x, l); /* x le hace counter a y */ return k && k.por && k.por.length ? `${pref}: ${k.por.join("; ")}.` : ""; };
+  const ESTRELLA = '<svg viewBox="0 0 24 24"><path d="M12 2.6l2.85 6 6.55.8-4.83 4.5 1.25 6.5L12 17.2l-5.82 3.2 1.25-6.5L2.6 9.4l6.55-.8z"/></svg>';
+  const estrella = (id) => `<button class="estrella ${pool().has(id) ? "on" : ""}" data-pool="${id}" title="${pool().has(id) ? "Es de mis campeones (toca para quitar)" : "Marcar como mío"}">${ESTRELLA}</button>`;
+  const SLOT = { 1: "Q", 2: "W", 3: "E" };
+  function tiraHab(id) {
+    const c = META.c[id]; if (!c || !c.hab || !c.hab.length) return "";
+    return `<div class="tira hab">${c.hab.map((x) => { const k = SLOT[x.k] || x.k; return `<button class="ti th" data-it="${esc((k === "P" ? "Pasiva" : k) + " · " + x.n)}" data-id="${esc((x.cd ? "Enfriamiento: " + x.cd + " s. " : "") + (x.d || ""))}" title="${esc(x.n)}"><img src="icons/hab/${id}-${k}.png" alt="" loading="lazy" decoding="async" onerror="this.remove()"><span class="tk">${k}</span></button>`; }).join("")}</div>`;
+  }
+  const conRuna = (n) => runaTi(n);
+  const hechHtml = (a) => `<span class="tira">${(a || []).map((n) => runaTi(n)).join("")}</span>`;
+  const runasHtml = (r) => !r || !r.length ? "—" : `<span class="tira">${r.map((n, i) => runaTi(n, i === 0 ? "clave" : "", i === 0 ? "Runa clave" : "")).join("")}</span>`;
+  // tipo de build según sus objetos (para "Build 2 · Sustain")
+  const CAT_OBJ = {
+    aguante: "gargoyle-stoneplate warmogs-armor bulwark-of-the-mountain zekes-convergence amaranths-twinguard heartsteel frozen-heart thornmail unending-despair force-of-nature dead-mans-plate randuins-omen knights-vow locket-of-the-iron-solari hollow-radiance sunfire-aegis dawnshroud radiant-virtue mantle-of-the-twelfth-hour iceborn-gauntlet fimbulwinter",
+    sustain: "immortal-shieldbow sundered-sky steraks-gage deaths-dance blade-of-the-ruined-king overlords-bloodmail riftmaker divine-sunderer eclipse",
+    tanques: "void-staff black-cleaver lord-dominiks-regard mortal-reminder kraken-slayer terminus liandrys-torment cryptbloom bloodletters-curse seryldas-grudge",
+    ataque: "phantom-dancer rapid-firecannon navori-quickblades guinsoos-rageblade runaans-hurricane statikk-shiv nashors-tooth",
+    apoyo: "staff-of-flowing-water ardent-censer echoes-of-helia harmonic-echo diadem-of-songs",
+  };
+  const CAT_DE = {}; for (const k in CAT_OBJ) for (const sl of CAT_OBJ[k].split(" ")) CAT_DE[sl] = k;
+  const CAT_TXT = { aguante: "Aguante", sustain: "Sustain", tanques: "Rompe tanques", ataque: "Velocidad de ataque", apoyo: "Apoyo", dano: "Daño" };
+  function tipoSet(objs) {
+    const n = {}; for (const o of objs) { if (/^Botas/.test(o)) continue; const k = CAT_DE[objSlug(o)] || "dano"; n[k] = (n[k] || 0) + 1; }
+    const orden = ["aguante", "sustain", "tanques", "ataque", "apoyo"].filter((k) => (n[k] || 0) >= 2);
+    return CAT_TXT[orden[0] || "dano"];
+  }
   const runasTxt = (r, corto) => { if (!r || !r.length) return "—"; if (corto) return [r[0], r[1], ...r.slice(2).filter((x) => /secundaria/.test(x))].filter(Boolean).join(", "); return r[0] + (r.length > 1 ? " (" + r.slice(1).join(", ") + ")" : ""); };
   // otras builds completas que también ganan (sets de 3 objetos con su winrate y % de partidas)
   const otrasBuilds = (ly) => ((ly && ly.builds) || []).filter((b) => !ly.obj || b[0].join() !== ly.obj.join()).sort((a, b) => b[2] - a[2]).slice(0, 2);
@@ -918,26 +945,21 @@
 
   // bloque ordenado de build: objetos (en orden de compra), hechizos, runa clave, runas y secundaria
   function bloqueBuild(ar, id, l) {
-    const chip = (ico, txt, cls) => `<span class="bchip ${cls || ""}">${ico}<span>${txt}</span></span>`;
-    const objs = ar.items.map((n, i) => chip(`<b class="bnum">${i + 1}</b>` + icoObj(n), ar.nuevos.has(n) ? `<b class="gana">${esc(n)}</b>` : esc(n))).join("");
-    const hech = ar.hech.map((n) => chip(icoRuna(n), esc(n), n === ar.cambio ? "nuevo" : "")).join("");
-    const r = ar.runas || [], sec = r.slice(1).filter((x) => /secundaria/.test(x)), pri = r.slice(1).filter((x) => !/secundaria/.test(x));
-    const rch = (a) => a.map((n) => chip(icoRuna(n), esc(n.replace(/\s*\(secundaria\)$/, "")))).join("");
-    const fila = (et, cont) => cont ? `<span class="etq">${et}</span><div class="bchips">${cont}</div>` : "";
-    const ob = l ? otrasBuilds(META.c[id] && META.c[id].l[l]) : [];
-    return `<div class="bld">`
-      + fila(ar.nuevos.size ? "Objetos vs ellos" : "Objetos", `<div class="bcol">${objs}</div>`)
-      + fila("Hechizos", hech + (ar.cambio ? `<span class="fuente">${esc(ar.cambio)}: por este equipo</span>` : ""))
-      + (r.length ? fila("Runa clave", chip(icoRuna(r[0]), `<b>${esc(r[0])}</b>`, "clave")) : "")
-      + fila("Runas", rch(pri)) + fila("Secundaria", rch(sec))
-      + (ob.length ? fila("Otras que ganan", `<div class="bcol">${ob.map((b) => `<div class="botra"><div class="botra-i">${b[0].map((n) => icoObj(n)).join("")}<span class="gana">${b[1]}%</span><span class="fuente">${b[2]}% la usa</span></div><div class="fuente">${b[0].map(esc).join(" · ")}</div></div>`).join("")}</div>`) : "")
-      + `</div>` + (ar.nuevos.size ? `<p class="fuente">En verde: lo que cambia por este equipo.</p>` : "")
-      + `<p class="fuente">${ar.propia ? (ar.propia.tuya ? "Base: tu build (LAN)." : "Base: build LAN guardada en la web.") : "Base: la más usada en el servidor chino."} <button class="ext" data-ebuild="${id}" data-l="${l || D.linea}">✎ Editar build</button></p>` + linkTop(id);
+    const L = l || D.linea, ly = META.c[id] && META.c[id].l[L];
+    const base = ar.items.slice(), sug = [];
+    for (const b of (ly && ly.builds) || []) for (const n of b[0]) if (!base.includes(n) && !sug.includes(n) && base.length + sug.length < 6) sug.push(n);
+    const r = ar.runas || [];
+    const fila = (et, cont) => `<div class="bfila"><span class="bet">${et}</span>${cont}</div>`;
+    const b1 = !base.length && !sug.length ? `<p class="fuente">Todavía no tiene objetos cargados: toca ✎ Editar build para ponerlos.</p>` : fila(`Build 1 · ${tipoSet(base)}`, `<div class="tira obj">${base.map((n, i) => objTi(n, ar.nuevos.has(n) ? "nuevo" : "", ar.nuevos.has(n) ? "Cambia contra este equipo" : `Objeto ${i + 1}`)).join("")}${sug.map((n) => objTi(n, "sug", "Sugerido: lo usa en sus otras builds")).join("")}</div>`);
+    const otras = otrasBuilds(ly).map((b, i) => fila(`Build ${i + 2} · ${tipoSet(b[0])}`, `<div class="tira obj">${b[0].map((n) => objTi(n)).join("")}</div>`)).join("");
+    const hr = fila("Hechizos y runas", `<div class="tira">${ar.hech.map((n) => runaTi(n, n === ar.cambio ? "nuevo" : "", n === ar.cambio ? "Hechizo por este equipo" : "Hechizo")).join("")}${r.length ? '<i class="sep-v"></i>' : ""}${r.map((n, i) => runaTi(n, i === 0 ? "clave" : "", i === 0 ? "Runa clave" : "")).join("")}</div>`);
+    return `<div class="bld">${b1}${otras}${hr}</div>`
+      + `<p class="fuente">${ar.nuevos.size ? "Borde verde: cambia por este equipo. " : ""}${sug.length ? "Punteado: sugerido. " : ""}${ar.propia ? (ar.propia.tuya ? "Base: tu build (LAN)." : "Base: build LAN guardada en la web.") : "Base: la más usada en el servidor chino."} Toca un ícono para ver qué es. <button class="ext" data-ebuild="${id}" data-l="${L}">✎ Editar build</button></p>` + linkTop(id);
   }
 
   // la tarjeta
   const GOPEN = { ench: !MINI, build: !MINI };
-  const chipC = (id, txt, cls) => `<button class="mini-c ${cls || ""}" data-ficha="${id}">${img(id)}${esc(nom(id))}${txt ? ` <small>${txt}</small>` : ""}</button>`;
+  const chipC = (id, txt, cls) => fotoC(id, txt, cls);
   // la pregunta de "¿cómo te fue?" vive en un solo lugar (arriba, junto a Nuevo) y nunca se repite
   function preguntaPendiente() {
     const pend = leer("wr2-pendiente", null), f = $("#fin-partida");
@@ -976,7 +998,7 @@
     if (!yo) { $("#ganar").innerHTML = ""; return; }
     const h = [];
     if (rivales().length) {
-      const e = enfrentamientos(yo, D.linea), fila = (t, a, cls) => a.length ? `<span class="etq">${t}</span><div class="chips-c">${a.map(([id, x]) => chipC(id, x, cls)).join("")}</div>` : "";
+      const e = enfrentamientos(yo, D.linea), fila = (t, a, cls) => a.length ? `<span class="etq">${t}</span><div class="fotos">${a.map(([id, x]) => chipC(id, x, cls)).join("")}</div>` : "";
       const cuerpo = fila("Borras", e.borras, "gana") + fila("Le ganas", e.ganas, "gana") + fila("Evita", e.evita, "pierde");
       if (cuerpo) h.push(`<details class="g-sub" data-g="ench" ${GOPEN.ench ? "open" : ""}><summary>⚔ Tus enfrentamientos</summary><div class="datos">${cuerpo}</div></details>`);
     }
@@ -984,7 +1006,7 @@
     const ar = armado(yo, D.linea);
     h.push(`<details class="g-sub" data-g="build" ${GOPEN.build ? "open" : ""}><summary>🛠 Build, hechizos y runas${rivales().length ? " contra ellos" : ""}</summary>`
       + (ar ? bloqueBuild(ar, yo, D.linea) : "")
-      + (a.items.length ? `<h5 class="g-h5">Por qué cambia contra este equipo</h5><ul class="g-items">${a.items.map(([n, p]) => `<li>${icoObj(n)}<b>${esc(n)}</b><span class="fuente">${p}</span></li>`).join("")}</ul>` : rivales().length ? `<p class="fuente" style="margin:4px 0">Tu build de siempre sirve contra este equipo.</p>` : "")
+      + (a.items.length ? `<h5 class="g-h5">Por qué cambia contra este equipo</h5><ul class="g-items">${a.items.map(([n, p]) => `<li>${objTi(n, "nuevo")}<span class="fuente">${p}</span></li>`).join("")}</ul>` : rivales().length ? `<p class="fuente" style="margin:4px 0">Tu build de siempre sirve contra este equipo.</p>` : "")
       + (() => { const t = [...a.sums, ...a.runas].filter((x) => !/^(Tus hechizos de siempre|Las más usadas)/.test(textoPlano(x))); return t.length ? `<ul class="porque">${t.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""; })() + `</details>`);
     $("#ganar").innerHTML = `<div class="caja ganar"><h4>${img(yo, "c")} ${esc(nom(yo))} · ${LN[D.linea]}</h4>${h.join("")}</div>`;
   }
@@ -1079,7 +1101,7 @@
     // bans sugeridos (solo antes de que haya rival en tu línea)
     const rival = rivalEn(D.linea);
     const sb = !rival && D.bans.length < 10 ? sugerirBans() : [];
-    $("#sug-bans").innerHTML = sb.length ? `<span class="etq">Banea</span>${sb.map((b) => `<button class="sb" data-banear="${b.id}" title="${esc(nom(b.id))}${b.por ? " · counter de " + esc(nom(b.por)) : ""}">${img(b.id)}<span>${esc(nom(b.id))}</span></button>`).join("")}` : "";
+    $("#sug-bans").innerHTML = sb.length ? `<span class="etq">Banea</span>${sb.map((b) => `<button class="sb" data-banear="${b.id}" title="${esc(nom(b.id))}${b.por ? " · counter de " + esc(nom(b.por)) : ""}">${img(b.id)}</button>`).join("")}` : "";
     $("#pendiente").innerHTML = preguntaPendiente();
     const recs = recomendar(D.linea, 7);
     $("#t-rec").innerHTML = `${icoL(D.linea)} Picks para ganar · ${LN[D.linea]}` + (rival ? ` vs ${esc(nom(rival))}` : " a ciegas");
@@ -1178,21 +1200,23 @@
 
   // ---------- ficha de un campeón (buscador) ----------
   function abrirFicha(id) {
-    const c = META.c[id], e = EST[id] || {};
+    const c = META.c[id], e = EST[id] || {}, fi = FI && FI.c[id];
     const lineas = c ? Object.keys(c.l).sort((a, b) => c.l[b].pr - c.l[a].pr) : [];
-    const h = [`<div class="ficha-arte"><img src="icons/arte/${id}.jpg" alt="" decoding="async" onerror="this.parentNode.remove()"></div><div class="sel-cab"><span style="display:flex;gap:10px;align-items:center">${img(id, "g")}<span><b>${esc(nom(id))}</b><br><span class="fuente">${esc((c && c.t) || e.rol || "")}</span></span></span><button class="chico" data-cerrar-ficha>✕</button></div>`];
-    h.push(`<div class="chips"><button class="b-pool ${pool().has(id) ? "on" : ""}" data-pool="${id}">${pool().has(id) ? "★ De mis campeones" : "☆ Lo juego"}</button><button data-ficha-a="ali">Es mi pick</button><button data-ficha-a="riv">Es rival</button><button data-ficha-a="plan">Plan contra él</button></div>`);
+    const tit = (window.TITULOS || {})[id] || (c && c.t) || e.rol || "";
+    const h = [`<div class="ficha-arte"><img src="icons/arte/${id}.jpg" alt="" decoding="async" onerror="this.parentNode.remove()"></div><div class="sel-cab"><span class="fi-cab">${img(id, "g")}<span><b>${esc(nom(id))}</b><span class="fuente">${esc(tit)}</span></span></span><span class="fi-acc">${estrella(id)}<button class="chico" data-cerrar-ficha>✕</button></span></div>`];
+    h.push(`<div class="fi-top"><span class="fi-lin">${[...((fi && fi.lineas) || lineas.join(""))].map((l) => icoL(l)).join("")}</span>${tiraHab(id)}</div>`);
+    h.push(`<div class="chips fi-bot"><button data-ficha-a="ali">Es mi pick</button><button data-ficha-a="riv">Es rival</button><button data-ficha-a="plan">Plan contra él</button></div>`);
     for (const l of lineas) {
       const x = c.l[l];
-      const dif = ((FI && FI.c[id] && FI.c[id].contra && FI.c[id].contra[l]) || []).slice(0, 5).map((z) => z[0]);
+      const dif = ((fi && fi.contra && fi.contra[l]) || []).slice(0, 5).map((z) => z[0]);
       const fac = FI ? Object.keys(FI.c).filter((o) => o !== id && (FI.c[o].lineas || "").includes(l) && ((FI.c[o].contra || {})[l] || []).slice(0, 6).some((z) => z[0] === id)).slice(0, 8) : [];
-      h.push(`<div class="caja"><h4>${LN[l]}</h4>`
-        + (dif.length ? `<div class="fuente">Le hacen counter:</div><div class="mini-camps">${dif.map((o) => `<button class="mini-camp" data-ficha="${o}">${img(o, "c")}${esc(nom(o))}</button>`).join("")}</div>` : "")
-        + (fac.length ? `<div class="fuente" style="margin-top:6px">Le hace counter a:</div><div class="mini-camps">${fac.map((o) => `<button class="mini-camp" data-ficha="${o}">${img(o, "c")}${esc(nom(o))}</button>`).join("")}</div>` : "")
-        + (x.obj ? `<div class="fuente" style="margin-top:6px">Build: ${x.obj.map((n) => icoObj(n) + esc(n)).join(" → ")} · ${runasHtml(x.runas)} · ${hechHtml(x.sums)}</div>` : "") + `</div>`);
+      const bp = buildPropia(id, l);
+      const ar = (bp || x.obj) ? { items: (bp ? bp.obj : x.obj).slice(0, 6), nuevos: new Set(), hech: x.sums || [], runas: x.runas || [], propia: bp } : null;
+      h.push(`<div class="caja fi-lin-caja"><h4>${icoL(l)} ${LN[l]}</h4>`
+        + (dif.length ? `<div class="bfila"><span class="bet">Le hacen counter</span><div class="fotos">${dif.map((o) => fotoC(o, porQue(o, id, l, "Le hace counter"), "pierde")).join("")}</div></div>` : "")
+        + (fac.length ? `<div class="bfila"><span class="bet">Le hace counter a</span><div class="fotos">${fac.map((o) => fotoC(o, porQue(id, o, l, "Le gana"), "gana")).join("")}</div></div>` : "")
+        + (ar ? bloqueBuild(ar, id, l) : "") + `</div>`);
     }
-    if (c) h.push(`<div class="caja">${linkTop(id)}</div>`);
-    if (c && c.hab.length) h.push(`<div class="caja"><h4>Habilidades</h4>${c.hab.map((x) => `<div class="hab"><span class="k">${x.k}</span><div><b>${esc(x.n)}</b> ${x.cd ? `<span class="cd">${esc(x.cd)} s</span>` : ""}<div class="fuente">${esc(x.d)}</div></div></div>`).join("")}</div>`);
     if (!c) h.push(`<p class="fuente">Sin estadísticas del parche para este campeón.</p>`);
     $("#ficha-caja").innerHTML = h.join("");
     $("#ficha-caja").dataset.id = id;
@@ -1226,7 +1250,7 @@
       const ids = IDS.filter((id) => (!rolC || juegaEn(id, rolC)) && (!q || NOMBRES[id].includes(q)));
       $("#camps").innerHTML = ids.map((id) => tarjetaCamp(id, rolC)).join("") || `<p class="fuente">Ningún campeón con ese nombre.</p>`;
     }
-    $("#fuente-tier").innerHTML = (tier ? esc(fuente() + " Tier list ordenada por tier y % de victorias (solo referencia).") : "Build: la tuya o la guardada en la web; si no hay, la más usada. Impacto: fuerza al inicio, en el medio y al final según su ficha (verde fuerte, naranja normal, rojo débil). Imágenes: Riot Games.")
+    $("#fuente-tier").innerHTML = (tier ? esc(fuente() + " Tier list ordenada por tier y % de victorias (solo referencia).") : "Build: la tuya o la guardada en la web; si no hay, la más usada. Impacto: fuerza al inicio, en el medio y al final según su ficha (verde fuerte, naranja normal, rojo débil). Imágenes: Riot Games; íconos HD de Wild Rift: wiki.leagueoflegends.com (CC BY-SA).")
       + `<br><button class="ext" data-web="${new URL("campeones.html", location.href).href}">Documento: fortalezas, debilidades y counters ↗</button> <button class="ext" data-web="${new URL("fichas.html", location.href).href}">Fichas de campeones (medidas 1-10) ↗</button>`;
   }
 
@@ -1271,9 +1295,21 @@
   // recuerda qué partes de "Cómo ganar" dejaste abiertas o cerradas
   document.addEventListener("toggle", (ev) => { const g = ev.target && ev.target.dataset && ev.target.dataset.g; if (g) GOPEN[g] = ev.target.open; }, true);
   $("#camps-q").addEventListener("input", (e) => { qC = e.target.value; pintarCamps(); });
+  function cerrarPop() { const p = $("#pop"); if (p) p.hidden = true; }
+  function abrirPop(el) {
+    let p = $("#pop"); if (!p) { p = document.createElement("div"); p.id = "pop"; p.className = "pop"; document.body.appendChild(p); }
+    const id = el.dataset.ic, det = el.dataset.id || "";
+    p.innerHTML = `<b>${esc(id ? nom(id) : el.dataset.it)}</b>${det ? `<div>${esc(det)}</div>` : ""}${id ? `<button class="chico" data-ficha="${id}">Ver ficha</button>` : ""}`;
+    p.hidden = false;
+    const r = el.getBoundingClientRect(), w = p.offsetWidth, hh = p.offsetHeight;
+    let top = r.bottom + 6; if (top + hh > innerHeight - 8) top = Math.max(8, r.top - hh - 6);
+    p.style.top = top + "px"; p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+  }
+  addEventListener("scroll", cerrarPop, true);
   document.addEventListener("click", (ev) => {
     const t = ev.target;
     const q = (sel) => t.closest(sel);
+    if (!q("#pop")) { const el = q("[data-it],[data-ic]"); if (el) { ev.preventDefault(); return abrirPop(el); } cerrarPop(); } else cerrarPop();
     let b;
     if ((b = q(".pestanas button"))) return irA(b.dataset.v);
     if ((b = q("[data-lrival]"))) { // cambiar la línea de un rival

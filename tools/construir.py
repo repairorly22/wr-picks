@@ -69,13 +69,17 @@ for p in iconos_obj:
 shutil.copy(RAIZ / "icons" / "ref.jpg", SITIO / "icons")
 # arte grande de los campeones (pestaña Campeones y fichas): se baja al verlo, no entra en la caché inicial
 shutil.copytree(RAIZ / "icons" / "arte", SITIO / "icons" / "arte")
+# caras y habilidades HD (wiki de Wild Rift): también se bajan al verlas
+for d in ("cara", "hab"):
+    if (RAIZ / "icons" / d).exists():
+        shutil.copytree(RAIZ / "icons" / d, SITIO / "icons" / d)
 # fichas de campeones (página aparte que lee data/fichas.js)
 (SITIO / "data").mkdir(exist_ok=True)
 shutil.copy(RAIZ / "data" / "fichas.js", SITIO / "data")
 shutil.copy(RAIZ / "fichas.html", SITIO)
 shutil.copy(RAIZ / "campeones.html", SITIO)
 archivos = ["./", "index.html", "manifest.webmanifest"] + [
-    p.relative_to(SITIO).as_posix() for p in sorted((SITIO / "icons").rglob("*.*")) if "arte" not in p.relative_to(SITIO).parts]
+    p.relative_to(SITIO).as_posix() for p in sorted((SITIO / "icons").rglob("*.*")) if not {"arte", "cara", "hab"} & set(p.relative_to(SITIO).parts)]
 h = hashlib.sha1()
 for a in archivos[1:]:
     h.update((SITIO / a).read_bytes())
