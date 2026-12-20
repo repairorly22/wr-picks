@@ -14,21 +14,25 @@
 <header class="cab">
   <nav class="pestanas">
     <button data-v="draft" class="on">Draft</button>
+    <button data-v="camps">Campeones</button>
     <button data-v="plan">Plan</button>
-    <button data-v="tiers">Tier list</button>
   </nav>
-  <button id="b-letrero" class="chico" hidden title="Letrero de consejos">💬</button>
-  <button id="b-opaco" class="chico" title="Transparencia">◐</button>
-  <button id="b-burbuja" class="chico" hidden>Burbuja</button>
-  <button id="b-ajustes" class="chico" hidden>⚙</button>
+  <button id="b-vivo" class="ico" hidden title="Leer el draft en vivo (se apaga sola al empezar la partida)"><i class="punto"></i></button>
+  <button id="b-nuevo" class="ico" title="Draft nuevo">↺</button>
+  <button id="b-burbuja" class="ico" hidden title="Burbuja"><i class="burb"></i></button>
+  <button id="b-ajustes" class="ico" title="Configuración">⚙</button>
 </header>
 <div id="aviso-act" class="aviso-act" hidden><span id="aviso-act-t"></span><button id="b-act-ya" class="chico">Actualizar</button></div>
 
-<!-- ajustes: versión y actualizaciones -->
+<!-- configuración: pantalla, letrero y actualizaciones -->
 <div id="ajustes" class="selector" hidden>
   <div class="sel-caja">
-    <div class="sel-cab"><b>Ajustes</b><button class="chico" data-cerrar-ajustes>✕</button></div>
-    <div class="caja"><h4>Actualizaciones</h4>
+    <div class="sel-cab"><b>Configuración</b><button class="chico" data-cerrar-ajustes>✕</button></div>
+    <div class="caja opciones"><h4>Pantalla</h4>
+      <button id="b-opaco" class="opcion"><span>◐ Transparencia</span><b id="op-txt"></b></button>
+      <button id="b-letrero" class="opcion" hidden><span>💬 Letrero de consejos</span><b id="let-txt"></b></button>
+    </div>
+    <div class="caja" id="caja-act" hidden><h4>Actualizaciones</h4>
       <div>Versión instalada: <b id="ver-app">—</b></div>
       <div>Última versión: <b id="ver-nueva">—</b></div>
       <p class="fuente" id="act-estado">Los datos y la pantalla se actualizan solos al abrir la app. Cuando hay una app nueva, aparece aquí.</p>
@@ -41,48 +45,40 @@
 <main>
   <!-- DRAFT -->
   <section id="v-draft" class="vista">
-    <div class="panel controles">
-      <div class="fila-ctl">
-        <div id="modo" class="segmento"><button data-modo="solo">⚔ Solo</button><button data-modo="equipo">🛡 Equipo</button></div>
-        <button id="b-auto" class="ico" hidden title="Leer tu última captura del draft">📷</button>
-        <button id="b-vivo" class="ico" hidden title="Leer el draft en vivo (se apaga sola al empezar la partida)">🔴</button>
-        <button id="b-nuevo" class="ico" title="Draft nuevo">↺</button>
-        <input id="auto-arch" type="file" accept="image/*" hidden>
-      </div>
-      <div id="fin-partida" class="fin-partida" hidden></div>
-      <div id="pendiente"></div>
-      <div class="bans-fila"><span class="etq">Bans</span><div id="bans" class="casillas-ban"></div></div>
-      <div id="sug-bans" class="sug-bans"></div>
-    </div>
+    <div id="fin-partida" class="fin-partida" hidden></div>
+    <div id="pendiente"></div>
     <div class="panel tablero">
-      <div class="equipo ali"><div class="eq-t">Mi equipo <span class="eq-ayuda">mantén presionada tu línea</span></div><div id="ali" class="casillas"></div></div>
-      <div class="equipo riv"><div class="eq-t">Rivales</div><div id="riv" class="casillas"></div></div>
+      <div id="ali" class="casillas ali"></div>
+      <div class="bans-fila"><div id="bans" class="casillas-ban"></div></div>
+      <div id="sug-bans" class="sug-bans"></div>
+      <div id="riv" class="casillas riv"></div>
     </div>
     <div class="zona-rec">
       <div class="sec-t"><h3 id="t-rec">Recomendados</h3></div>
       <div id="rec" class="recs"></div>
-      <div id="rec-equipo"></div>
     </div>
-    <div id="ganar"></div>
     <p class="fuente" id="fuente-rec"></p>
+  </section>
+
+  <!-- CAMPEONES (y tier list) -->
+  <section id="v-camps" class="vista" hidden>
+    <div class="segmento" id="camps-modo"><button data-cm="camps" class="on">Campeones</button><button data-cm="tier">Tier list</button></div>
+    <div class="camps-filtros"><div id="camps-roles" class="roles"></div><input id="camps-q" type="search" placeholder="Buscar campeón…" autocomplete="off"></div>
+    <div id="camps" class="camps"></div>
+    <div id="tier"></div>
+    <p class="fuente" id="fuente-tier"></p>
   </section>
 
   <!-- PLAN -->
   <section id="v-plan" class="vista" hidden>
-    <div id="plan-draft"></div>
     <div class="duelo">
       <button id="plan-yo" class="sel-camp"></button>
-      <span class="vs">vs</span>
+      <span class="vs">VS</span>
       <button id="plan-riv" class="sel-camp"></button>
     </div>
+    <div id="ganar"></div>
+    <div id="plan-draft"></div>
     <div id="plan"></div>
-  </section>
-
-  <!-- TIER LIST -->
-  <section id="v-tiers" class="vista" hidden>
-    <div id="tier-lineas" class="chips"></div>
-    <p class="fuente" id="fuente-tier"></p>
-    <div id="tier"></div>
   </section>
 
 </main>

@@ -67,13 +67,15 @@ for p in iconos_obj:
     shutil.copy(p, SITIO / "icons" / "obj")
 # el lector de capturas usa una sola hoja con todas sus referencias (tools/sprite.py la arma desde icons/juego)
 shutil.copy(RAIZ / "icons" / "ref.jpg", SITIO / "icons")
+# arte grande de los campeones (pestaña Campeones y fichas): se baja al verlo, no entra en la caché inicial
+shutil.copytree(RAIZ / "icons" / "arte", SITIO / "icons" / "arte")
 # fichas de campeones (página aparte que lee data/fichas.js)
 (SITIO / "data").mkdir(exist_ok=True)
 shutil.copy(RAIZ / "data" / "fichas.js", SITIO / "data")
 shutil.copy(RAIZ / "fichas.html", SITIO)
 shutil.copy(RAIZ / "campeones.html", SITIO)
 archivos = ["./", "index.html", "manifest.webmanifest"] + [
-    p.relative_to(SITIO).as_posix() for p in sorted((SITIO / "icons").rglob("*.*"))]
+    p.relative_to(SITIO).as_posix() for p in sorted((SITIO / "icons").rglob("*.*")) if "arte" not in p.relative_to(SITIO).parts]
 h = hashlib.sha1()
 for a in archivos[1:]:
     h.update((SITIO / a).read_bytes())

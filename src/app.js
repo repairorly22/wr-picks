@@ -1,4 +1,4 @@
-// WR Picks: draft por inicial (modo Solo queue o Equipo), recomendación de picks, análisis de equipos, plan contra el rival y tier list.
+// WR Picks: draft (solo queue), recomendación de picks, campeones con su build y fases, plan contra el rival y tier list.
 // Datos: SeeMeta (Diamante+, servidor chino) en data/meta.js y la wiki de Wild Rift (clase, tipo de daño, habilidades).
 (function () {
   "use strict";
@@ -12,6 +12,7 @@
   const OPN = ["Translúcido", "Menos transparente", "Sólido"];
   function ponerOpaco(n, aviso) {
     n = ((n % 3) + 3) % 3; document.documentElement.dataset.op = n; escribir("wr2-op", n);
+    const o = document.getElementById("op-txt"); if (o) o.textContent = OPN[n];
     if (aviso) { const t = document.createElement("div"); t.className = "toast"; t.textContent = "◐ " + OPN[n]; document.body.appendChild(t); setTimeout(() => t.remove(), 1400); }
   }
   ponerOpaco(leer("wr2-op", 0));
@@ -24,6 +25,14 @@
   const EST = (window.ESTADISTICAS || {}).campeones || {};
   const HAB = window.HAB || {};
   const LIN = ["b", "j", "m", "a", "s"], LN = { b: "Top", j: "Jungla", m: "Mid", a: "ADC", s: "Soporte" };
+  const ICO_L = {
+    b: '<rect class="il-m" x="3" y="3" width="18" height="18" rx="3"/><path d="M4.5 19.5v-15h15"/><rect class="il-r" x="4" y="4" width="6" height="6" rx="1"/>',
+    m: '<rect class="il-m" x="3" y="3" width="18" height="18" rx="3"/><path d="M5.5 18.5l13-13"/>',
+    a: '<rect class="il-m" x="3" y="3" width="18" height="18" rx="3"/><path d="M4.5 19.5h15v-15"/><rect class="il-r" x="14" y="14" width="6" height="6" rx="1"/>',
+    j: '<path d="M12 3c5 4.5 6 10.5 0 18c-6-7.5-5-13.5 0-18z"/><path d="M12 8v9"/>',
+    s: '<path d="M12 3l7 3v5.5c0 4.6-3 7.7-7 9.5c-4-1.8-7-4.9-7-9.5V6z"/><path d="M12 8v8M8.5 11.5h7"/>',
+  };
+  const icoL = (l, cls) => ICO_L[l] ? `<svg class="il ${cls || ""}" viewBox="0 0 24 24" role="img" aria-label="${LN[l]}"><title>${LN[l]}</title>${ICO_L[l]}</svg>` : "";
   const nom = (id) => (META.c[id] && META.c[id].n) || (EST[id] && EST[id].n) || id;
   const IDS = [...new Set(Object.keys(META.c).concat(Object.keys(EST)))].sort((a, b) => nom(a).localeCompare(nom(b), "es"));
   const img = (id, cls) => `<img class="img ${cls || ""}" src="icons/campeones/${id}.jpg" alt="" loading="lazy" onerror="this.onerror=null;this.src='icons/app-192.png'">`;
@@ -61,9 +70,9 @@
   const nuevoDraft = () => ({ linea: leer("wr2-linea", "b"), ali: {}, riv: [null, null, null, null, null], rivL: [null, null, null, null, null], bans: [] });
   let D = leer("wr2-draft", null) || nuevoDraft();
   let P = { yo: null, rv: null }; // elección manual en la pestaña Plan
-  let MODO = leer("wr2-modo", "solo");
-  const guardar = () => { escribir("wr2-draft", D); escribir("wr2-linea", D.linea); escribir("wr2-modo", MODO); };
-  const recargar = () => { D = leer("wr2-draft", null) || D; MODO = leer("wr2-modo", MODO); };
+  const MODO = "solo"; // solo queue: las recomendaciones igual miran lo que le falta al equipo
+  const guardar = () => { escribir("wr2-draft", D); escribir("wr2-linea", D.linea); };
+  const recargar = () => { D = leer("wr2-draft", null) || D; };
   const usados = () => new Set([...Object.values(D.ali), ...D.riv, ...D.bans].filter(Boolean));
   function quitarDeTodo(id) {
     for (const l of Object.keys(D.ali)) if (D.ali[l] === id) delete D.ali[l];
@@ -469,8 +478,6 @@
       if (l === "s" || l === "a") out.push(planDuo(yo, rv, l, d));
       else if (l === "j") out.push(planJungla(yo, rv, d));
       else out.push(planSolo(yo, rv, l, d));
-      const ly = META.c[yo] && META.c[yo].l[l];
-      if (ly && ly.obj) out.push(`<div class="caja"><h4>Tu build más usada (${esc(nom(yo))})</h4><div>${esc(ly.obj.join(" → "))}</div><div class="fuente">Runas: ${runasHtml(ly.runas)} · Hechizos: ${hechHtml(ly.sums)}</div></div>`);
     }
     if (lrv) {
       const lc = ((FI && FI.c[rv] && FI.c[rv].contra && FI.c[rv].contra[l]) || []).slice(0, 5);
@@ -643,10 +650,10 @@
     const fila = (et, cont) => `<span class="etq">${et}</span><div>${cont}</div>`;
     return `<details class="rec ${i === 0 ? "top" : ""}">
       <summary>${img(r.id, "g")}<div class="rec-nom"><div class="n"><span>${i === 0 ? "★ " : ""}${esc(nom(r.id))}</span></div>
-          <div class="cls">${esc(p.clase)} · ${tipo} · ${p.melee ? "melee" : "a distancia"}</div>
-          ${r.tags.length ? `<div class="tags">${r.tags.slice(0, 3).map(([t, c]) => `<span class="tag ${c}">${t}</span>`).join("")}</div>` : ""}</div>
+          <div class="tags">${r.tags.length ? r.tags.slice(0, 3).map(([t, c]) => `<span class="tag ${c}">${t}</span>`).join("") : `<span class="cls">${esc(p.clase)}</span>`}</div></div>
         ${r.d ? `<div class="rec-pct ${ventajaCls(r.d)}"><b class="txt">${ventajaTxt(r.d)}</b><span>vs ${esc(nom(rival))}</span></div>` : `<div class="rec-pct ${imp >= 7 ? "gana" : ""}"><b>${imp != null ? imp : "–"}</b><span>impacto</span></div>`}<span class="flecha">▼</span></summary>
       <div class="rec-cuerpo">
+        <div class="fuente">${esc(p.clase)} · ${tipo} · ${p.melee ? "cuerpo a cuerpo" : "a distancia"}</div>
         <div class="barras">${barra(p.d, "Daño")}${barra(p.f, "Aguante")}${barra(p.e, "Control")}</div>
         <ul class="porque">${r.r.map((y) => `<li>${y}</li>`).join("")}</ul>
         ${(() => { const ar = armado(r.id, l); return ar ? bloqueBuild(ar, r.id, null) : ""; })()}
@@ -971,9 +978,7 @@
     return `<div class="caja ganar"><h4>🎯 Cómo ganar este draft</h4>${h.join("")}</div>` + lecturaEquipos();
   }
   // draft: debajo de las recomendaciones, solo el detalle de tu campeón (build y enfrentamientos)
-  function pintarGanar() {
-    const yo = D.ali[D.linea] || null;
-    $("#v-draft").classList.toggle("con-pick", !!yo);
+  function pintarGanar(yo) {
     if (!yo) { $("#ganar").innerHTML = ""; return; }
     const h = [];
     if (rivales().length) {
@@ -987,7 +992,7 @@
       + (ar ? bloqueBuild(ar, yo, D.linea) : "")
       + (a.items.length ? `<h5 class="g-h5">Por qué cambia contra este equipo</h5><ul class="g-items">${a.items.map(([n, p]) => `<li>${icoObj(n)}<b>${esc(n)}</b><span class="fuente">${p}</span></li>`).join("")}</ul>` : rivales().length ? `<p class="fuente" style="margin:4px 0">Tu build de siempre sirve contra este equipo.</p>` : "")
       + (() => { const t = [...a.sums, ...a.runas].filter((x) => !/^(Tus hechizos de siempre|Las más usadas)/.test(textoPlano(x))); return t.length ? `<ul class="porque">${t.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""; })() + `</details>`);
-    $("#ganar").innerHTML = `<div class="caja ganar"><h4>${img(yo, "c")} ${esc(nom(yo))} · ${LN[D.linea]} <button class="chico" data-plan-con="${yo}">📋 Plan</button></h4>${h.join("")}</div>`;
+    $("#ganar").innerHTML = `<div class="caja ganar"><h4>${img(yo, "c")} ${esc(nom(yo))} · ${LN[D.linea]}</h4>${h.join("")}</div>`;
   }
 
   // ---------- letrero junto a la burbuja: consejos cortos que van rotando (se apaga con 💬) ----------
@@ -1058,18 +1063,18 @@
     const b = $("#b-letrero"); if (!b) return;
     b.hidden = !letreroDisp();
     const on = leer("wr2-letrero", true);
-    b.classList.toggle("apagado", !on); b.title = on ? "Letrero de consejos: activado" : "Letrero de consejos: apagado";
+    b.classList.toggle("apagado", !on); $("#let-txt").textContent = on ? "Activado" : "Apagado";
   }
 
   // ---------- pantalla: draft ----------
-  function casilla(id, etq, extra, cls) {
+  function casilla(id, etq, extra, cls) { // etq: ícono de línea o texto corto
     return `<button class="casilla ${id ? "" : "vacia"} ${cls || ""}" ${extra}>${id ? img(id) : `<span class="img vacia-img">+</span>`}<span class="c-txt"><b>${id ? esc(nom(id)) : "Elegir"}</b><span class="lin">${etq}</span></span></button>`;
   }
   const LC = { b: "Top", j: "Jg", m: "Mid", a: "ADC", s: "Sup" };
   function pintarDraft() {
-    $("#ali").innerHTML = LIN.map((l) => casilla(D.ali[l], l === D.linea ? "★ " + LC[l] + " · tú" : LN[l], `data-sel="ali:${l}"`, l === D.linea ? "yo" : "")).join("");
+    $("#ali").innerHTML = LIN.map((l) => casilla(D.ali[l], icoL(l) + (l === D.linea ? '<b class="tu">tú</b>' : ""), `data-sel="ali:${l}"`, l === D.linea ? "yo" : "")).join("");
     const lr = lineasRivales();
-    $("#riv").innerHTML = D.riv.map((id, i) => casilla(id, id ? `<span class="tag-l ${D.rivL[i] ? "fijo" : ""}" data-lrival="${i}">${LC[lr[i]] || "?"} ▾</span>` : "Rival " + (i + 1), `data-sel="riv:${i}"`)).join("");
+    $("#riv").innerHTML = D.riv.map((id, i) => casilla(id, id ? `<span class="tag-l ${D.rivL[i] ? "fijo" : ""}" data-lrival="${i}" title="Cambiar su línea">${lr[i] ? icoL(lr[i]) : "?"}▾</span>` : "", `data-sel="riv:${i}"`)).join("");
     // los bans que la captura no reconoció se muestran recortados con "?": al tocarlos y elegir, la app aprende ese ícono
     const dudas = (D.banDudas || []).slice(0, Math.max(0, 10 - D.bans.length));
     $("#bans").innerHTML = Array.from({ length: 10 }, (_, i) => {
@@ -1077,24 +1082,16 @@
       if (j >= 0 && dudas[j]) return `<button class="duda" data-duda="${j}" title="¿Quién es? Toca y elígelo"><img class="img" src="${dudas[j]}" alt=""><b>?</b></button>`;
       return `<button class="${D.bans[i] ? "lleno" : ""}" data-sel="ban:${Math.min(i, D.bans.length)}">${D.bans[i] ? img(D.bans[i]) : "+"}</button>`;
     }).join("");
-    // modo
-    document.querySelectorAll("[data-modo]").forEach((b) => b.classList.toggle("on", b.dataset.modo === MODO));
     // bans sugeridos (solo antes de que haya rival en tu línea)
     const rival = rivalEn(D.linea);
     const sb = !rival && D.bans.length < 10 ? sugerirBans() : [];
     $("#sug-bans").innerHTML = sb.length ? `<span class="etq">Banea</span>${sb.map((b) => `<button class="sb" data-banear="${b.id}" title="${esc(nom(b.id))}${b.por ? " · counter de " + esc(nom(b.por)) : ""}">${img(b.id)}<span>${esc(nom(b.id))}</span></button>`).join("")}` : "";
     $("#pendiente").innerHTML = preguntaPendiente();
-    pintarGanar();
     const recs = recomendar(D.linea, 7);
-    $("#t-rec").textContent = `${MODO === "solo" ? "Picks para ganar" : "Picks para el equipo"} · ${LN[D.linea]}` + (rival ? ` vs ${nom(rival)}` : " a ciegas");
+    $("#t-rec").innerHTML = `${icoL(D.linea)} Picks para ganar · ${LN[D.linea]}` + (rival ? ` vs ${esc(nom(rival))}` : " a ciegas");
     $("#rec").innerHTML = recs.length ? recs.map((r, i) => tarjetaRec(r, i, rival)).join("")
       : `<p class="fuente">No hay datos del parche para esta línea.</p>`;
-    // modo equipo: sugerencias para cada línea aliada vacía
-    if (MODO === "equipo") {
-      const vacias = LIN.filter((l) => l !== D.linea && !D.ali[l]);
-      $("#rec-equipo").innerHTML = vacias.length ? `<div class="caja"><h4>Para tus aliados</h4>` + vacias.map((l) => `<div class="fila-aliado"><span class="etq">${LN[l]}</span><div class="mini-camps">${recomendar(l, 4, "equipo").map((r) => `<button class="mini-camp" data-elegir-l="${l}:${r.id}">${img(r.id, "c")}${esc(nom(r.id))}${r.tags[0] ? ` <span class="tag ${r.tags[0][1]}">${r.tags[0][0]}</span>` : ""}</button>`).join("")}</div></div>`).join("") + `</div>` : "";
-    } else $("#rec-equipo").innerHTML = "";
-    $("#fuente-rec").textContent = fuente() + " Toca una tarjeta para ver el detalle y ✔ Elegir para ponerlo en tu casilla.";
+    $("#fuente-rec").textContent = "Mantén presionada una casilla de tu equipo para que sea tu línea. Toca una tarjeta para ver el detalle y ✔ Elegir para ponerlo en tu casilla.";
   }
 
   // ---------- bandeja de campeones: por línea o todos, en orden alfabético ----------
@@ -1189,7 +1186,7 @@
   function abrirFicha(id) {
     const c = META.c[id], e = EST[id] || {};
     const lineas = c ? Object.keys(c.l).sort((a, b) => c.l[b].pr - c.l[a].pr) : [];
-    const h = [`<div class="sel-cab"><span style="display:flex;gap:10px;align-items:center">${img(id, "g")}<span><b>${esc(nom(id))}</b><br><span class="fuente">${esc((c && c.t) || e.rol || "")}</span></span></span><button class="chico" data-cerrar-ficha>✕</button></div>`];
+    const h = [`<div class="ficha-arte"><img src="icons/arte/${id}.jpg" alt="" decoding="async" onerror="this.parentNode.remove()"></div><div class="sel-cab"><span style="display:flex;gap:10px;align-items:center">${img(id, "g")}<span><b>${esc(nom(id))}</b><br><span class="fuente">${esc((c && c.t) || e.rol || "")}</span></span></span><button class="chico" data-cerrar-ficha>✕</button></div>`];
     h.push(`<div class="chips"><button class="b-pool ${pool().has(id) ? "on" : ""}" data-pool="${id}">${pool().has(id) ? "★ De mis campeones" : "☆ Lo juego"}</button><button data-ficha-a="ali">Es mi pick</button><button data-ficha-a="riv">Es rival</button><button data-ficha-a="plan">Plan contra él</button></div>`);
     for (const l of lineas) {
       const x = c.l[l];
@@ -1208,13 +1205,34 @@
     $("#ficha").hidden = false;
   }
 
-  // ---------- tier list ----------
-  let lineaTier = null;
-  function pintarTiers() {
-    const l = lineaTier || D.linea;
-    $("#tier-lineas").innerHTML = LIN.map((x) => `<button data-tl="${x}" class="${x === l ? "on" : ""}">${LN[x]}</button>`).join("");
-    $("#fuente-tier").innerHTML = esc(fuente() + " Ordenado por tier y % de victorias.") + ` <button class="ext" data-web="${new URL("fichas.html", location.href).href}">Fichas de campeones (medidas 1-10 y counters) ↗</button>`;
-    $("#tier").innerHTML = (META.tiers[l] || []).map(([id, t, wr, p]) => `<button class="tl-fila" data-ficha="${id}">${tierTag(t)}${img(id, "c")}<span class="nom">${esc(nom(id))}</span><span class="num">${wr}%</span><span class="num">${p}% pick</span></button>`).join("") || `<p class="fuente">Sin datos.</p>`;
+  // ---------- campeones: tarjetas de 2 en 2 (arte, build y fuerza por fase) y tier list ----------
+  let CM = "camps", rolC = null, qC = "";
+  function tarjetaCamp(id, l) {
+    const fi = FI && FI.c[id];
+    const lins = [...((fi && fi.lineas) || (META.c[id] ? Object.keys(META.c[id].l).join("") : (EST[id] && EST[id].l) || ""))];
+    const lb = l || lins[0] || mejorLinea(id);
+    const bp = buildPropia(id, lb), ly = META.c[id] && META.c[id].l[lb];
+    const obj = (bp ? bp.obj : (ly && ly.obj) || []).slice(0, 6);
+    const fase = (m, t) => { const v = fv(id, m); return v == null ? "" : `<span class="fz"><span>${t}</span><i><b style="width:${v * 10}%"></b></i></span>`; };
+    return `<button class="cc" data-ficha="${id}"><span class="cc-arte"><img src="icons/arte/${id}.jpg" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='icons/campeones/${id}.jpg';this.className='ic'"></span>`
+      + `<span class="cc-info"><b class="cc-n">${esc(nom(id))}</b><span class="cc-roles">${lins.map((x) => icoL(x)).join("")}</span>`
+      + `<span class="cc-obj">${obj.map((n) => icoObj(n)).join("")}</span>`
+      + `<span class="cc-fases">${fase("temprana", "Inicio")}${fase("medio", "Medio")}${fase("tardia", "Final")}</span></span></button>`;
+  }
+  function pintarCamps() {
+    document.querySelectorAll("[data-cm]").forEach((b) => b.classList.toggle("on", b.dataset.cm === CM));
+    const tier = CM === "tier", lt = tier ? rolC || D.linea : rolC;
+    $("#camps-roles").innerHTML = (tier ? LIN : [null, ...LIN]).map((l) => `<button data-rc="${l || ""}" class="${(l || null) === (lt || null) ? "on" : ""}">${l ? icoL(l) + `<span>${LN[l]}</span>` : "Todos"}</button>`).join("");
+    $("#camps-q").hidden = tier; $("#camps").hidden = tier; $("#tier").hidden = !tier;
+    if (tier) {
+      $("#tier").innerHTML = (META.tiers[lt] || []).map(([id, t, wr, p]) => `<button class="tl-fila" data-ficha="${id}">${tierTag(t)}${img(id, "c")}<span class="nom">${esc(nom(id))}</span><span class="num">${wr}%</span><span class="num">${p}% pick</span></button>`).join("") || `<p class="fuente">Sin datos.</p>`;
+    } else {
+      const q = sinAc(qC).replace(/[^a-z0-9 ]/g, "").trim();
+      const ids = IDS.filter((id) => (!rolC || juegaEn(id, rolC)) && (!q || NOMBRES[id].includes(q)));
+      $("#camps").innerHTML = ids.map((id) => tarjetaCamp(id, rolC)).join("") || `<p class="fuente">Ningún campeón con ese nombre.</p>`;
+    }
+    $("#fuente-tier").innerHTML = (tier ? esc(fuente() + " Tier list ordenada por tier y % de victorias (solo referencia).") : "Build: la tuya o la guardada en la web; si no hay, la más usada. Inicio, Medio y Final: fuerza en cada fase según su ficha. Imágenes: Riot Games.")
+      + `<br><button class="ext" data-web="${new URL("campeones.html", location.href).href}">Documento: fortalezas, debilidades y counters ↗</button> <button class="ext" data-web="${new URL("fichas.html", location.href).href}">Fichas de campeones (medidas 1-10) ↗</button>`;
   }
 
   // ---------- plan (pestaña) ----------
@@ -1222,15 +1240,16 @@
     const yo = P.yo || D.ali[D.linea] || null, rv = P.rv || rivalEn(D.linea);
     $("#plan-yo").innerHTML = yo ? `${img(yo)}<span>${esc(nom(yo))}<br><span class="fuente">tú · ${LN[D.linea]}</span></span>` : `<span class="img letra-img">?</span><span>Tu campeón</span>`;
     $("#plan-riv").innerHTML = rv ? `${img(rv)}<span>${esc(nom(rv))}<br><span class="fuente">rival · ${LN[D.linea]}</span></span>` : `<span class="img letra-img">?</span><span>Rival</span>`;
-    $("#plan").innerHTML = plan(yo, rv, D.linea);
+    pintarGanar(yo);
     $("#plan-draft").innerHTML = P.yo || P.rv ? "" : planDraft();
+    $("#plan").innerHTML = plan(yo, rv, D.linea);
   }
 
   // ---------- general ----------
   let vista = "draft";
-  function todo() { pintarDraft(); enviarLetrero(); pintarBotonLetrero(); if (vista === "plan") pintarPlan(); if (vista === "tiers") pintarTiers(); }
+  function todo() { pintarDraft(); enviarLetrero(); pintarBotonLetrero(); if (vista === "plan") pintarPlan(); if (vista === "camps") pintarCamps(); }
   function irA(v) {
-    if (!["draft", "plan", "tiers"].includes(v)) v = "draft";
+    if (!["draft", "camps", "plan"].includes(v)) v = "draft";
     vista = v;
     document.querySelectorAll(".pestanas button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
     document.querySelectorAll(".vista").forEach((s) => (s.hidden = s.id !== "v-" + v));
@@ -1256,6 +1275,7 @@
   document.addEventListener("contextmenu", (ev) => { if (ev.target.closest && ev.target.closest('[data-sel^="ali:"]')) ev.preventDefault(); }, true);
   // recuerda qué partes de "Cómo ganar" dejaste abiertas o cerradas
   document.addEventListener("toggle", (ev) => { const g = ev.target && ev.target.dataset && ev.target.dataset.g; if (g) GOPEN[g] = ev.target.open; }, true);
+  $("#camps-q").addEventListener("input", (e) => { qC = e.target.value; pintarCamps(); });
   document.addEventListener("click", (ev) => {
     const t = ev.target;
     const q = (sel) => t.closest(sel);
@@ -1295,7 +1315,8 @@
     }
     if ((b = q("[data-plan-con]"))) { P.yo = b.dataset.planCon; irA("plan"); return; }
     if ((b = q("[data-ficha]"))) return abrirFicha(b.dataset.ficha);
-    if ((b = q("[data-tl]"))) { lineaTier = b.dataset.tl; return pintarTiers(); }
+    if ((b = q("[data-cm]"))) { CM = b.dataset.cm; return pintarCamps(); }
+    if ((b = q("[data-rc]"))) { rolC = b.dataset.rc || null; return pintarCamps(); }
     if (q("#plan-yo")) return abrirSelector({ tipo: "yo", l: D.linea });
     if (q("#plan-riv")) return abrirSelector({ tipo: "rv" });
     if ((b = q("#b-nuevo")) && D.ali[D.linea]) { // ya elegiste campeón: antes de vaciar, ¿cómo te fue?
@@ -1331,12 +1352,10 @@
     if (t.id === "ed-build") { t.hidden = true; EB = null; return; }
     if ((b = q("[data-ebuild]"))) { abrirEditorBuild(b.dataset.ebuild, b.dataset.l); return; }
     if ((b = q("[data-web]"))) { const u = b.dataset.web; try { if (AND() && AND().abrirWeb) AND().abrirWeb(u); else window.open(u, "_blank", "noopener"); } catch (e) {} return; }
-    if ((b = q("[data-modo]"))) { MODO = b.dataset.modo; guardar(); return todo(); }
     if ((b = q("[data-banear]"))) { const id = b.dataset.banear; quitarDeTodo(id); D.bans.push(id); guardar(); return todo(); }
-    if ((b = q("[data-elegir-l]"))) { const [l, id] = b.dataset.elegirL.split(":"); SEL = { tipo: "ali", l }; return poner(id); }
     if (q("#b-letrero")) { const on = !leer("wr2-letrero", true); escribir("wr2-letrero", on); pintarBotonLetrero(); enviarLetrero(); avisar(on ? "💬 Letrero de consejos activado" : "💬 Letrero apagado", 1600); return; }
     if (q("#b-opaco")) return ponerOpaco(+(document.documentElement.dataset.op || 0) + 1, true);
-    if (q("#b-ajustes")) { $("#ajustes").hidden = false; pintarAct(); return buscarAct(); }
+    if (q("#b-ajustes")) { $("#ajustes").hidden = false; pintarBotonLetrero(); const act = !!(AND() && AND().buscarActualizacion); $("#caja-act").hidden = !act; if (act) { pintarAct(); buscarAct(); } return; }
     if (q("[data-cerrar-ajustes]") || t.id === "ajustes") { $("#ajustes").hidden = true; return; }
     if (q("#b-buscar-act")) return buscarAct();
     if (q("#b-actualizar") || q("#b-act-ya")) return actualizarYa();
@@ -1347,11 +1366,10 @@
     if (MINI || !AND() || !AND().burbuja) { b.hidden = true; return; }
     b.hidden = false;
     let on = false; try { on = AND().burbujaActiva && AND().burbujaActiva(); } catch (e) {}
-    b.textContent = on ? "Quitar burbuja" : "Burbuja";
+    b.classList.toggle("on", !!on); b.title = on ? "Quitar burbuja" : "Abrir burbuja";
   }
 
-  // ---------- autollenar desde la captura que TÚ tomas (bans, picks y tu línea) ----------
-  // En la app: lee tu captura más reciente de la galería. En la web: eliges la imagen.
+  // ---------- lectura del draft (grabación en vivo de la APK) ----------
   function avisar(t, ms) {
     document.querySelectorAll(".toast.largo").forEach((x) => x.remove());
     const d = document.createElement("div"); d.className = "toast largo"; d.textContent = t; document.body.appendChild(d);
@@ -1609,28 +1627,7 @@
   // lectura en vivo del draft (la APK graba la pantalla solo durante la selección y manda una imagen cada pocos segundos)
   let vivoOcupado = false, vivoAvisado = false, vivoSig = null;
   const firmaDraft = (d) => JSON.stringify([d.ali, d.riv, d.bans, d.linea]);
-  function analizarCaptura(r, auto) {
-    if (r && r.vivo) return analizarVivo(r);
-    const b = $("#b-auto");
-    // en la burbuja cerrada el aviso sale en el globo junto a la burbuja
-    const fin = (t, ms) => { b.classList.remove("leyendo"); if (!t) return; avisar(t, ms); if (auto) { try { AND().globo(t, "[]"); } catch (e) {} } };
-    if (!r || r.error) return auto ? fin() : fin((r && r.error) || "No pude leer la captura.", 5000);
-    const im = new Image();
-    im.onerror = () => fin(auto ? "" : "No pude abrir la captura.");
-    im.onload = () => {
-      window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: r.lineas || [], tapa: r.tapa || [], nombre: porNombre }).then((res) => {
-        recargar(); // la app y la burbuja comparten el draft
-        const { nd, n, yo, misma } = aplicarLectura(res, false);
-        // una captura que no es del draft (en partida, el chat…) no toca nada
-        if (!yo && n.nuevos < (auto ? 3 : 1)) return fin(auto ? "" : "No reconocí el draft en tu última captura. Tómala en la selección de campeones, con los bans y las casillas a la vista.", 5500);
-        pendiente(D); const l = D.linea; D = nd; P = { yo: null, rv: null }; guardar(); todo();
-        const viejo = r.edad > 900 ? ` (ojo: la captura es de hace ${Math.round(r.edad / 60)} min)` : "";
-        const tap = n.tapados ? ` · ${n.tapados} casilla${n.tapados > 1 ? "s" : ""} tapada${n.tapados > 1 ? "s" : ""} (se dejó lo anterior)` : "";
-        fin(`📷 ${misma ? "Draft actualizado" : "Draft nuevo"}: ${n.b} bans · ${n.a} aliados · ${n.r} rivales · tú: ${LN[D.linea]}${D.linea !== l ? " (cambió)" : ""}${tap}${viejo}.`, 5500);
-      }).catch((e) => fin(auto ? "" : "Error al reconocer: " + (e && e.message ? e.message : e)));
-    };
-    im.src = r.img;
-  }
+  function analizarCaptura(r) { if (r && r.vivo) analizarVivo(r); } // solo la grabación en vivo manda imágenes
   function analizarVivo(r) {
     if (!r.img) return;
     if (vivoOcupado) { vivoSig = r; return; } // la anterior aún se está leyendo: se guarda la más nueva y se lee al terminar
@@ -1656,7 +1653,7 @@
   window.WR_VIVO = {
     estado(on, msg) {
       $("#b-vivo").classList.toggle("on", !!on);
-      $("#b-vivo").textContent = on ? "🔴 Vivo" : "🔴";
+      $("#b-vivo").title = on ? "En vivo: leyendo el draft (toca para apagar)" : "Leer el draft en vivo (se apaga sola al empezar la partida)";
       if (!on) vivoAvisado = false;
       if (msg) { avisar(msg, 5000); try { AND().globo(msg, "[]"); } catch (e) {} }
     },
@@ -1666,21 +1663,7 @@
   const syncVivo = () => { try { if (vivoNativo()) { const on = !!AND().enVivoActivo(); if (on !== $("#b-vivo").classList.contains("on")) window.WR_VIVO.estado(on); } } catch (e) {} };
   syncVivo(); document.addEventListener("visibilitychange", () => { if (!document.hidden) syncVivo(); });
   $("#b-vivo").addEventListener("click", () => { try { AND().enVivo(!$("#b-vivo").classList.contains("on")); } catch (e) {} });
-  window.WR_AUTO = { resultado(txt, auto) { let r = txt; if (typeof txt === "string") { try { r = JSON.parse(txt); } catch (e) { r = null; } } analizarCaptura(r, !!auto); } };
-  const autoNativo = () => !!(AND() && typeof AND().leerCaptura === "function");
-  $("#b-auto").hidden = !!AND() && !autoNativo(); // APK anterior: no tiene cómo leer la galería
-  $("#b-auto").addEventListener("click", () => {
-    const b = $("#b-auto");
-    if (b.classList.contains("leyendo")) return;
-    if (autoNativo()) { b.classList.add("leyendo"); avisar("📷 Leyendo tu última captura…", 2500); try { AND().leerCaptura(); } catch (e) { analizarCaptura({ error: "No pude pedir la captura." }); } return; }
-    $("#auto-arch").value = ""; $("#auto-arch").click();
-  });
-  $("#auto-arch").addEventListener("change", (e) => {
-    const f = e.target.files && e.target.files[0]; if (!f) return;
-    const rd = new FileReader(); $("#b-auto").classList.add("leyendo");
-    rd.onload = () => analizarCaptura({ img: rd.result, lineas: [] });
-    rd.readAsDataURL(f);
-  });
+  window.WR_AUTO = { resultado(txt) { let r = txt; if (typeof txt === "string") { try { r = JSON.parse(txt); } catch (e) { r = null; } } analizarCaptura(r); } };
 
   // ---------- actualizaciones de la app (APK) ----------
   const REL = "https://github.com/repairorly22/wr-picks/releases/latest/download/";
@@ -1734,7 +1717,6 @@
   pintarBurbuja();
   // en la app (no en la burbuja): ajustes y revisión de versión nueva al abrir (como mucho cada 3 horas)
   if (!MINI && AND() && AND().buscarActualizacion) {
-    $("#b-ajustes").hidden = false;
     if (Date.now() - leer("wr2-act-revisado", 0) > 3 * 3600 * 1000) setTimeout(buscarAct, 1500);
   } else if (!MINI && AND() && !AND().buscarActualizacion) {
     // APK viejo sin actualizador: hay que instalar la nueva una sola vez
