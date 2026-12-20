@@ -261,9 +261,24 @@
   // ¿el título dice que es la selección? ("¡ELIGE A TU CAMPEÓN!", "TU EQUIPO ESTÁ SELECCIONANDO", "BLOQUEOS DE ALIADOS"…)
   const esEleccion = (lineas) => (lineas || []).some((l) => l.y + l.h / 2 < 0.12 && /ELIGE|CAMPE|SELECCION|BLOQUEO|BANEO|OPONENTE/.test(titulo(l.t)));
 
+  // el panel de esta misma app, si se ve en la imagen sin venir marcado como tapado: se reconoce por sus textos
+  // (pestañas, "MI EQUIPO", "Elegir"…) y no se lee, para no confundir sus retratos y nombres con el draft
+  const APP = /^(Draft|Plan|Tier list|Elegir)$|MI EQUIPO|^\W*RIVALES$|Picks para ganar|Solo queue|Draft actualizado|Lectura del draft|ATACA A|Tus enfrentamientos|Build, hechizos|Bans que te ayudan|Leyendo tu captura/i;
+  function panelPropio(lineas) {
+    const m = (lineas || []).filter((l) => APP.test(String(l.t || "").trim()));
+    // una frase de la app de varias palabras basta ("Picks para ganar…"); una palabra suelta ("Draft"), no
+    const frase = m.some((l) => /\s\S+\s/.test(String(l.t).trim()));
+    if (m.length < 2 && !frase) return null;
+    const x0 = Math.max(0, Math.min(...m.map((l) => l.x)) - 0.03), x1 = Math.min(1, Math.max(Math.max(...m.map((l) => l.x + l.w)) + 0.03, x0 + 0.4));
+    const y0 = Math.max(0.06, Math.min(...m.map((l) => l.y)) - (m.length < 2 ? 0.35 : 0.08));
+    return [x0, y0, x1 - x0, 1 - y0];
+  }
+
   const UMBRAL = 0.65; // parecido mínimo para aceptar un campeón por la imagen
   async function analizar(img, opc) {
     const t0 = Date.now();
+    const propio = panelPropio(opc.lineas);
+    if (propio) opc = Object.assign({}, opc, { tapa: [...(opc.tapa || []), propio] });
     await cargarIconos(opc.ids, opc.url);
     // la captura se trabaja a 1400 px de ancho como máximo (más no mejora y es más lento)
     const P = preparar(img, 1400), W = P.W, H = P.H, M = 0.012;
@@ -352,5 +367,5 @@
 
   // para el banco de pruebas: cómo se ve una casilla suelta
   const probar = async (img, fx, fy, fr) => { await cargarIconos([], () => ""); return reconocer(preparar(img, 1400), fx, fy, fr); };
-  window.WR_CAPTURA = { analizar, rolDe, L, ensenar, esPreparacion, probar };
+  window.WR_CAPTURA = { analizar, rolDe, L, ensenar, esPreparacion, probar, panelPropio };
 })();

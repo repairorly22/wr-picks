@@ -99,14 +99,24 @@ public class BurbujaService extends Service {
     private void iniciarVivo(Intent intent) {
         if (vivo != null) vivo.detener(null);
         vivo = new EnVivo(this, new EnVivo.Salida() {
-            public String tapa() { return tapaJson(panelVisible); }
+            public String tapa() { String t = tapaVivo; return t != null ? t : tapaJson(panelVisible); }
             public void enviar(final String json) {
                 if (burbuja != null) burbuja.post(() -> { if (panel != null) panel.evaluateJavascript("window.WR_AUTO && window.WR_AUTO.resultado(" + JSONObject.quote(json) + ", true)", null); });
             }
         }, () -> { if (burbuja != null) burbuja.post(() -> { vivo = null; try { primerPlano(false); } catch (Exception e) { } }); });
         Intent datos = Build.VERSION.SDK_INT >= 33 ? intent.getParcelableExtra("datos", Intent.class) : intent.getParcelableExtra("datos");
         if (datos == null || !vivo.iniciar(intent.getIntExtra("codigo", 0), datos)) vivo = null;
+        else if (burbuja != null) { burbuja.removeCallbacks(medirTapa); burbuja.post(medirTapa); }
     }
+    // en vivo, lo que tapan la burbuja y sus ventanas se mide en el hilo de la pantalla cada 100 ms (la grabación lo lee de aquí)
+    private volatile String tapaVivo = null;
+    private final Runnable medirTapa = new Runnable() {
+        public void run() {
+            if (vivo == null || burbuja == null) { tapaVivo = null; return; }
+            tapaVivo = tapaJson(panelVisible);
+            burbuja.postDelayed(this, 100);
+        }
+    };
 
     /** Desde la web (botón 🔴): apaga la lectura en vivo. */
     static void apagarVivo() { BurbujaService s = yo; if (s != null && s.vivo != null) s.vivo.detener("Lectura en vivo apagada."); }
@@ -546,12 +556,23 @@ public class BurbujaService extends Service {
             wm.getDefaultDisplay().getRealSize(p);
             float W = p.x, H = p.y;
             org.json.JSONArray a = new org.json.JSONArray();
-            a.put(new org.json.JSONArray().put(pb.x / W).put(pb.y / H).put(TAM / W).put(TAM / H));
-            if (conPanel) a.put(new org.json.JSONArray().put(pp.x / W).put(pp.y / H).put(pp.width / W).put(pp.height / H));
-            if (letrero != null && letrero.getVisibility() == View.VISIBLE) a.put(new org.json.JSONArray().put(pl.x / W).put(pl.y / H).put(letrero.getWidth() / W).put(letrero.getHeight() / H));
-            if (globo != null && globo.getVisibility() == View.VISIBLE) a.put(new org.json.JSONArray().put(pg.x / W).put(pg.y / H).put(globo.getWidth() / W).put(globo.getHeight() / H));
+            // la posición real en la pantalla completa (con la muesca o las barras del sistema, x/y de la ventana se corren)
+            if (!ponerVista(a, burbuja, W, H)) a.put(new org.json.JSONArray().put(pb.x / W).put(pb.y / H).put(TAM / W).put(TAM / H));
+            if (conPanel && !ponerVista(a, panel, W, H)) a.put(new org.json.JSONArray().put(pp.x / W).put(pp.y / H).put(pp.width / W).put(pp.height / H));
+            if (letrero != null && letrero.getVisibility() == View.VISIBLE && !ponerVista(a, letrero, W, H)) a.put(new org.json.JSONArray().put(pl.x / W).put(pl.y / H).put(letrero.getWidth() / W).put(letrero.getHeight() / H));
+            if (globo != null && globo.getVisibility() == View.VISIBLE && !ponerVista(a, globo, W, H)) a.put(new org.json.JSONArray().put(pg.x / W).put(pg.y / H).put(globo.getWidth() / W).put(globo.getHeight() / H));
             return a.toString();
         } catch (Exception e) { return null; }
+    }
+
+    private static boolean ponerVista(org.json.JSONArray a, View v, float W, float H) {
+        try {
+            if (v == null || v.getVisibility() != View.VISIBLE || !v.isAttachedToWindow() || v.getWidth() <= 0) return false;
+            int[] o = new int[2];
+            v.getLocationOnScreen(o);
+            a.put(new org.json.JSONArray().put(o[0] / W).put(o[1] / H).put(v.getWidth() / W).put(v.getHeight() / H));
+            return true;
+        } catch (Exception e) { return false; }
     }
 
     /** Para el botón 📷: la burbuja tapaba su lugar actual (el panel estaba cerrado al tomar la captura). */

@@ -52,6 +52,9 @@ final class EnVivo {
     private boolean vioDraft = false, cerrado = false, confirmar = false;
     private long inicio, ultimoEnvio = 0, ultimoDraft = 0;
     private int[] firmaPrev = null;
+    private String tapaPrev = null;
+    // franjas negras quitadas de la última imagen: x, y, ancho y alto que quedaron, y el tamaño original
+    private int cx = 0, cy = 0, cw = 1, ch = 1, fw = 1, fh = 1;
 
     EnVivo(Context ctx, Salida salida, Runnable alTerminar) { this.ctx = ctx; this.salida = salida; this.alTerminar = alTerminar; }
 
@@ -102,6 +105,11 @@ final class EnVivo {
         if (!vioDraft && ahora - inicio > ESPERA_MAX) { detener("Lectura en vivo apagada: no apareció la selección de campeones en 20 minutos."); return; }
         Image img = ir.acquireLatestImage();
         if (img == null) return;
+        // lo que tapan la burbuja y el panel AHORA (con la imagen recién tomada) y en la vuelta anterior: si el panel
+        // se estaba cerrando o moviendo, la imagen pudo salir con él aunque ya no esté
+        String tapaAhora = salida.tapa();
+        String tapa = unir(tapaAhora, tapaPrev);
+        tapaPrev = tapaAhora;
         Bitmap bm;
         try { bm = recortar(aBitmap(img)); } finally { img.close(); }
         // mirar es barato (una huella de 960 puntos); leer el texto y mandar la imagen, no: solo se hace si algo cambió.
@@ -128,8 +136,8 @@ final class EnVivo {
         ultimoEnvio = ahora;
         JSONObject o = new JSONObject();
         o.put("vivo", true);
-        String t = salida.tapa();
-        if (t != null) o.put("tapa", new JSONArray(t));
+        JSONArray t = ajustar(tapa);
+        if (t != null) o.put("tapa", t);
         Captura.armar(o, bm, lineas);
         o.put("edad", 0);
         bm.recycle();
@@ -189,8 +197,9 @@ final class EnVivo {
     }
 
     // quita las franjas negras (si Android pone el juego con bordes, las posiciones del draft no cuadrarían)
-    private static Bitmap recortar(Bitmap b) {
+    private Bitmap recortar(Bitmap b) {
         int W = b.getWidth(), H = b.getHeight();
+        fw = W; fh = H; cx = 0; cy = 0; cw = W; ch = H;
         int[] fila = new int[W], col = new int[H];
         int iz = 0, de = W - 1, ar = 0, ab = H - 1;
         while (iz < W / 3 && negra(b, iz, true, col)) iz++;
@@ -199,6 +208,7 @@ final class EnVivo {
         while (ab > H * 2 / 3 && negra(b, ab, false, fila)) ab--;
         int w = de - iz + 1, hh = ab - ar + 1;
         if (w >= W - 4 && hh >= H - 4) return b;
+        cx = iz; cy = ar; cw = w; ch = hh;
         Bitmap c = Bitmap.createBitmap(b, iz, ar, w, hh);
         if (c != b) b.recycle();
         return c;
@@ -212,6 +222,27 @@ final class EnVivo {
             if (((v >> 16) & 255) > 14 || ((v >> 8) & 255) > 14 || (v & 255) > 14) return false;
         }
         return true;
+    }
+
+    private static String unir(String a, String b) {
+        if (a == null) return b;
+        if (b == null || b.equals(a)) return a;
+        try { JSONArray x = new JSONArray(a), y = new JSONArray(b); for (int i = 0; i < y.length(); i++) x.put(y.get(i)); return x.toString(); }
+        catch (Exception e) { return a; }
+    }
+
+    // lo tapado viene en proporción de la pantalla completa: se pasa a la imagen sin franjas negras
+    private JSONArray ajustar(String tapa) {
+        if (tapa == null) return null;
+        try {
+            JSONArray a = new JSONArray(tapa), r = new JSONArray();
+            for (int i = 0; i < a.length(); i++) {
+                JSONArray q = a.getJSONArray(i);
+                double x = (q.getDouble(0) * fw - cx) / cw, y = (q.getDouble(1) * fh - cy) / ch;
+                r.put(new JSONArray().put(x).put(y).put(q.getDouble(2) * fw / cw).put(q.getDouble(3) * fh / ch));
+            }
+            return r;
+        } catch (Exception e) { return null; }
     }
 
     /** Apaga la grabación (desde la app, la burbuja, Android o al terminar el draft). */
