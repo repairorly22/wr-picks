@@ -912,7 +912,7 @@
   // otras builds completas que también ganan (sets de 3 objetos con su winrate y % de partidas)
   const otrasBuilds = (ly) => ((ly && ly.builds) || []).filter((b) => !ly.obj || b[0].join() !== ly.obj.join()).sort((a, b) => b[2] - a[2]).slice(0, 2);
   const slugWeb = (id) => nom(id).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f'.]/g, "").replace(/&/g, "and").trim().replace(/\s+/g, "-");
-  const linkTop = (id) => (!MINI || (AND() && AND().abrirWeb)) ? `<button class="ext" data-web="https://wrchina.gg/c/${slugWeb(id)}">Builds reales de los top del servidor chino ↗</button>` : "";
+  const linkTop = (id) => (!MINI || (AND() && AND().abrirWeb)) ? `<button class="ext" data-web="https://bestbuildwr.com/champions/${id}">Ver su build en BestBuildWR ↗</button> <button class="ext" data-web="https://wrchina.gg/c/${slugWeb(id)}">Builds reales de los top del servidor chino ↗</button>` : "";
   const textoArmado = (ar, html) => ar.items.map((n) => (html ? `<span class="obj">${icoObj(n)}${ar.nuevos.has(n) ? `<b class="gana">${esc(n)}</b>` : esc(n)}</span>` : ar.nuevos.has(n) ? n + "*" : n)).join(html ? '<span class="sep">→</span>' : " → ");
 
   // bloque ordenado de build: objetos (en orden de compra), hechizos, runa clave, runas y secundaria
