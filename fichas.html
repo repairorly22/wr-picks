@@ -103,9 +103,15 @@
       }).join("");
       return `<div class="g"><div class="gt">${ICON[g]} ${esc(F.grupos[g])}</div><div class="ms">${ms}</div></div>`;
     }).join("");
-    // counters: los revisados a mano (texto) o los calculados por reglas (lista de motivos)
-    const lista = c.counters || (c.contra || []).filter((x) => x[2]).map(([cid, , por]) => [cid, por.join("; ")]);
-    const cnt = lista.length ? `<div class="cnt"><b>Le hacen counter${c.counters ? "" : " <small style=\"color:var(--m)\">(calculado)</small>"}</b>${lista.map(([cid, por]) => `<div><img src="icons/campeones/${cid}.jpg" alt=""><span><b style="color:var(--t)">${esc((F.c[cid] || {}).n || cid)}</b>: ${esc(por)}</span></div>`).join("")}</div>` : "";
+    // counters por línea: los revisados a mano (texto) o los calculados por reglas en cada línea que juega
+    const mot = (m) => (typeof m === "string" && m[0] === "r" ? `en partidas reales le gana (${m.slice(1)}% a su favor)` : F.motivos[m]);
+    const fila = ([cid, por]) => `<div><img src="icons/campeones/${cid}.jpg" alt=""><span><b style="color:var(--t)">${esc((F.c[cid] || {}).n || cid)}</b>: ${esc(por)}</span></div>`;
+    let cnt = "";
+    if (c.counters) cnt = `<div class="cnt"><b>Le hacen counter</b>${c.counters.map(fila).join("")}</div>`;
+    for (const l of (c.lineas || "")) {
+      const lst = ((c.contra || {})[l] || []).filter((x) => x[2]).map(([cid, , por]) => [cid, por.map(mot).join("; ")]);
+      if (lst.length) cnt += `<div class="cnt"><b>Le hacen counter en ${NL[l]} <small style="color:var(--m)">(calculado)</small></b>${lst.map(fila).join("")}</div>`;
+    }
     const build = c.build && c.build.length ? `<div class="cnt bld"><b>Build usada para medir</b><span class="sub">${c.build.map(esc).join(" · ")}</span><br><small style="color:var(--m)">${esc(c.bfuente || "")}</small></div>` : "";
     const lineas = [...(c.l || "")].map((x) => NL[x]).filter(Boolean).join(" · ");
     return `<div class="card" data-id="${id}"><div class="top"><img src="icons/campeones/${id}.jpg" alt="" loading="lazy"><div>` +

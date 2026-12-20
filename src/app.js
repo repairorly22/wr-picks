@@ -140,10 +140,12 @@
   const FI = window.FICHAS || null;
   const FIDX = FI ? Object.fromEntries(FI.medidas.map((m, i) => [m.id, i])) : {};
   const fv = (id, m) => { const c = FI && FI.c[id]; return c ? c.v[FIDX[m]] : null; };
-  function contraDe(x, y) { // cuánto le hace counter y a x (0 si no está entre sus 15 peores)
-    const c = FI && FI.c[x]; if (!c || !c.contra) return null;
-    const k = c.contra.findIndex((e) => e[0] === y);
-    return k < 0 ? null : { sc: c.contra[k][1], pos: k, por: c.contra[k][2] || (c.contra[k - 1] && null) };
+  // motivo guardado como número (texto en FICHAS.motivos) o "r57" (partidas reales: 57% a su favor)
+  const motivo = (m) => (typeof m === "string" && m[0] === "r" ? `en partidas reales le gana (${m.slice(1)}% a su favor)` : (FI.motivos || [])[m] || "");
+  function contraDe(x, y, l) { // cuánto le hace counter y a x cuando y juega en la línea l (null si no está entre sus 10 peores)
+    const c = FI && FI.c[x], lst = c && c.contra && c.contra[l]; if (!lst) return null;
+    const k = lst.findIndex((e) => e[0] === y);
+    return k < 0 ? null : { sc: lst[k][1], pos: k, por: lst[k][2] ? lst[k][2].map(motivo) : null };
   }
   function equipoFichas(ids) {
     const e = { n: 0, fis: 0, mag: 0, total: 0, frente: 0, inicio: 0, control: 0 };
@@ -158,21 +160,33 @@
   function porFichas(id, l, aliados, enemigos, rival, solo) {
     const c = FI && FI.c[id]; if (!c) return null;
     let s = 0; const r = [], tags = [];
-    // 1) counters entre todos los rivales elegidos
+    // línea de cada rival (la que leyó la app o la que le pusiste); si no se sabe, su línea principal
+    const lr = lineasRivales(), linDe = {};
+    D.riv.forEach((e, i) => { if (e) linDe[e] = lr[i] || D.rivL[i] || (FI.c[e] && FI.c[e].lineas && FI.c[e].lineas[0]) || l; });
+    // 1) counters entre todos los rivales elegidos, cada uno en su línea (el de tu línea pesa doble)
     let contra = 0, aFavor = 0, peor = null;
     for (const e of enemigos) {
       const peso = e === rival ? 2 : 1;
-      const k = contraDe(id, e);
+      const k = contraDe(id, e, linDe[e] || l);
       if (k) { const p = k.sc * peso; contra += p; if (!peor || p > peor.p) peor = { e, p, k }; }
-      const g = contraDe(e, id);
+      const g = contraDe(e, id, l);
       if (g) { aFavor += g.sc * peso; r.push(`Le hace counter a ${esc(nom(e))}${g.por ? ": " + esc(g.por.join("; ")) : ""}`); }
     }
     s += aFavor * 2.2 - contra * 2.6;
     if (peor) r.push(`<span class="pierde">${esc(nom(peor.e))} le hace counter${peor.k.por ? ": " + esc(peor.k.por.join("; ")) : ""}</span>`);
     // desventaja clara: el rival de línea, o dos rivales, entre sus peores counters
-    const fuertes = enemigos.filter((e) => { const k = contraDe(id, e); return k && k.pos < 4; });
+    const fuertes = enemigos.filter((e) => { const k = contraDe(id, e, linDe[e] || l); return k && k.pos < 4; });
     if ((rival && fuertes.includes(rival)) || fuertes.length >= 2) { s -= 8; tags.push(["Counteado", "pierde"]); }
     else if (enemigos.length && !contra) { s += 1.5; tags.push(["Sin counters", "gana"]); }
+    // a ciegas (sin rival en tu línea): riesgo por sus counters de la línea que siguen libres, según cuánto se juegan
+    if (!rival) {
+      const us = usados(), pr = Object.fromEntries((META.tiers[l] || []).map((t) => [t[0], t[3]]));
+      const malos = ((c.contra || {})[l] || []).slice(0, 5).filter((e) => !us.has(e[0]) && (pr[e[0]] || 0) >= 1);
+      const riesgo = malos.reduce((t, e) => t + e[1] * Math.min(3, pr[e[0]] / 3), 0);
+      s -= riesgo * 1.5;
+      if (malos.length) r.push(`${riesgo >= 2 ? '<span class="pierde">A ciegas es arriesgado:</span> ' : "A ciegas, cuidado con "}${malos.slice(0, 3).map((e) => esc(nom(e[0]))).join(", ")}`);
+      if (riesgo >= 2) tags.push(["Counteable", "pierde"]);
+    }
     // 2) capacidad de cargar la partida
     const imp = fv(id, "impacto");
     s += (imp - 5) * (solo ? 1.3 : 0.8);
@@ -219,19 +233,6 @@
     return { pen: tot ? (mal / tot) * 4 : 0, peores };
   }
 
-  // ---------- simulador de duelos (motor propio: habilidades, objetos y runas de cada campeón, fase por fase) ----------
-  const SIM = () => window.RECO && window.RECO.matrizValida && window.RECO.matrizValida() ? window.RECO : null;
-  const simIds = (l) => { const R = SIM(); if (!R) return new Set(); R.setLinea(l); return new Set(R.ids(l)); };
-  function simContra(l, rival) { // {id: resultado del duelo simulado de id contra el rival}
-    const R = SIM(); if (!R || !rival) return {}; R.setLinea(l);
-    if (!R.ids(l).includes(rival)) return {};
-    const m = {}; for (const r of R.recomendar(rival)) m[r.a] = r; return m;
-  }
-  function simCiegas(l, us) { // a ciegas: media contra todos los de la línea y peso de sus peores duelos (sin los ya elegidos o baneados)
-    const R = SIM(); if (!R) return {}; R.setLinea(l);
-    const m = {}; for (const r of R.firstPick()) m[r.a] = r;
-    return m;
-  }
   const queDuelo = (l) => (l === "s" ? "el duelo de soportes" : l === "j" ? "el cruce de junglas" : l === "a" ? "el duelo de tiradores" : "la línea");
 
   function recomendar(l, n, modo) {
@@ -239,29 +240,12 @@
     const yo = D.ali[l], us = usados(), rival = rivalEn(l), eq = analizar(aliadosSin(l)), en = analizar(rivales());
     const frec = (leer("wr2-frec", { ali: {} }).ali || {})[l] || {};
     const solo = modo === "solo", mios = pool();
-    const sids = simIds(l), vs = simContra(l, rival), ciegas = simCiegas(l, us);
-    const conSim = (id) => (rival && Object.keys(vs).length ? vs[id] : ciegas[id]);
-    const cands = Object.keys(META.c).filter((id) => { const x = META.c[id].l[l]; return x && (x.pr >= 0.8 || (sids.has(id) && x.pr >= 0.2)) && (!us.has(id) || id === yo); });
+    // sin simulador: mandan las fichas (counters, impacto y lo que falta), tus partidas y tus campeones
+    const cands = Object.keys(META.c).filter((id) => { const x = META.c[id].l[l]; return x && x.pr >= 0.5 && (!FI || FI.c[id]) && (!us.has(id) || id === yo); });
     const lista = cands.map((id) => {
-      const x = META.c[id].l[l], p = perfil(id), r = [], tags = [], sm = conSim(id);
+      const x = META.c[id].l[l], p = perfil(id), r = [], tags = [], sm = null;
       let s = 0, d = null, sim = null;
-      if (sm && rival && Object.keys(vs).length) {
-        // el motor manda: duelo simulado nivel 1 → 3 objetos (más peso a la fase de línea)
-        sim = sm.puntos; s += ((sm.puntos - 50) * (solo ? 0.65 : 0.45) + sm.counter * 3) * (FI ? 0.3 : 1);
-        r.push(`<b class="${sm.puntos >= 50 ? "gana" : "pierde"}">Simulación: ${sm.puntos >= 55 ? "gana" : sm.puntos >= 45 ? "parejo en" : "pierde"} ${queDuelo(l)} contra ${esc(nom(rival))} (${sm.puntos}/100)</b>`);
-        r.push(`<b>${esc(sm.estilo.tipo)}:</b> ${esc(sm.estilo.texto)}${sm.estilo.avisos.length ? " " + sm.estilo.avisos.map(esc).join(" ") : ""}`);
-        if (sm.counter > 0) r.push(`Counter conocido de ${esc(nom(rival))} en esta línea`);
-        if (sm.counter < 0) r.push(`<span class="pierde">${esc(nom(rival))} es counter conocido suyo</span>`);
-      } else if (sm && !rival) {
-        sim = sm.nota; s += (sm.nota - 50) * (solo ? 0.6 : 0.45) * (FI ? 0.3 : 1);
-        const peores = sm.peores.filter((e) => !us.has(e)).slice(0, 3).map((e) => esc(nom(e)));
-        if (sm.peor5 < 38) { tags.push(["Counteable", "pierde"]); r.push(`<b class="pierde">A ciegas es arriesgado:</b> pierde claro contra ${peores.join(", ")}. Mejor elígelo cuando ya veas a tu rival`); }
-        else r.push(`Simulación a ciegas: gana ${sm.ganaA} de ${sids.size - 1} duelos de la línea${peores.length ? `; cuidado con ${peores.join(", ")}` : ""}`);
-      } else {
-        // campeón que el simulador no conoce todavía (sin habilidades cargadas): solo su fuerza general, con poco peso
-        s += (x.wr - 50) * 0.4;
-        r.push(`El simulador aún no tiene a ${esc(nom(id))}: se usa solo su fuerza general`);
-      }
+      if (!FI) s += (x.wr - 50) * 0.4;
       // fichas: counters contra todos los rivales, impacto y lo que le falta al equipo (manda sobre el simulador)
       const pf = porFichas(id, l, aliadosSin(l), rivales(), rival, solo);
       if (pf) { s += pf.s; r.unshift(...pf.r.slice(0, 4)); tags.push(...pf.tags); }
@@ -314,7 +298,7 @@
       // tus resultados con él en esta línea pesan más que cualquier estadística general
       const pe = personal(id, l);
       if (pe.n) { s += (pe.wr - 50) * 0.2 * Math.min(1, pe.n / 3); tags.unshift([`Tú ${pe.g}-${pe.p}`, pe.g >= pe.p ? "gana" : "pierde"]); r.unshift(`Tus partidas con ${esc(nom(id))} en ${LN[l]}: ${pe.g} ganadas, ${pe.p} perdidas`); }
-      return { id, s, r, x, d, tags, p, sim, sm, sc: ciegas[id], pf };
+      return { id, s, r, x, d, tags, p, sim, sm, sc: null, pf };
     }).sort((a, b) => b.s - a.s);
     // en solo queue, entre los 3 primeros siempre va uno que cargue partidas (mucho daño), si está cerca
     if ((modo || MODO) === "solo" && l !== "s" && lista.length > 3) {

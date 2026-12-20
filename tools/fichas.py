@@ -425,7 +425,18 @@ def lineal(v, a, b):
     return max(1, min(10, 1 + 9 * (v - a) / (b - a)))
 
 
-def counters(x, V, out, INM):
+LINEAS = "bjmas"
+
+
+def lineasDe(i):
+    """Líneas donde se juega: las de la wiki más las que tienen al menos 0,5% de partidas en SeeMeta."""
+    s = set(C[i].get("l") or "")
+    for l, d in ((META["c"].get(i) or {}).get("l") or {}).items():
+        if d.get("pr", 0) >= 0.5: s.add(l)
+    return s
+
+
+def counters(x, V, out, INM, lin=None):
     """Candidatos que le hacen counter a x. Cada factor vale 0-1 y trae su motivo en texto.
     Lógica (la de Rammus): llegarle sin que él te llegue, pegarle donde no aguanta, no darle lo que castiga,
     frenar o esquivar su control, y tener con qué matarlo sin quedar vendido tras el combo.
@@ -434,11 +445,12 @@ def counters(x, V, out, INM):
     n = lambda v: max(0, min(1, (v - 1) / 9))
     w = lambda v: n(v) ** 1.5  # cuánto pesa una debilidad: poco si es baja, mucho si es alta
     real = {}
-    for lin, d in ((META["c"].get(x) or {}).get("l") or {}).items():
-        for c, wr, _ in d.get("dif", []): real[c] = (wr, lin)
+    for l, d in ((META["c"].get(x) or {}).get("l") or {}).items():
+        if lin and l != lin: continue  # en una línea, solo las partidas reales de esa línea
+        for c, wr, _ in d.get("dif", []): real[c] = (wr, l)
     res = []
     for y in V:
-        if y == x: continue
+        if y == x or (lin and lin not in LIN_DE[y]): continue
         Y, ry = V[y], out[y]["rep"]
         f = []
         mag, fis, ver = ry[1] / 100, ry[0] / 100, ry[2] / 100
@@ -625,15 +637,26 @@ def main():
     # ---------- counters: lo fuerte de Y contra lo débil de X, sin que Y quede vendido ----------
     V = {i: dict(zip([m[0] for m in MEDIDAS], out[i]["v"])) for i in IDS}
     INM = {i: inm[i] for i in IDS}
-    todos = {i: counters(i, V, out, INM) for i in IDS}
-    # lo que vale un counter es lo específico: a cada candidato se le resta parte de su media contra todos,
-    # si no, los campeones fuertes en general (Caitlyn, Kennen) saldrían de counter de medio juego
-    media = {y: sum(sc for i in IDS for yy, sc, _ in todos[i] if yy == y) / len(IDS) for y in IDS}
-    for i in IDS:
-        lst = sorted(((y, sc - 0.75 * media[y], por) for y, sc, por in todos[i]), key=lambda t: -t[1])
-        # los 15 que más le hacen counter (con motivos los 5 primeros): el draft suma contra todos los rivales
-        out[i]["contra"] = [[y, round(sc, 2), por] if k < 5 else [y, round(sc, 2)] for k, (y, sc, por) in enumerate([t for t in lst if t[1] > 0][:15])]
-    doc = {"medidas": [{"id": a, "n": b, "g": c, "d": d} for a, b, c, d in MEDIDAS], "grupos": GRUPOS, "c": out}
+    # counters por línea: en cada línea, entre los que la juegan. Lo que vale es lo específico: a cada candidato
+    # se le resta parte de su media en esa línea (si no, los fuertes en general salen de counter de todos)
+    global LIN_DE
+    LIN_DE = {i: lineasDe(i) for i in IDS}
+    MOT = []
+    def mot(t):
+        if t.startswith("en partidas reales"): return "r" + "".join(ch for ch in t.split("(")[1] if ch.isdigit())
+        if t not in MOT: MOT.append(t)
+        return MOT.index(t)
+    for i in IDS: out[i]["contra"] = {}
+    for l in LINEAS:
+        todos = {i: counters(i, V, out, INM, l) for i in IDS}
+        jug = [i for i in IDS if l in LIN_DE[i]]
+        media = {y: sum(sc for i in IDS for yy, sc, _ in todos[i] if yy == y) / len(IDS) for y in jug}
+        for i in IDS:
+            lst = sorted(((y, sc - 0.75 * media[y], por) for y, sc, por in todos[i]), key=lambda t: -t[1])
+            lst = [t for t in lst if t[1] > 0][:10]
+            out[i]["contra"][l] = [[y, round(sc, 2), [mot(m) for m in por[:3]]] if k < 5 else [y, round(sc, 2)] for k, (y, sc, por) in enumerate(lst)]
+    for i in IDS: out[i]["lineas"] = "".join(l for l in LINEAS if l in LIN_DE[i])
+    doc = {"motivos": MOT, "medidas": [{"id": a, "n": b, "g": c, "d": d} for a, b, c, d in MEDIDAS], "grupos": GRUPOS, "c": out}
     txt = ("// Generado por tools/fichas.py: ficha de cada campeón, medidas del 1 al 10 (10 = el mejor del juego).\n"
            "// rep = reparto del daño [% físico, % mágico, % verdadero]. rev = ficha revisada a mano.\n"
            "window.FICHAS = " + json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + ";\n")
