@@ -1386,41 +1386,125 @@
       nd.riv[k] = id; nuevos++;
     }
     nd.bans = (nd.bans || []).filter((id) => !puestos().has(id));
-    nd.cap = Object.assign({ roles: {}, aliK: {}, yoK: -1 }, misma ? D.cap : {}, { t: Date.now() });
+    nd.cap = Object.assign({ roles: {}, aliK: {}, yoK: -1 }, misma ? D.cap : {}, { t: Date.now(), prepT: Date.now() });
     const n = { b: nd.bans.length, a: Object.keys(nd.ali).filter((l) => nd.ali[l]).length, r: nd.riv.filter(Boolean).length, nuevos: a.length + rv.length, tapados: 0, prep: nuevos };
     return { nd, n, yo: a.length + rv.length >= 3, misma };
   }
-  function aplicarLectura(r) {
+  // nombres de jugador leídos: el lector se equivoca en 1-3 letras o corta el principio ("MOONLORD", "MCX)NLORD", "NLORD")
+  const normJ = (t) => sinAc(String(t || "")).replace(/[^a-z0-9]/g, "");
+  function simJ(a, b) {
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    if (Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a))) return 0.8;
+    return 1 - lev(a, b) / Math.max(a.length, b.length);
+  }
+  const mejorDe = (o, min) => { let m = null, v = min; for (const k in o || {}) if (o[k] >= v) { v = o[k]; m = k; } return m; };
+  // un texto que no es un nombre de jugador (avisos del juego como "Tasa de victorias de 8…")
+  const pareceJugador = (t) => { t = String(t || "").trim(); return t.length >= 3 && t.length <= 20 && (t.match(/\s/g) || []).length <= 1 && !/\.\.\.|…|victoria|tasa|jugador/i.test(t); };
+  function aplicarLectura(r, vivo) {
     if (r.prep) return aplicarPrep(r);
-    const campeon = (x) => (x.textos || []).map((t) => porNombre(t)).find(Boolean) || x.id || null;
+    const prev = D.cap || { t: 0, roles: {}, aliK: {}, yoK: -1 }, antes = usados();
+    // después de elegir viene la preparación: en vivo, una imagen sin el título de la selección no se toma como selección
+    // (si el título de la preparación se leyó mal, sus círculos de skins se confundían con otros campeones)
+    if (vivo && r.fase !== "eleccion" && prev.prepT && Date.now() - prev.prepT < 180e3) {
+      const nd = JSON.parse(JSON.stringify(D));
+      return { nd, n: { b: nd.bans.length, a: Object.keys(nd.ali).length, r: nd.riv.filter(Boolean).length, nuevos: 0, tapados: 0 }, yo: false, misma: true };
+    }
+    // campeón de la fila: por su nombre escrito (seguro) o por la imagen
+    const campeon = (x) => { const t = (x.textos || []).map((t) => porNombre(t)).find(Boolean); return t ? [t, true] : [x.id || null, false]; };
     const mano = Object.assign({}, D.mano || {}), quitados = new Set(D.quitados || []);
     // casilla vacía: el juego escribe la línea ("CARRIL CENTRAL") hasta que eliges; al elegir la cambia por el nombre del campeón
     // si en la fila hay un texto que no es la línea, el juego ya puso el nombre del campeón (aunque se lea mal por el emblema)
     const conNombre = (x) => (x.textos || []).some((t) => !WR_CAPTURA.rolDe(t) && limpio(t).length >= 3);
     const vacia = (x) => !(x.textos || []).map((t) => porNombre(t)).some(Boolean) && (!!x.vacio || (!!x.rolTexto && !conNombre(x) && (!x.id || x.s < 0.85)));
-    const filas = r.ali.map((x, k) => { const v = vacia(x); let id = v ? null : campeon(x); if (quitados.has(id)) id = null; return { k, id, rol: x.rol, tapado: x.tapado, vacia: v }; });
+    const filas = r.ali.map((x, k) => { const v = vacia(x); let [id, txt] = v ? [null, false] : campeon(x); if (quitados.has(id)) id = null; return { k, id, txt, rol: x.rol, tapado: x.tapado, vacia: v }; });
     const rivs = r.riv.map(campeon), bans = [...r.bansA, ...r.bansR].map((x) => x.id).filter(Boolean);
-    const vistos = [...filas.map((f) => f.id), ...rivs, ...bans].filter(Boolean);
-    const prev = D.cap || { t: 0, roles: {}, aliK: {}, yoK: -1 }, antes = usados();
+    const vistos = [...filas.map((f) => f.id), ...rivs.map((x) => x[0]), ...bans].filter(Boolean);
     // ¿es la misma partida? lo más seguro son los nombres de tus compañeros (debajo de cada campeón): si se leen
     // al menos 2 y ninguno coincide con los de antes, es otra selección (por ejemplo, alguien abandonó y se armó otra)
-    const normJ = (t) => sinAc(String(t || "")).replace(/[^a-z0-9]/g, "");
     const propios = new Set(leer("wr2-yo-nombres", []));
-    if (r.yo >= 0 && r.jugadores && normJ(r.jugadores[r.yo]).length >= 3) {
-      propios.add(normJ(r.jugadores[r.yo]));
+    const jugT = (r.jugadores || []).map((t) => (pareceJugador(t) ? t : null));
+    const nomF = jugT.map(normJ);
+    const conNombres0 = vivo !== undefined && nomF.filter((x) => x.length >= 3).length >= 3;
+    if (vivo === undefined && r.yo >= 0 && normJ(jugT[r.yo]).length >= 3) { // una captura suelta: la fila dorada es lo único que hay
+      propios.add(normJ(jugT[r.yo]));
       try { localStorage.setItem("wr2-yo-nombres", JSON.stringify([...propios].slice(-5))); } catch (e) {}
     }
-    const jug = (r.jugadores || []).map((t, k) => (k === r.yo ? "" : normJ(t))).filter((x) => x.length >= 3 && !propios.has(x));
+    const jug = nomF.filter((x, k) => k !== r.yo && x.length >= 3 && !propios.has(x));
     const igualJ = (a, b) => a === b || (a.length >= 5 && Math.abs(a.length - b.length) <= 1 && lev(a, b) <= 1);
-    const prevJ = prev.jug || [], comunes = jug.filter((j) => prevJ.some((q) => igualJ(q, j))).length;
-    const misma = jug.length >= 2 && prevJ.length >= 2 ? comunes >= 1 : vistos.some((id) => antes.has(id)) || Date.now() - prev.t < 8 * 60e3;
+    const prevJ = [...(prev.jug || []), ...(prev.pj || []).map((p) => p.n)];
+    const comunes = jug.filter((j) => prevJ.some((q) => igualJ(q, j) || simJ(q, j) >= 0.75)).length;
+    let misma = jug.length >= 2 && prevJ.length >= 2 ? comunes >= 1 : vistos.some((id) => antes.has(id)) || Date.now() - prev.t < 8 * 60e3;
+    // en vivo, una sola imagen que parece de otra partida (nombres mal leídos) no borra el draft: tiene que repetirse
+    if (vivo && !misma && !prev.otra && Date.now() - prev.t < 60e3) {
+      const nd = JSON.parse(JSON.stringify(D)); nd.cap = Object.assign({}, prev, { otra: true });
+      return { nd, n: { b: nd.bans.length, a: Object.keys(nd.ali).length, r: nd.riv.filter(Boolean).length, nuevos: 0, tapados: 0 }, yo: false, misma: true };
+    }
+    // con pocos nombres legibles en esta imagen se sigue por jugador igual (las filas se reconocen por su campeón)
+    const conNombres = conNombres0 || (vivo !== undefined && misma && !!(prev.pj && prev.pj.length));
     const nd = nuevoDraft(); nd.linea = D.linea;
     if (misma) nd.rivL = D.rivL.slice();
-    const roles = Object.assign({}, misma ? prev.roles : {});
-    // la línea vista en ESTA captura manda: si otra fila tenía esa línea de antes (cambiaron de posición), la pierde
-    filas.forEach((f) => { if (!f.rol) return; for (const k2 in roles) if (+k2 !== f.k && roles[k2] === f.rol && !filas[k2].rol) delete roles[k2]; roles[f.k] = f.rol; });
-    filas.forEach((f) => { if (!f.id && !f.vacia && misma && prev.aliK[f.k] && !quitados.has(prev.aliK[f.k])) f.id = prev.aliK[f.k]; });
-    const yoK = r.yo >= 0 ? r.yo : misma && prev.yoK >= 0 ? prev.yoK : -1;
+    let roles = {}, yoK = -1, yoL = null, pj = null;
+    const ausentes = new Set(); // campeones de jugadores que esta vez no se vieron (tapados o con el nombre ilegible)
+    if (conNombres) {
+      // tu equipo se sigue por NOMBRE de jugador: durante la selección las filas cambian de orden, los nombres no.
+      // Cada jugador junta lo que se le ha visto (línea, campeón, fila dorada) y vale lo que viene mostrando, no una sola imagen
+      pj = (misma && prev.pj ? prev.pj : []).map((p) => ({ n: p.n, r: Object.assign({}, p.r), c: Object.assign({}, p.c), yo: p.yo || 0, v: p.v || 0 }));
+      const pDe = {}, ocupado = new Set(), pares = [];
+      nomF.forEach((n, k) => { if (n.length >= 3) pj.forEach((p, i) => { const s = simJ(n, p.n); if (s >= 0.6) pares.push([s, k, i]); }); });
+      pares.sort((a, b) => b[0] - a[0]);
+      for (const [, k, i] of pares) if (pDe[k] == null && !ocupado.has(i)) { pDe[k] = i; ocupado.add(i); }
+      // fila con el nombre ilegible: se reconoce por el campeón que ya tenía su jugador
+      filas.forEach((f) => { if (pDe[f.k] != null || !f.id) return; const i = pj.findIndex((p, j) => !ocupado.has(j) && mejorDe(p.c, 1.5) === f.id); if (i >= 0) { pDe[f.k] = i; ocupado.add(i); } });
+      nomF.forEach((n, k) => {
+        if (pDe[k] != null || n.length < 3) return;
+        if (pj.length >= 5) { // ya están los 5: un nombre nuevo solo reemplaza a uno que casi no se ha visto (lectura mala)
+          const j = pj.findIndex((p, j) => !ocupado.has(j) && p.v <= 2);
+          if (j < 0) return;
+          pj[j] = { n, r: {}, c: {}, yo: 0, v: 0 }; pDe[k] = j; ocupado.add(j); return;
+        }
+        pj.push({ n, r: {}, c: {}, yo: 0, v: 0 }); pDe[k] = pj.length - 1; ocupado.add(pj.length - 1);
+      });
+      for (const f of filas) {
+        const p = pj[pDe[f.k]]; if (!p) continue;
+        p.v++;
+        if (f.rol) { for (const l in p.r) p.r[l] *= 0.7; p.r[f.rol] = (p.r[f.rol] || 0) + 1; }
+        if (f.id) { for (const c in p.c) p.c[c] *= 0.6; p.c[f.id] = (p.c[f.id] || 0) + (vivo && !f.txt ? 1 : 2); }
+        else if (f.vacia) for (const c in p.c) p.c[c] *= vivo ? 0.75 : 0.4; // un elegido no vuelve a vacío por una imagen
+        if (r.yo === f.k) p.yo++;
+      }
+      pj.forEach((p, i) => { if (!ocupado.has(i)) { const c = mejorDe(p.c, 1.5); if (c && !quitados.has(c)) ausentes.add(c); } });
+      // en vivo un campeón cuenta cuando se ve en dos imágenes (o con su nombre escrito): una imagen mala no cambia nada
+      for (const f of filas) {
+        const p = pj[pDe[f.k]];
+        if (!p) { if (vivo && !f.txt) f.id = null; continue; }
+        f.id = mejorDe(p.c, 1.5); if (quitados.has(f.id)) f.id = null;
+        f.rolJ = mejorDe(p.r, 0.9);
+      }
+      // dos jugadores con la misma línea (se la cambiaron): se la queda el que más la ha mostrado últimamente
+      const porL = {};
+      filas.forEach((f) => { if (!f.rolJ) return; const s = pj[pDe[f.k]].r[f.rolJ]; if (!porL[f.rolJ] || s > porL[f.rolJ][1]) porL[f.rolJ] = [f.k, s]; });
+      for (const l in porL) roles[porL[l][0]] = l;
+      // tú: el jugador con más imágenes con el texto dorado (y tu nombre de otras partidas ayuda)
+      const propio = (n) => [...propios].some((q) => simJ(q, n) >= 0.8);
+      let yoI = -1, yv = 0.5;
+      pj.forEach((p, i) => { const v = p.yo + (propio(p.n) ? 2 : 0); if (v > yv) { yv = v; yoI = i; } });
+      if (yoI >= 0) {
+        for (const k in pDe) if (pDe[k] === yoI) yoK = +k;
+        yoL = mejorDe(pj[yoI].r, 0.9);
+        const otros = pj.filter((p, i) => i !== yoI).map((p) => p.yo);
+        if (pj[yoI].yo >= 3 && pj[yoI].yo >= 2 + Math.max(0, ...otros) && !propios.has(pj[yoI].n)) { // seguro: se recuerda tu nombre
+          propios.add(pj[yoI].n);
+          try { localStorage.setItem("wr2-yo-nombres", JSON.stringify([...propios].slice(-5))); } catch (e) {}
+        }
+      }
+    } else {
+      roles = Object.assign({}, misma ? prev.roles : {});
+      // la línea vista en ESTA captura manda: si otra fila tenía esa línea de antes (cambiaron de posición), la pierde
+      filas.forEach((f) => { if (!f.rol) return; for (const k2 in roles) if (+k2 !== f.k && roles[k2] === f.rol && !filas[k2].rol) delete roles[k2]; roles[f.k] = f.rol; });
+      filas.forEach((f) => { if (!f.id && !f.vacia && misma && prev.aliK[f.k] && !quitados.has(prev.aliK[f.k])) f.id = prev.aliK[f.k]; });
+      yoK = r.yo >= 0 ? r.yo : misma && prev.yoK >= 0 ? prev.yoK : -1;
+    }
     // lo que pusiste a mano en una línea también fija la línea de su fila (y se recuerda para las siguientes capturas)
     if (misma) for (const l in mano) {
       if (!mano[l] || D.ali[l] !== mano[l]) continue;
@@ -1430,6 +1514,7 @@
       roles[f.k] = l;
     }
     const fijas = Object.assign({}, roles);
+    if (yoK < 0 && yoL && !Object.values(fijas).includes(yoL)) nd.linea = yoL; // tu fila no se vio esta vez, pero se sabe tu línea
     if (yoK >= 0) {
       if (fijas[yoK]) nd.linea = fijas[yoK];
       else if (!Object.values(fijas).includes(nd.linea)) fijas[yoK] = nd.linea; // ya elegiste: sigues en tu línea
@@ -1449,23 +1534,42 @@
     const puestos = new Set(), aliK = {};
     if (misma) for (const l in mano) if (mano[l] && D.ali[l] === mano[l]) { nd.ali[l] = mano[l]; puestos.add(mano[l]); } else delete mano[l];
     filas.forEach((f) => { if (f.id && fijas[f.k] && !nd.ali[fijas[f.k]] && !puestos.has(f.id)) { nd.ali[fijas[f.k]] = f.id; aliK[f.k] = f.id; puestos.add(f.id); } });
-    if (misma) for (const l of LIN) { const id = D.ali[l]; if (id && !nd.ali[l] && !puestos.has(id)) { nd.ali[l] = id; puestos.add(id); } } // lo que corregiste a mano
-    nd.riv = rivs.map((id, k) => { id = id || (misma ? D.riv[k] : null); if (!id || puestos.has(id)) return null; puestos.add(id); return id; });
-    nd.bans = [...new Set([...bans, ...(misma ? D.bans : [])])].filter((id) => !puestos.has(id));
+    // lo que no se vio esta vez se conserva (si se sigue por nombre, solo lo de jugadores que no se vieron)
+    if (misma) for (const l of LIN) { const id = D.ali[l]; if (id && !nd.ali[l] && !puestos.has(id) && (!conNombres || ausentes.has(id))) { nd.ali[l] = id; puestos.add(id); } }
+    // rivales y bans: en vivo, uno nuevo cuenta cuando se ve en dos imágenes seguidas (o con su nombre escrito)
+    const rvAnt = (misma && prev.rv) || [], blAnt = new Set((misma && prev.bl) || []);
+    nd.riv = rivs.map(([id, txt], k) => {
+      const ant = misma ? D.riv[k] : null;
+      if (vivo && id && id !== ant && !txt && rvAnt[k] !== id) id = ant;
+      id = id || ant;
+      if (!id || puestos.has(id)) return null; puestos.add(id); return id;
+    });
+    const bansOk = bans.filter((id) => !vivo || blAnt.has(id) || (misma && D.bans.includes(id)));
+    nd.bans = [...new Set([...bansOk, ...(misma ? D.bans : [])])].filter((id) => !puestos.has(id));
     const asigN = {}; for (const l of LIN) if (nd.ali[l]) asigN[nd.ali[l]] = l;
-    nd.cap = { t: Date.now(), roles, aliK, yoK, asig: asigN, jug: [...new Set([...(misma ? prevJ : []), ...jug])].slice(-8) };
+    nd.cap = { t: Date.now(), roles, aliK, yoK, asig: asigN, jug: [...new Set([...(misma ? prev.jug || [] : []), ...jug])].slice(-8), rv: rivs.map((x) => x[0]), bl: bans };
+    if (misma && prev.prepT) nd.cap.prepT = prev.prepT;
+    if (pj) nd.cap.pj = pj;
     if (misma) { nd.mano = mano; nd.quitados = [...quitados]; }
     nd.banDudas = [...r.bansA, ...r.bansR].filter((x) => !x.id && x.recorte).map((x) => x.recorte).slice(0, Math.max(0, 10 - nd.bans.length));
     const n = { b: nd.bans.length, a: Object.keys(nd.ali).length, r: nd.riv.filter(Boolean).length, nuevos: vistos.length, tapados: filas.filter((f) => f.tapado).length + r.riv.filter((x) => x.tapado).length };
-    return { nd, n, yo: r.yo >= 0, misma };
+    return { nd, n, yo: r.yo >= 0 || yoK >= 0, misma };
   }
   // banco de pruebas (solo en la PC de desarrollo): lee una captura con un draft vacío y devuelve lo leído
   if (location.hostname === "localhost") window.WR_PRUEBA = {
     async leer(im, lineas, tapa) {
       const res = await window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: lineas || [], tapa: tapa || [], nombre: porNombre, aprender: false });
       const antes = D; D = nuevoDraft(); D.cap = { t: 0, roles: {}, aliK: {}, yoK: -1 };
-      try { const { nd } = aplicarLectura(res); return { res, nd }; } finally { D = antes; }
-    }, porNombre, nombres: () => Object.fromEntries(NOMLIMPIO.flatMap(([id, ns]) => ns.map((n) => [n, id]))),
+      try { const { nd } = aplicarLectura(res, false); return { res, nd }; } finally { D = antes; }
+    },
+    // como la lectura en vivo: cada cuadro se aplica sobre el draft que dejó el anterior
+    reiniciar() { D = nuevoDraft(); D.cap = { t: 0, roles: {}, aliK: {}, yoK: -1 }; P = { yo: null, rv: null }; },
+    async vivo(im, lineas, tapa) {
+      const res = await window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: lineas || [], tapa: tapa || [], nombre: porNombre, vivo: true });
+      const { nd } = aplicarLectura(res, true); D = nd;
+      return { res, ali: Object.assign({}, D.ali), linea: D.linea, riv: D.riv.slice(), rivL: lineasRivales(), bans: D.bans.slice() };
+    },
+    porNombre, nombres: () => Object.fromEntries(NOMLIMPIO.flatMap(([id, ns]) => ns.map((n) => [n, id]))),
   };
   // lectura en vivo del draft (la APK graba la pantalla solo durante la selección y manda una imagen cada pocos segundos)
   let vivoOcupado = false, vivoAvisado = false;
@@ -1481,7 +1585,7 @@
     im.onload = () => {
       window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: r.lineas || [], tapa: r.tapa || [], nombre: porNombre }).then((res) => {
         recargar(); // la app y la burbuja comparten el draft
-        const { nd, n, yo, misma } = aplicarLectura(res);
+        const { nd, n, yo, misma } = aplicarLectura(res, false);
         // una captura que no es del draft (en partida, el chat…) no toca nada
         if (!yo && n.nuevos < (auto ? 3 : 1)) return fin(auto ? "" : "No reconocí el draft en tu última captura. Tómala en la selección de campeones, con los bans y las casillas a la vista.", 5500);
         pendiente(D); const l = D.linea; D = nd; P = { yo: null, rv: null }; guardar(); todo();
@@ -1501,7 +1605,7 @@
       window.WR_CAPTURA.analizar(im, { ids: IDS, url: (id) => "icons/campeones/" + id + ".jpg", lineas: r.lineas || [], tapa: r.tapa || [], nombre: porNombre, vivo: true }).then((res) => {
         vivoOcupado = false;
         recargar();
-        const { nd, misma } = aplicarLectura(res);
+        const { nd, misma } = aplicarLectura(res, true);
         // la APK ya comprobó que es la selección: cualquier cosa leída cuenta (y un draft de otra partida se limpia)
         const cambio = firmaDraft(nd) !== firmaDraft(D) || !misma;
         if (!cambio) { D.cap = nd.cap; guardar(); return; } // nada nuevo: solo se recuerda la lectura

@@ -255,7 +255,11 @@
     return { ali, riv, jug };
   }
   // fase de preparación (después de elegir): arriba están los 10 campeones elegidos en lugar de los bans
-  const esPreparacion = (lineas) => (lineas || []).some((l) => l.y + l.h / 2 < 0.12 && /PREPARACI/i.test(l.t));
+  // el título se lee a veces con letras cambiadas ("FA5F, DEPREPAPACION", "PREPA RACIÓN"): se compara sin espacios ni signos
+  const titulo = (t) => String(t || "").toUpperCase().replace(/5/g, "S").replace(/0/g, "O").replace(/[^A-ZÁÉÍÓÚÑ]/g, "");
+  const esPreparacion = (lineas) => (lineas || []).some((l) => l.y + l.h / 2 < 0.12 && /PREP|PARAC|ARACI/.test(titulo(l.t)));
+  // ¿el título dice que es la selección? ("¡ELIGE A TU CAMPEÓN!", "TU EQUIPO ESTÁ SELECCIONANDO", "BLOQUEOS DE ALIADOS"…)
+  const esEleccion = (lineas) => (lineas || []).some((l) => l.y + l.h / 2 < 0.12 && /ELIGE|CAMPE|SELECCION|BLOQUEO|BANEO|OPONENTE/.test(titulo(l.t)));
 
   const UMBRAL = 0.65; // parecido mínimo para aceptar un campeón por la imagen
   async function analizar(img, opc) {
@@ -332,7 +336,7 @@
         return r;
       }),
       riv: L.riv.map((p, k) => { if (!k) tm.ali = Date.now() - t0; const r = leer(p, "r" + k); r.textos = t.riv[k]; return r; }),
-      yo: -1, conTexto: !!(opc.lineas && opc.lineas.length), aprendidos: nuevos, jugadores: t.jug,
+      yo: -1, conTexto: !!(opc.lineas && opc.lineas.length), aprendidos: nuevos, jugadores: t.jug, fase: esEleccion(opc.lineas) ? "eleccion" : null,
     };
     // retratos con su nombre escrito al lado: se aprenden (una vez por campeón) para reconocerlos luego sin texto
     if (opc.nombre && opc.aprender !== false) {
