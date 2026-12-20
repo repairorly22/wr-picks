@@ -187,10 +187,14 @@ def comp(c, st, r, T, acc):
     return d
 
 
-def danoHab(a, st, r, T, acc):
+def danoHab(a, st, r, T, acc, ventana=None):
+    """Daño de una habilidad. ventana (s): solo lo que alcanza a pegar en ese tiempo (canales y auras)."""
     if not r or not isinstance(a, dict): return 0
     L = st["L"]
     n = val((a.get("ticks") or {}).get("n", 1), r, L) or 1
+    if ventana and a.get("ticks"):
+        cada = val((a.get("ticks") or {}).get("cada", 0), r, L) or 0
+        if cada: n = min(n, max(1, ventana / cada))
     rep = val(a.get("veces", 1), r, L) or 1
     esc = a.get("escala")
     mult = n * (sum(esc) / len(esc) * rep if esc else rep) if rep else n
@@ -200,7 +204,7 @@ def danoHab(a, st, r, T, acc):
     if a.get("aa"): tot += sum(comp(c, st, r, T, acc) for c in a["aa"].get("d", []))
     for b in (a.get("buff"), a.get("buff2")):  # auras que dañan mientras dura el efecto (R de Swain)
         if isinstance(b, dict) and isinstance(b.get("aura"), dict):
-            veces = val(b.get("dur", 1), r, L) / max(0.25, b["aura"].get("cada", 1))
+            veces = min(val(b.get("dur", 1), r, L), ventana or 1e9) / max(0.25, b["aura"].get("cada", 1))
             tot += veces * sum(comp(c, st, r, T, acc) for c in b["aura"].get("d", []))
     return tot
 
@@ -232,17 +236,25 @@ def analizar(i, L, nObj, T):
     h, st = H[i], estado(i, L, nObj)
     acc, accB = {}, {}
     hab, cds, poke = {}, {}, 0
+    raf2, dps1 = {}, {}
     for k in "QWER":
         a = h.get(k)
         if not a: continue
         r = st["r"][k]
         if not r: continue
         sub = {}
-        d = danoHab(a, st, r, T, sub)
-        if (i, k) in RASTRO:  # daño que deja en el suelo: el rival solo lo pisa una parte del tiempo
-            d *= RASTRO[(i, k)]; sub = {t: v * RASTRO[(i, k)] for t, v in sub.items()}
-        hab[k] = (d, sub)
         cd = max(1, val(a.get("cd", 10), r, L))
+        d = danoHab(a, st, r, T, sub, ventana=6)  # en una pelea de 6 s
+        d2s = danoHab(a, st, r, T, {}, ventana=2)  # lo que llega de golpe
+        dcd = danoHab(a, st, r, T, {}, ventana=cd)  # por uso, para el daño sostenido
+        if (i, k) in RASTRO:  # daño que deja en el suelo: el rival solo lo pisa una parte del tiempo
+            f_ = RASTRO[(i, k)]; d *= f_; d2s *= f_; dcd *= f_; sub = {t: v * f_ for t, v in sub.items()}
+        if a.get("sombraMult") and isinstance(h.get("W"), dict) and st["r"].get("W"):  # golpea también desde su sombra
+            m_ = 1 + (a["sombraMult"] - 1) * 0.6
+            d *= m_; d2s *= m_; dcd *= m_; sub = {t: v * m_ for t, v in sub.items()}
+        hab[k] = (d, sub)
+        raf2[k] = (d2s, {t: v * d2s / max(1e-9, d) for t, v in sub.items()} if d else {})
+        dps1[k] = dcd / cd
         cds[k] = cd
         if d and (a.get("rango", 0) >= 650) and not a.get("dash") and k != "R":
             poke += d / cd * min(1, (a["rango"] - 550) / 450)
@@ -278,8 +290,14 @@ def analizar(i, L, nObj, T):
     if esp == "darius":  # Hemorragia a 5 acumulaciones + Poder noxiano (daño de ataque extra) la mitad del tiempo
         v = 5 * (3.6 + (9.2 - 3.6) * (L - 1) / 14 + 0.08 * st["bad"]) * mf + 0.5 * MIGHT[L - 1] * st["as"] * mf
         pas += v; accB["f"] = accB.get("f", 0) + v
-    dpsH = sum(d / cds[k] for k, (d, _) in hab.items())
-    rafaga = sum(d for d, _ in hab.values()) + 2 * aa1
+    dpsH = sum(dps1.values())
+    rafaga = sum(d for d, _ in raf2.values()) + 2 * aa1
+    # marca que devuelve parte del daño (R de Zed): AD extra más un % de lo que le pegó
+    for k in "QWER":
+        b2 = (h.get(k) or {}).get("buff2") if st["r"].get(k) else None
+        if isinstance(b2, dict) and b2.get("eco"):
+            r_ = st["r"][k]; ext = val(b2.get("ecoAd", 0), r_, L) * st["ad"] * mf + val(b2["eco"], r_, L) * rafaga
+            rafaga += ext; raf2[k] = (raf2.get(k, (0, {}))[0] + ext, {"f": ext})
     ventana = 0
     for k, (d, sub) in hab.items():
         veces = 1 + (1 if cds[k] <= 6 else 0)
@@ -289,7 +307,7 @@ def analizar(i, L, nObj, T):
     ventana += (dpsB + pas) * tAA
     for t, v in accB.items(): acc[t] = acc.get(t, 0) + v * st["as"] * tAA
     return dict(st=st, total=ventana, rafaga=rafaga, dps=dpsH + dpsB + pas, dpsB=dpsB, poke=poke, acc=acc,
-                ls=ls, hab=hab, cds=cds)
+                ls=ls, hab=hab, cds=cds, raf2=raf2, aa1=aa1)
 
 
 def aguante(i, L, nObj):
@@ -452,6 +470,25 @@ def lineasDe(i):
 
 
 DEBUG, DEBUG_Y = False, set()
+EX = {}  # por campeón: ráfaga a nivel 5 por tipo (sin mitigar), vida y resistencias a nivel 5, habilidad clave y su enfriamiento
+FASES = (("temprana", "al inicio"), ("medio", "en el medio juego"), ("tardia", "al final"))
+
+
+def habClave(i):
+    """La habilidad de la que depende para entrar o salir (desplazamiento o control duro) y su enfriamiento a rango 1."""
+    h, mejor = H[i], None
+    for k in "QWE":
+        a = h.get(k)
+        if not isinstance(a, dict): continue
+        mov = a.get("dash") or a.get("blink") or a.get("salto")
+        cc = any(isinstance(c, dict) and HARD.get(c.get("t"), 0) >= 0.7 for c in (a.get("cc"), a.get("cc2")))
+        if not (mov or cc): continue
+        cd = val(a.get("cd", 0), 1, 5) or 0
+        if cd and (not mejor or cd > mejor[1]): mejor = (k, cd)
+    if not mejor: return None
+    nm = {"Q": "1", "W": "2", "E": "3"}[mejor[0]]
+    hb = next((x for x in (META["c"].get(i) or {}).get("hab") or [] if str(x.get("k")) == nm), None)
+    return (mejor[0], mejor[1], hb["n"] if hb else mejor[0])
 # Counters generales conocidos (dato del usuario, jugador de top): le ganan la línea a la mayoría.
 # Sus medidas los infravaloran (la rabia de Gnar, la R y la parada de Fiora, el aturdimiento de 3 marcas de Kennen).
 GENERALES = {"b": {"fiora", "gnar", "kennen", "malphite"}, "m": {"galio", "malphite"}}
@@ -519,6 +556,27 @@ def counters(x, V, out, INM, lin=None):
         if my["rf"]: f.append((1.0, t3(my["rf"]) * n(1 + 9 * rx[0] / 100) * (0.6 + 0.4 * w(X["basicos"])), "su kit aguanta su daño físico"))
         if my["nm"]: f.append((0.6, t3(my["nm"]) * w(X["rafaga"]), "no muere aunque le acierte todo el combo"))
         if my["iv"]: f.append((0.5, t3(my["iv"]) * (1 - n(X["escape"])) * (1 - n(X["area"])), "lo embosca invisible"))
+        # ---- ejes de precisión (números del kit, no puntuaciones) ----
+        ex, ey = EX.get(x), EX.get(y)
+        if ex and ey and lin in ("b", "m", "a", "s", "j"):
+            # a) amenaza de muerte a nivel 5: cuánto de su vida real le quita su combo (con su armadura y resistencia mágica)
+            dmg = ey["bf"] / (1 + ex["arm"] / 100) + ey["bm"] / (1 + ex["mr"] / 100) + ey["bv"]
+            pct = dmg / max(1, ex["hp"] + ex["esc"] + 0.3 * ex["cura"])
+            pct *= 0.45 + 0.55 * n(Y["rafaga"])  # solo cuenta lo que llega de golpe (no venenos en el suelo ni acúmulos)
+            if pct >= 0.5:
+                f.append((1.25, min(1, (pct - 0.45) / 0.4), f"a nivel 5 su combo le quita cerca del {min(99, round(pct * 100 / 5) * 5)}% de la vida"))
+            # b) ventana de castigo: cuando gasta su habilidad clave queda vendido esos segundos
+            hc = ex.get("clave")
+            if hc and hc[1] >= 9 and (X["unahab"] >= 6 or X["abas"] <= 3):
+                golpe = n(max(Y["rafaga"], Y["poke"], Y["dps"] * 0.8))
+                f.append((0.8, min(1, (hc[1] - 7) / 10) * golpe * (0.55 + 0.45 * n(Y["abas"])), f"cada vez que gasta su {hc[2]} (≈{round(hc[1])} s de enfriamiento) queda vendido y lo castiga"))
+        # c) le gana justo en su mejor momento (le roba su ventana de poder)
+        pk, txt = max(FASES, key=lambda fz: X[fz[0]])
+        dif = Y[pk] - X[pk]
+        if X[pk] >= 6 and dif >= 1.5: f.append((0.95, min(1, dif / 4), f"le gana justo cuando él es más fuerte ({txt})"))
+        # d) prioridad de oleada: limpia más rápido y no lo deja rotar ni ayudar a su jungla
+        if lin in ("b", "m") and Y["area"] >= 7 and X["area"] <= 4:
+            f.append((0.7, (Y["area"] - X["area"]) / 7, "limpia la oleada más rápido: le quita la prioridad y no lo deja rotar"))
         if lin and y in GENERALES.get(lin, ()):
             f.append((1.3, 1.0, "counter general de la línea: le gana a la mayoría"))
         # tener con qué matarlo sin quedar vendido: contra un rival con aguante cuenta más el daño sostenido que el combo
@@ -553,6 +611,17 @@ def main():
     ag9 = {i: aguante(i, 9, 1) for i in IDS}
     cc = {i: ccDe(i, 13) for i in IDS}
     mv = {i: movil(i) for i in IDS}
+    for i in IDS:
+        e5 = early[i]; bf = bm = bv = 0
+        for k, (d, sub) in e5["raf2"].items():
+            tot = sum(sub.get(t, 0) for t in "fmv") or 1
+            bf += d * sub.get("f", 0) / tot; bm += d * sub.get("m", 0) / tot; bv += d * sub.get("v", 0) / tot
+        bf += 2 * e5["aa1"]
+        st5, armB, mrB, esc, cura, dr, _ = ag5[i]
+        T = DUMMY["blando"]
+        EX[i] = {"bf": bf * (1 + T["armor"] / 100), "bm": bm * (1 + T["mr"] / 100), "bv": bv,
+                 "hp": st5["hp"] / (1 - min(0.5, dr)), "arm": st5["armor"] + armB, "mr": st5["mr"] + mrB, "esc": esc, "cura": cura,
+                 "clave": habClave(i)}
 
     def ehp(a, tipo):
         st, armB, mrB, esc, cura, dr, inm = a

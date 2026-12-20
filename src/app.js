@@ -161,6 +161,66 @@
     e.dano = e.n ? e.total / e.n : 0;
     return e;
   }
+  // ---------- estilo de cada equipo: asalto, poke o protección (piedra, papel o tijera) ----------
+  // Asalto (entrar con control) le gana al poke (no le da tiempo a desgastar); el poke le gana a la protección
+  // (los desgasta antes de que haya pelea); la protección le gana al asalto (frena la entrada y castiga al que entra).
+  const ESTILOS = {
+    asalto: { n: "Asalto", v: (id) => fv(id, "inicia") * 0.55 + fv(id, "duro") * 0.45, gana: "poke" },
+    poke: { n: "Poke", v: (id) => fv(id, "poke") * 0.6 + fv(id, "ahab") * 0.4, gana: "proteger" },
+    proteger: { n: "Protección", v: (id) => fv(id, "deseng") * 0.5 + fv(id, "aliados") * 0.3 + fv(id, "mejoras") * 0.2, gana: "asalto" },
+  };
+  function estiloEquipo(ids) {
+    ids = ids.filter((id) => id && FI && FI.c[id]);
+    const out = { n: ids.length };
+    for (const k in ESTILOS) { const v = ids.map(ESTILOS[k].v).sort((a, b) => b - a); out[k] = v.length ? (v[0] + (v[1] || v[0] * 0.6)) / 2 : 0; }
+    const ks = Object.keys(ESTILOS).sort((a, b) => out[b] - out[a]);
+    out.dom = ids.length >= 2 && out[ks[0]] >= 6 && out[ks[0]] - out[ks[1]] >= 0.6 ? ks[0] : null;
+    return out;
+  }
+  const ganaEstilo = (a, b) => (a && b && ESTILOS[a].gana === b ? 1 : a && b && ESTILOS[b].gana === a ? -1 : 0);
+  // lo que hace a un pick un dolor de cabeza para el equipo rival (más allá de su línea)
+  function draftAvanzado(id, l, aliados, enemigos, linDe) {
+    let s = 0; const r = [], tags = [];
+    const ok = (x) => x && FI && FI.c[x];
+    // 1) estilo: que tu equipo quede con el estilo que le gana al suyo
+    const suyo = estiloEquipo(enemigos), antes = estiloEquipo(aliados), con = estiloEquipo(aliados.concat(id));
+    if (suyo.dom && suyo.n >= 2) {
+      const g0 = ganaEstilo(antes.dom, suyo.dom), g1 = ganaEstilo(con.dom, suyo.dom);
+      if (g1 > g0) { s += 2.2; tags.push([ESTILOS[con.dom].n, "gana"]); r.push(`Con él tu equipo juega a ${ESTILOS[con.dom].n.toLowerCase()}, que le gana a su ${ESTILOS[suyo.dom].n.toLowerCase()}`); }
+      else if (g1 < g0 && g1 < 0) { s -= 1.5; r.push(`<span class="pierde">Te deja jugando a ${ESTILOS[con.dom].n.toLowerCase()}: su ${ESTILOS[suyo.dom].n.toLowerCase()} lo castiga</span>`); }
+    }
+    // 2) tu jungla y tu línea: si el rival no tiene salida, con tu control y su entrada lo matan
+    const jg = l !== "j" ? D.ali.j : null, rv = rivalEn(l);
+    if (ok(jg) && ok(rv)) {
+      const cierre = (fv(id, "duro") * (0.5 + fv(id, "acierto") / 20) + fv(jg, "inicia") * 0.6 + fv(jg, "duro") * 0.4) / 2;
+      const salida = fv(rv, "escape");
+      if (cierre >= 6 && salida <= 4) { s += 1.6; tags.push(["Ganks", "gana"]); r.push(`Con ${esc(nom(jg))} le cierran la salida a ${esc(nom(rv))} (casi no tiene escape)`); }
+    }
+    // 3) su jungla contra ti: poco escape y frágil = blanco fijo de sus ganks
+    const sj = l !== "j" ? rivalEn("j") : null;
+    if (ok(sj)) {
+      const gank = fv(sj, "inicia") * 0.6 + fv(sj, "duro") * 0.4;
+      const fragil = (11 - fv(id, "escape")) * 0.6 + fv(id, "vdive") * 0.4;
+      if (gank >= 7 && fragil >= 7) { s -= 1.4; r.push(`<span class="pierde">Su jungla ${esc(nom(sj))} lo castiga: poco escape ante sus ganks</span>`); }
+    }
+    // 4) su carry: el que más puede ganar la partida (fuera de tu línea), si este le hace counter o le salta encima
+    const carry = enemigos.filter((e) => ok(e) && e !== rv).sort((a, b) => fv(b, "impacto") - fv(a, "impacto"))[0];
+    if (carry && fv(carry, "impacto") >= 7) {
+      const k = contraDe(carry, id, linDe[carry] || l);
+      const caza = fv(carry, "vdive") >= 7 && fv(id, "rafaga") >= 7 && (fv(id, "inicia") >= 6 || fv(id, "movil") >= 7);
+      if (k || caza) { s += k ? 1.4 + k.sc * 0.5 : 1.2; tags.push(["Anti-carry", "gana"]); r.push(`Le complica la partida a su carry ${esc(nom(carry))}${k && k.por ? ": " + esc(k.por[0]) : ": le salta encima y lo mata de golpe"}`); }
+    }
+    // 5) su frente: si tienen dos que aguantan mucho, hace falta quien los rompa
+    const tanques = enemigos.filter((e) => ok(e) && fv(e, "aguante") >= 8).length;
+    if (tanques >= 2 && fv(id, "tanques") >= 7) { s += 1.5; tags.push(["Rompe tanques", "gana"]); r.push(`Tienen ${tanques} que aguantan mucho: este los rompe (daño por % de vida o verdadero)`); }
+    // 6) su curación: dos o más que se curan mucho, y este corta la curación
+    const curan = enemigos.filter((e) => ok(e) && fv(e, "cura") >= 7).length;
+    if (curan >= 2 && fv(id, "anticura") >= 6) { s += 1.1; r.push(`Corta la curación de ${curan} rivales que viven de curarse`); }
+    // 7) cadena de control: si su equipo casi no tiene escapes, el control seguro gana las peleas
+    const sinSalida = enemigos.filter((e) => ok(e) && fv(e, "escape") <= 4).length;
+    if (enemigos.length >= 3 && sinSalida >= 3 && fv(id, "duro") >= 7 && fv(id, "acierto") >= 6) { s += 1.2; r.push(`${sinSalida} rivales casi sin escape: su control seguro decide las peleas`); }
+    return { s, r, tags };
+  }
   function porFichas(id, l, aliados, enemigos, rival, solo) {
     const c = FI && FI.c[id]; if (!c) return null;
     let s = 0; const r = [], tags = [];
@@ -207,6 +267,9 @@
       if (eq.dano >= 6.5 && fv(id, "total") >= 7 && fv(id, "aguante") < 5 && fv(id, "inicia") < 6) { s -= 1.8; r.push("<span class=\"pierde\">Tu equipo ya tiene mucho daño y le falta otra cosa</span>"); }
       if (eq.dano < 4.5 && fv(id, "total") >= 7) { s += 2; tags.push(["Daño", "gana"]); r.push("Tu equipo pega poco: este pone el daño"); }
     }
+    // 4) lo que casi nadie mira: estilo de equipo, ganks, su carry, su frente y su curación
+    const av = draftAvanzado(id, l, aliados.filter(Boolean), enemigos, linDe);
+    s += av.s; r.push(...av.r); tags.push(...av.tags);
     return { s, r, tags, contra, aFavor };
   }
   const aliadosSin = (l) => LIN.filter((x) => x !== l).map((x) => D.ali[x]);
@@ -251,7 +314,7 @@
       let s = 0, d = null, sim = null;
       // fichas: counters contra todos los rivales, impacto y lo que le falta al equipo (manda sobre el simulador)
       const pf = porFichas(id, l, aliadosSin(l), rivales(), rival, solo);
-      if (pf) { s += pf.s; r.unshift(...pf.r.slice(0, 4)); tags.push(...pf.tags); }
+      if (pf) { s += pf.s; r.unshift(...pf.r.slice(0, 6)); tags.push(...pf.tags); }
       if (rival) {
         d = duelo(id, rival, l);
         if (esMiCounter(l, id, rival)) { s -= 6; r.push(`<b class="pierde">Marcaste que ${esc(nom(rival))} te hace counter con ${esc(nom(id))}</b>`); }
@@ -329,29 +392,36 @@
   // lectura de los dos equipos, con consejos claros
   const nivel = (v, a, b) => (v >= b ? "alto" : v >= a ? "medio" : "bajo");
   function lecturaEquipos() {
-    const yoId = D.ali[D.linea], eq = analizar(LIN.map((x) => D.ali[x])), en = analizar(rivales());
+    const yoId = D.ali[D.linea], nuestros = LIN.map((x) => D.ali[x]).filter(Boolean), suyos = rivales();
+    const eq = analizar(nuestros), en = analizar(suyos);
     if (eq.n + en.n === 0) return "";
-    const nv = (v, a, b, n) => { if (!n) return `<span class="nv">—</span>`; const x = nivel(v, a, b); return `<span class="nv ${x}">${x}</span>`; };
-    const tabla = `<div class="comp"><span></span><span class="cab-a">Tu equipo (${eq.n})</span><span class="cab-r">Rival (${en.n})</span>`
-      + `<span class="fila-t">Daño</span>${nv(eq.dProm, 1.9, 2.5, eq.n)}${nv(en.dProm, 1.9, 2.5, en.n)}`
-      + `<span class="fila-t">Frente</span>${nv(eq.f, 2, 4, eq.n)}${nv(en.f, 2, 4, en.n)}`
-      + `<span class="fila-t">Inicio</span>${nv(eq.e, 2.5, 5, eq.n)}${nv(en.e, 2.5, 5, en.n)}`
-      + `<span class="fila-t">AD / AP</span><span class="nv">${eq.ad} / ${eq.ap}</span><span class="nv">${en.ad} / ${en.ap}</span></div>`;
+    const fe = equipoFichas(nuestros), fr = equipoFichas(suyos), se = estiloEquipo(nuestros), sr = estiloEquipo(suyos);
+    const prom = (ids, m) => { const v = ids.filter((x) => FI && FI.c[x]).map((x) => fv(x, m)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
+    const ejes = [
+      ["Daño", fe.n ? fe.dano : 0, fr.n ? fr.dano : 0],
+      ["Frente", fe.frente, fr.frente],
+      ["Asalto", se.asalto || 0, sr.asalto || 0],
+      ["Poke", se.poke || 0, sr.poke || 0],
+      ["Protección", se.proteger || 0, sr.proteger || 0],
+      ["Escape", prom(nuestros, "escape"), prom(suyos, "escape")],
+    ];
+    const barra = (v, lado) => `<i class="lb ${lado}"><b style="width:${Math.max(0, Math.min(10, v)) * 10}%"></b></i>`;
+    const tabla = `<div class="espejo"><span class="cab-a">Tu equipo · ${eq.n}</span><span></span><span class="cab-r">${en.n} · Rival</span>`
+      + ejes.map(([t, a, b]) => `${barra(a, "izq")}<span class="eje ${a - b >= 1.5 ? "gana" : b - a >= 1.5 ? "pierde" : ""}">${t}</span>${barra(b, "der")}`).join("") + `</div>`;
     const cons = [];
+    if (se.dom && sr.dom) { const g = ganaEstilo(se.dom, sr.dom); cons.push(`<b class="${g > 0 ? "gana" : g < 0 ? "pierde" : ""}">${ESTILOS[se.dom].n} contra ${ESTILOS[sr.dom].n.toLowerCase()}</b>: ${g > 0 ? "tu estilo le gana al suyo." : g < 0 ? "su estilo le gana al tuyo; juega a lo que les falta." : "estilos parejos: gana quien juegue mejor los objetivos."}`); }
     if (en.n >= 2) {
       if (en.ad >= 3 && en.ap <= 1) cons.push("Rival casi todo daño físico: la armadura rinde el doble (Botas de placas).");
       if (en.ap >= 3 && en.ad <= 1) cons.push("Rival casi todo daño mágico: resistencia mágica (Botas de Mercurio).");
-      if (en.n >= 3 && en.f < 2) cons.push("Su equipo es frágil: si atrapas a uno solo, cae. Juega a kills y emboscadas.");
-      if (en.n >= 3 && en.e >= en.n * 1.6) cons.push("Tienen mucho control y entrada: no camines solo sin visión; pelea agrupado.");
-      if (en.n >= 3 && en.dProm >= 2.6) cons.push("Tienen mucho daño: quien pega primero gana. No regales la primera entrada.");
+      if (en.n >= 3 && prom(suyos, "escape") <= 4) cons.push("Casi no tienen escapes: el que acierte el primer control gana la pelea.");
+      if (en.n >= 3 && fr.frente < 6) cons.push("No tienen frente: si atrapas a uno solo, cae. Juega a emboscadas.");
     }
     if (eq.n >= 3) {
-      if (eq.faltaFrente) cons.push(MODO === "solo" ? "Tu equipo no tiene frente: no entres primero; deja que gasten todo en otro y limpia." : "A tu equipo le falta un tanque o luchador que aguante.");
-      if (eq.faltaInicio) cons.push("Tu equipo casi no tiene control: busca peleas cuando ellos fallen sus habilidades.");
+      if (eq.faltaFrente) cons.push("Tu equipo no tiene frente: no entres primero; deja que gasten todo en otro y limpia.");
       if (eq.faltaTipo) cons.push(`Tu equipo es casi todo daño ${eq.faltaTipo === "m" ? "físico" : "mágico"}: les será fácil defenderse.`);
     }
     const r = rivalEn(D.linea);
-    if (yoId && r) { const d = duelo(yoId, r, D.linea); cons.unshift(`<b class="${ventajaCls(d)}">Tu línea: ${esc(nom(yoId))} vs ${esc(nom(r))} → ${ventajaTxt(d)}</b> · toca Plan para saber cómo jugarla.`); }
+    if (yoId && r) { const d = duelo(yoId, r, D.linea); cons.unshift(`<b class="${ventajaCls(d)}">Tu línea: ${esc(nom(yoId))} vs ${esc(nom(r))} → ${ventajaTxt(d)}</b>`); }
     return `<div class="caja"><h4>Lectura del draft</h4>${tabla}${cons.length ? `<ul class="consejos">${cons.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}</div>`;
   }
 
@@ -1259,6 +1329,8 @@
     const yo = P.yo || D.ali[D.linea] || null, rv = P.rv || rivalEn(D.linea);
     $("#plan-yo").innerHTML = yo ? `${img(yo)}<span>${esc(nom(yo))}<br><span class="fuente">tú · ${LN[D.linea]}</span></span>` : `<span class="img letra-img">?</span><span>Tu campeón</span>`;
     $("#plan-riv").innerHTML = rv ? `${img(rv)}<span>${esc(nom(rv))}<br><span class="fuente">rival · ${LN[D.linea]}</span></span>` : `<span class="img letra-img">?</span><span>Rival</span>`;
+    const dd = yo && rv ? duelo(yo, rv, D.linea) : null;
+    $(".duelo .vs").innerHTML = dd ? `<b class="${ventajaCls(dd)}">${ventajaTxt(dd)}</b>` : "VS";
     pintarGanar(yo);
     $("#plan-draft").innerHTML = P.yo || P.rv ? "" : planDraft();
     $("#plan").innerHTML = plan(yo, rv, D.linea);

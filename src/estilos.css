@@ -592,3 +592,17 @@ i.il { display: inline-block; flex: none; background: currentColor; -webkit-mask
 .fi-lin-caja h4 .il { color: #d9b56a; width: 17px; height: 17px; }
 .fi-lin-caja .bld { margin: 0; }
 body.mini .ti { width: 32px; height: 32px; } body.mini .th { width: 34px; height: 34px; } body.mini .fc { width: 34px; height: 34px; }
+
+/* lectura del draft: barras en espejo (tu equipo crece a la izquierda, el rival a la derecha) */
+.espejo { display: grid; grid-template-columns: 1fr 78px 1fr; gap: 6px 8px; align-items: center; margin-bottom: 6px; }
+.espejo .cab-a { color: var(--azul); font-size: 11px; font-weight: 700; text-align: right; }
+.espejo .cab-r { color: var(--rojo); font-size: 11px; font-weight: 700; }
+.eje { text-align: center; font-size: 11px; font-weight: 600; color: var(--sub); }
+.eje.gana { color: var(--gana); } .eje.pierde { color: var(--pierde); }
+.lb { display: flex; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.lb.izq { justify-content: flex-end; }
+.lb b { display: block; height: 100%; border-radius: 4px; }
+.lb.izq b { background: linear-gradient(270deg, #8fc0ff, var(--azul)); }
+.lb.der b { background: linear-gradient(90deg, #ff9aa5, var(--rojo)); }
+.duelo .vs b { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--linea2); background: rgba(0, 0, 0, .25); color: var(--oro2); }
+.duelo .vs b.gana { color: var(--gana); border-color: rgba(78, 227, 168, .5); } .duelo .vs b.pierde { color: var(--pierde); border-color: rgba(255, 122, 122, .5); }
