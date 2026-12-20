@@ -141,6 +141,8 @@ main { padding: 8px 8px 24px; }
 .rec-pct b { display: block; font-size: 17px; }
 .rec-pct span { display: block; font-size: 10px; color: var(--sub); max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rec-pct.gana { border-color: rgba(78, 227, 168, .4); } .rec-pct.pierde { border-color: rgba(255, 122, 122, .4); }
+.rec-pct b.txt { font-size: 12.5px; } .rec-pct.gana b { color: var(--ok, #4ee3a8); } .rec-pct.pierde b { color: #ff7a7a; }
+body.mini .rec-pct b.txt { font-size: 12px; }
 .flecha { flex: none; color: var(--tenue); font-size: 12px; transition: transform .2s; }
 .rec[open] .flecha { transform: rotate(180deg); }
 .rec-cuerpo { padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }

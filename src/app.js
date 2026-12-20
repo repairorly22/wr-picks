@@ -94,15 +94,16 @@
   }
   function rivalEn(l) { const m = lineasRivales(); for (const i in m) if (m[i] === l) return D.riv[i]; return null; }
 
-  // ---------- enfrentamientos (datos de SeeMeta) ----------
+  // ---------- enfrentamientos (solo el sistema de fichas: counters por mecánicas y medidas) ----------
   function mejorLinea(id) { const c = META.c[id]; if (!c) return null; let b = null; for (const l in c.l) if (!b || c.l[l].pr > c.l[b].pr) b = l; return b; }
-  function duelo(a, b, l) { // % de victorias de a contra b en la línea l
-    const la = META.c[a] && META.c[a].l[l], lb = META.c[b] && (META.c[b].l[l] || META.c[b].l[mejorLinea(b)]);
-    for (const lado of ["dif", "fac"]) for (const [id, wr, esp] of (la && la[lado]) || []) if (id === b) return { wr, esp, directo: true };
-    for (const lado of ["dif", "fac"]) for (const [id, wr, esp] of (lb && lb[lado]) || []) if (id === a) return { wr: +(100 - wr).toFixed(1), esp: +(100 - esp).toFixed(1), directo: true };
-    const wa = la ? la.wr : 50, wb = lb ? lb.wr : 50;
-    return { wr: +(50 + (wa - wb) / 2).toFixed(1), esp: null, directo: false };
+  function duelo(a, b, l) { // ventaja de a contra b en la línea l: a le hace counter a b (+) o b se lo hace a a (-)
+    const contra = contraDe(a, b, l), aFavor = contraDe(b, a, l);
+    const v = (aFavor ? aFavor.sc : 0) - (contra ? contra.sc : 0);
+    const k = v >= 0 ? aFavor : contra;
+    return { v, gana: v >= 0.4, pierde: v <= -0.4, directo: !!(contra || aFavor), por: k && k.por ? k.por : null };
   }
+  const ventajaTxt = (d) => (d.gana ? "Ventaja" : d.pierde ? "Desventaja" : "Parejo");
+  const ventajaCls = (d) => (d.gana ? "gana" : d.pierde ? "pierde" : "");
 
   // ---------- perfil de cada campeón: daño, frente (aguante) e inicio (control) ----------
   // Por su clase en la wiki de Wild Rift y su control duro real (habilidades).
@@ -226,7 +227,7 @@
     for (const [e, , , prc] of META.tiers[l] || []) {
       if (e === id || us.has(e) || prc < 1) continue;
       tot += prc;
-      const mio = esMiCounter(l, id, e), d = duelo(id, e, l), w = mio ? 40 : d.directo ? d.wr : null;
+      const mio = esMiCounter(l, id, e), d = duelo(id, e, l), w = mio ? 40 : d.pierde ? 50 + d.v * 3 : null;
       if (w != null && w < 49.5) { mal += prc * (50 - w); peores.push([e, w, prc, mio]); }
     }
     peores.sort((a, b) => b[2] * (50 - b[1]) - a[2] * (50 - a[1]));
@@ -245,7 +246,6 @@
     const lista = cands.map((id) => {
       const x = META.c[id].l[l], p = perfil(id), r = [], tags = [], sm = null;
       let s = 0, d = null, sim = null;
-      if (!FI) s += (x.wr - 50) * 0.4;
       // fichas: counters contra todos los rivales, impacto y lo que le falta al equipo (manda sobre el simulador)
       const pf = porFichas(id, l, aliadosSin(l), rivales(), rival, solo);
       if (pf) { s += pf.s; r.unshift(...pf.r.slice(0, 4)); tags.push(...pf.tags); }
@@ -292,7 +292,6 @@
         if (eq.faltaTipo === p.t) { s += solo ? 1.4 : 1.8; tags.push([p.t === "m" ? "AP" : "AD", "gana"]); r.push(`Tu equipo necesita daño ${p.t === "m" ? "mágico" : "físico"}`); }
         else { s -= 1.2; r.push(`Tu equipo ya va cargado de daño ${p.t === "m" ? "mágico" : "físico"}`); }
       }
-      r.push(`<span class="fuente">Referencia (estadísticas del servidor chino, no cuentan en la nota): tier ${esc(x.t)}, ${x.wr}% en ${LN[l]}${d && d.directo ? `, ${d.wr}% contra ${esc(nom(rival))}` : ""}</span>`);
       if (mios.has(id)) { s += 4; tags.unshift(["★ Tuyo", "gana"]); }
       else if (frec[id]) { s += Math.min(1.5, frec[id] * 0.25); tags.push(["Lo juegas", ""]); }
       // tus resultados con él en esta línea pesan más que cualquier estadística general
@@ -317,10 +316,11 @@
     const frec = (leer("wr2-frec", { ali: {} }).ali || {})[l] || {};
     const mios = Object.keys(frec).sort((a, b) => frec[b] - frec[a]).slice(0, 3);
     if (D.ali[l] && !mios.includes(D.ali[l])) mios.unshift(D.ali[l]);
-    for (const id of mios) for (const [o, wr] of ((META.c[id] && META.c[id].l[l] && META.c[id].l[l].dif) || [])) if (wr < 48.5) m[o] = Math.max(m[o] || 0, (50 - wr) * 1.3 + 2);
-    for (const [id, t, wr, prc] of (META.tiers[l] || [])) m[id] = (m[id] || 0) + Math.max(0, wr - 50) * Math.min(1.5, prc / 4);
+    const cnt = (id) => ((FI && FI.c[id] && FI.c[id].contra && FI.c[id].contra[l]) || []).slice(0, 5);
+    for (const id of mios) for (const [o, sc] of cnt(id)) m[o] = Math.max(m[o] || 0, sc * 3 + 2);
+    if (!mios.length && FI) for (const id of Object.keys(FI.c)) if ((FI.c[id].lineas || "").includes(l)) for (const [o, sc] of cnt(id)) m[o] = (m[o] || 0) + sc * 0.3;
     return Object.keys(m).filter((id) => !us.has(id) && m[id] > 1).sort((a, b) => m[b] - m[a]).slice(0, 5)
-      .map((id) => ({ id, por: mios.find((y) => ((META.c[y] && META.c[y].l[l] && META.c[y].l[l].dif) || []).some((z) => z[0] === id && z[1] < 48.5)) }));
+      .map((id) => ({ id, por: mios.find((y) => cnt(y).some((z) => z[0] === id)) }));
   }
 
   // lectura de los dos equipos, con consejos claros
@@ -348,7 +348,7 @@
       if (eq.faltaTipo) cons.push(`Tu equipo es casi todo daño ${eq.faltaTipo === "m" ? "físico" : "mágico"}: les será fácil defenderse.`);
     }
     const r = rivalEn(D.linea);
-    if (yoId && r) { const d = duelo(yoId, r, D.linea); cons.unshift(`<b class="${d.wr >= 50 ? "gana" : "pierde"}">Tu línea: ${esc(nom(yoId))} vs ${esc(nom(r))} → ${d.wr}%</b> · toca Plan para saber cómo jugarla.`); }
+    if (yoId && r) { const d = duelo(yoId, r, D.linea); cons.unshift(`<b class="${ventajaCls(d)}">Tu línea: ${esc(nom(yoId))} vs ${esc(nom(r))} → ${ventajaTxt(d)}</b> · toca Plan para saber cómo jugarla.`); }
     return `<div class="caja"><h4>Lectura del draft</h4>${tabla}${cons.length ? `<ul class="consejos">${cons.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}</div>`;
   }
 
@@ -465,8 +465,7 @@
     const out = [], cr = META.c[rv], lrv = cr ? cr.l[l] || cr.l[mejorLinea(rv)] : null;
     if (yo) {
       const d = duelo(yo, rv, l);
-      const v = d.wr >= 52 ? ["Ventaja", "gana"] : d.wr <= 48 ? ["Desventaja", "pierde"] : ["Parejo", ""];
-      out.push(`<div class="caja"><div class="veredicto ${v[1]}">${v[0]}: ${d.wr}%</div><div class="fuente">${d.directo ? `Victorias de ${esc(nom(yo))} contra ${esc(nom(rv))} ${QUIEN[l]}${d.esp != null ? ` (lo esperado por la fuerza de ambos: ${d.esp}%)` : ""}.` : "Sin partidas suficientes de este cruce: estimado por la fuerza de cada uno."}${l === "s" || l === "a" ? " En la línea del dragón pelean dos contra dos: tu pareja y la suya pesan tanto como este número." : ""}</div></div>`);
+      out.push(`<div class="caja"><div class="veredicto ${ventajaCls(d)}">${ventajaTxt(d)}</div><div class="fuente">${d.por ? `${d.v >= 0 ? `${esc(nom(yo))} le hace counter a ${esc(nom(rv))}` : `${esc(nom(rv))} le hace counter a ${esc(nom(yo))}`}: ${esc(d.por.join("; "))}.` : "Ninguno le hace counter al otro según las fichas."}${l === "s" || l === "a" ? " En la línea del dragón pelean dos contra dos: tu pareja y la suya pesan tanto como esto." : ""}</div></div>`);
       if (l === "s" || l === "a") out.push(planDuo(yo, rv, l, d));
       else if (l === "j") out.push(planJungla(yo, rv, d));
       else out.push(planSolo(yo, rv, l, d));
@@ -474,8 +473,9 @@
       if (ly && ly.obj) out.push(`<div class="caja"><h4>Tu build más usada (${esc(nom(yo))})</h4><div>${esc(ly.obj.join(" → "))}</div><div class="fuente">Runas: ${runasHtml(ly.runas)} · Hechizos: ${hechHtml(ly.sums)}</div></div>`);
     }
     if (lrv) {
-      out.push(`<div class="caja"><h4>${esc(nom(rv))} en el parche</h4><div>Tier ${tierTag(lrv.t)} · ${lrv.wr}% de victorias · ${lrv.pr}% lo eligen</div>${lrv.obj ? `<div class="fuente">Arma: ${esc(lrv.obj.join(" → "))}. Runas: ${runasHtml(lrv.runas)}.</div>` : ""}`
-        + (lrv.dif && lrv.dif.length ? `<h4 style="margin-top:8px">Le cuesta contra</h4><div class="mini-camps">${lrv.dif.map(([id, wr]) => `<button class="mini-camp" data-ficha="${id}">${img(id, "c")}${esc(nom(id))} <span class="gana">${(100 - wr).toFixed(1)}%</span></button>`).join("")}</div>` : "")
+      const lc = ((FI && FI.c[rv] && FI.c[rv].contra && FI.c[rv].contra[l]) || []).slice(0, 5);
+      out.push(`<div class="caja"><h4>${esc(nom(rv))}</h4>${lrv.obj ? `<div class="fuente">Arma: ${esc(lrv.obj.join(" → "))}. Runas: ${runasHtml(lrv.runas)}.</div>` : ""}`
+        + (lc.length ? `<h4 style="margin-top:8px">Le hacen counter</h4><div class="mini-camps">${lc.map(([id]) => `<button class="mini-camp" data-ficha="${id}">${img(id, "c")}${esc(nom(id))}</button>`).join("")}</div>` : "")
         + `</div>`);
     }
     const hab = (cr && cr.hab) || [];
@@ -553,8 +553,8 @@
   function planJungla(yo, rv, d) {
     const eY = estiloJg(yo), eR = estiloJg(rv), li = [], ob = [], gk = [];
     li.push(`Tú: ${esc(nom(yo))}, ${JG_N[eY]}. Él: ${esc(nom(rv))}, ${JG_N[eR]}.`);
-    li.push(d.wr >= 52 ? `Ganas el cruce: puedes invadir su jungla si tus líneas tienen prioridad (empujadas), sabes dónde está y tienes Castigo listo.`
-      : d.wr <= 48 ? `Pierdes el cruce: no lo enfrentes en su jungla al principio. Pon visión en tus entradas y, si invade, cede el campamento y gana del otro lado del mapa.`
+    li.push(d.gana ? `Ganas el cruce: puedes invadir su jungla si tus líneas tienen prioridad (empujadas), sabes dónde está y tienes Castigo listo.`
+      : d.pierde ? `Pierdes el cruce: no lo enfrentes en su jungla al principio. Pon visión en tus entradas y, si invade, cede el campamento y gana del otro lado del mapa.`
         : "Cruce parejo: gana el que lea mejor el mapa. Invade solo con prioridad de tus líneas y Castigo listo.");
     li.push("Rastréalo: fíjate con qué campamento empezó y cuándo aparece en una línea. Si se ve arriba, abajo tienes libre para emboscar o hacer dragón.");
     if (eR === "asesino") li.push(`${esc(nom(rv))} buscará a tus tiradores y magos frágiles: avisa cuando no se vea en el mapa y no dejes a tu tirador solo.`);
@@ -585,8 +585,8 @@
   // --- Top y Mid: duelo de línea, uno contra uno ---
   function planSolo(yo, rv, l, d) {
     const li = [];
-    li.push(d.wr >= 52 ? "Juega agresivo los primeros niveles: intercambia cuando vaya a un súbdito y no le dejes farmear tranquilo."
-      : d.wr <= 48 ? "Juega a no perder: farmea con calma, deja que la oleada vaya a tu torre y pide ayuda a tu jungla. Salir parejo ya es ganar."
+    li.push(d.gana ? "Juega agresivo los primeros niveles: intercambia cuando vaya a un súbdito y no le dejes farmear tranquilo."
+      : d.pierde ? "Juega a no perder: farmea con calma, deja que la oleada vaya a tu torre y pide ayuda a tu jungla. Salir parejo ya es ganar."
         : "Duelo parejo: gana quien acierte más y maneje mejor la oleada. Intercambia solo cuando él gaste su habilidad clave.");
     const mY = EST[yo] && EST[yo].melee, mR = EST[rv] && EST[rv].melee;
     if (mY && mR === false) li.push(`${esc(nom(rv))} es a distancia: te pegará mientras farmeas. Acércate por los arbustos y entra cuando gaste su escape o su control.`);
@@ -609,7 +609,7 @@
   // ---------- plan por fases (duelo de Top y Mid) ----------
   function fases(yo, rv, d, l) {
     const py = perfil(yo), pr = perfil(rv), mias = claves(yo), suyas = claves(rv), rY = habES(yo, "R"), rR = habES(rv, "R");
-    const escapeR = suyas.find((k) => k.mov), ccY = mias.find((k) => k.cc), gana = d.wr >= 52, pierde = d.wr <= 48;
+    const escapeR = suyas.find((k) => k.mov), ccY = mias.find((k) => k.cc), gana = d.gana, pierde = d.pierde;
     const f1 = [], f5 = [], fm = [], kill = [];
     if (gana) f1.push("Empuja la primera oleada y pelea el nivel 2 antes que él: el primero en subir gana el intercambio.");
     else if (pierde) f1.push("No pelees el nivel 2: farmea con el último golpe y deja que la oleada vaya hacia tu torre.");
@@ -637,15 +637,15 @@
   // ---------- tarjeta de recomendación ----------
   const barra = (v, et) => `<div class="barra"><span>${et}</span><i><b style="width:${Math.round(Math.min(3, v) / 3 * 100)}%"></b></i></div>`;
   function tarjetaRec(r, i, rival) {
-    const x = r.x, p = r.p, l = D.linea, pct = r.sim != null ? r.sim : r.d ? r.d.wr : x.wr, unidad = r.sim != null ? "" : "%";
-    const sufre = r.sc && r.sc.peores ? r.sc.peores.filter((e) => e !== rival).slice(0, 3).map((e) => [e, null]) : (x.dif || []).filter((m) => m[0] !== rival && m[1] < 49.5).slice(0, 3);
+    const x = r.x, p = r.p, l = D.linea, imp = fv(r.id, "impacto");
+    const sufre = ((FI && FI.c[r.id] && FI.c[r.id].contra && FI.c[r.id].contra[l]) || []).filter((m) => m[0] !== rival).slice(0, 3).map((m) => [m[0], null]);
     const tipo = p.t === "m" ? "mágico" : p.t === "f" ? "físico" : "mixto";
     const fila = (et, cont) => `<span class="etq">${et}</span><div>${cont}</div>`;
     return `<details class="rec ${i === 0 ? "top" : ""}">
-      <summary>${img(r.id, "g")}<div class="rec-nom"><div class="n"><span>${i === 0 ? "★ " : ""}${esc(nom(r.id))}</span>${tierTag(x.t)}</div>
+      <summary>${img(r.id, "g")}<div class="rec-nom"><div class="n"><span>${i === 0 ? "★ " : ""}${esc(nom(r.id))}</span></div>
           <div class="cls">${esc(p.clase)} · ${tipo} · ${p.melee ? "melee" : "a distancia"}</div>
           ${r.tags.length ? `<div class="tags">${r.tags.slice(0, 3).map(([t, c]) => `<span class="tag ${c}">${t}</span>`).join("")}</div>` : ""}</div>
-        <div class="rec-pct ${pct >= 50 ? "gana" : "pierde"}"><b>${pct}${unidad}</b><span>${r.sim != null ? (rival ? "sim. vs " + esc(nom(rival)) : "sim. a ciegas") : r.d ? "vs " + esc(nom(rival)) : LN[l]}</span></div><span class="flecha">▼</span></summary>
+        ${r.d ? `<div class="rec-pct ${ventajaCls(r.d)}"><b class="txt">${ventajaTxt(r.d)}</b><span>vs ${esc(nom(rival))}</span></div>` : `<div class="rec-pct ${imp >= 7 ? "gana" : ""}"><b>${imp != null ? imp : "–"}</b><span>impacto</span></div>`}<span class="flecha">▼</span></summary>
       <div class="rec-cuerpo">
         <div class="barras">${barra(p.d, "Daño")}${barra(p.f, "Aguante")}${barra(p.e, "Control")}</div>
         <ul class="porque">${r.r.map((y) => `<li>${y}</li>`).join("")}</ul>
@@ -697,12 +697,12 @@
     if (l === "s" || l === "a") {
       const suS = l === "s" ? rv : rivalEn("s");
       const base = suS ? SOP[estiloSop(suS)].contra.split(":")[0] : "Es un 2 contra 2";
-      return `${d.wr >= 52 ? "Ganan la línea" : d.wr <= 48 ? "Línea difícil" : "Línea pareja"} (${d.wr}%). ${base}. ${ventana}`;
+      return `${d.gana ? "Ganan la línea" : d.pierde ? "Línea difícil" : "Línea pareja"}. ${base}. ${ventana}`;
     }
-    if (l === "j") return `${d.wr >= 52 ? "Le ganas el duelo: invade con tus líneas empujadas" : d.wr <= 48 ? "No lo enfrentes en su jungla: gánale por el otro lado del mapa" : "Cruce parejo: gánale leyendo el mapa"}. ${ventana}`;
+    if (l === "j") return `${d.gana ? "Le ganas el duelo: invade con tus líneas empujadas" : d.pierde ? "No lo enfrentes en su jungla: gánale por el otro lado del mapa" : "Cruce parejo: gánale leyendo el mapa"}. ${ventana}`;
     const cl = CLASE.find(([re]) => re.test((EST[rv] && EST[rv].rol) || ""));
     const como = cl ? cl[1].split(":")[0] : "Juega a su error";
-    return `${d.wr >= 52 ? "Le ganas" : d.wr <= 48 ? "Te cuesta" : "Parejo"} (${d.wr}%). ${como}. ${ventana}`;
+    return `${d.gana ? "Le ganas" : d.pierde ? "Te cuesta" : "Parejo"}. ${como}. ${ventana}`;
   }
 
   // frases de equipo y mentalidad por fase
@@ -746,16 +746,16 @@
     const py = perfil(yo), out = { borras: [], ganas: [], evita: [] };
     for (const r of rivales()) {
       const pr = perfil(r), d = duelo(yo, r, l), rolR = (EST[r] && EST[r].rol) || "";
-      if (r === rivalEn(l)) { // tu rival de línea: manda el dato real del duelo
-        if (d.wr >= 52) (py.d >= 2.5 && pr.f < 1 ? out.borras : out.ganas).push([r, `le ganas ${d.wr.toFixed(0)}%`]);
-        else if (d.wr <= 47) out.evita.push([r, `te gana ${(100 - d.wr).toFixed(0)}%`]);
+      if (r === rivalEn(l)) { // tu rival de línea: manda lo que dicen las fichas
+        if (d.gana) (py.d >= 2.5 && pr.f < 1 ? out.borras : out.ganas).push([r, "le haces counter"]);
+        else if (d.pierde) out.evita.push([r, "te hace counter"]);
         continue;
       }
-      if (d.directo && d.wr <= 47) { out.evita.push([r, `te gana ${(100 - d.wr).toFixed(0)}%`]); continue; }
+      if (d.pierde) { out.evita.push([r, "te hace counter"]); continue; }
       if (pr.d >= 2.8 && py.f < 1 && /Assassin|Burst/.test(rolR)) { out.evita.push([r, "te borra a ti"]); continue; }
       if (pr.f >= 3 && py.d >= 2.5 && py.f < 1) { out.evita.push([r, "muy tanque"]); continue; }
       if (py.d >= 2.5 && pr.f < 1) { out.borras.push([r, "frágil"]); continue; }
-      if (d.directo && d.wr >= 52) { out.ganas.push([r, `le ganas ${d.wr.toFixed(0)}%`]); continue; }
+      if (d.gana) { out.ganas.push([r, "le haces counter"]); continue; }
       if (py.f >= 2 && pr.d <= 2 && py.d >= 2) out.ganas.push([r, "no te mata"]);
     }
     return out;
@@ -809,14 +809,14 @@
         sums.push(`Tienen mucho control: <b>Purificación</b> te quita aturdimientos y te deja seguir pegando.`);
       if (rv && EST[rv] && EST[rv].melee === false && EST[yo] && EST[yo].melee && (t === "luchador") && !base.includes("Fantasma"))
         sums.push(`${esc(nom(rv))} pega a distancia y se aleja: <b>Fantasma</b> te ayuda a alcanzarlo.`);
-      if (l === "b" && t === "tanque" && duelo(yo, rv || yo, l).wr <= 48 && !base.includes("Teleportación"))
+      if (l === "b" && t === "tanque" && duelo(yo, rv || yo, l).pierde && !base.includes("Teleportación"))
         sums.push("Línea difícil con tanque: <b>Teleportación</b> te deja volver rápido y ayudar en objetivos (recarga 180 s).");
     }
     if (!sums.length) sums.push(`Tus hechizos de siempre sirven: <b>${esc(base.join(" + "))}</b>.`);
     // runas: solo si aporta y va contigo
     const r0 = (ly && ly.runas) || [];
     if (EST[yo] && EST[yo].melee && ccTotal >= 7 && (t === "tanque" || t === "luchador") && !r0.includes("Inquebrantable")) runas.push("Tienen mucho control: <b>Inquebrantable</b> como secundaria te deja pelear dentro.");
-    if (rv && EST[yo] && EST[yo].melee && EST[rv] && EST[rv].melee === false && (t === "tanque" || t === "luchador") && duelo(yo, rv, l).wr <= 48 && !r0.includes("Agarre del Perpetuo"))
+    if (rv && EST[yo] && EST[yo].melee && EST[rv] && EST[rv].melee === false && (t === "tanque" || t === "luchador") && duelo(yo, rv, l).pierde && !r0.includes("Agarre del Perpetuo"))
       runas.push(`Si ${esc(nom(rv))} te castiga desde lejos, <b>Agarre del Perpetuo</b> te da vida y daño en cada intercambio corto.`);
     runas.unshift(`Las más usadas con ${esc(nom(yo))}: <b>${esc(r0.join(", ") || "—")}</b>.`);
     return { items: items.slice(0, 4), sums, runas };
@@ -1015,8 +1015,8 @@
     } else {
       const recs = recomendar(D.linea, 3);
       if (recs.length) {
-        const r0 = recs[0], pct = r0.d ? r0.d.wr : r0.x.wr, ar = armado(r0.id, D.linea);
-        out.push(`Pick recomendado: ${nom(r0.id)} (${pct}%${rv ? " vs " + nom(rv) : ""})${recs.length > 1 ? ". Otras: " + recs.slice(1).map((r) => nom(r.id)).join(", ") : ""}.`);
+        const r0 = recs[0], ar = armado(r0.id, D.linea);
+        out.push(`Pick recomendado: ${nom(r0.id)}${rv && r0.d ? ` (${ventajaTxt(r0.d).toLowerCase()} vs ${nom(rv)})` : ""}${recs.length > 1 ? ". Otras: " + recs.slice(1).map((r) => nom(r.id)).join(", ") : ""}.`);
         if (ar) out.push(`Armado de ${nom(r0.id)}: ${listaObj(ar.items)}.`);
         if (ar) out.push(`${nom(r0.id)}: ${ar.hech.map(conIcoR).join(" + ")} · Runas: ${runasLet(ar.runas)}.`);
       }
@@ -1193,9 +1193,11 @@
     h.push(`<div class="chips"><button class="b-pool ${pool().has(id) ? "on" : ""}" data-pool="${id}">${pool().has(id) ? "★ De mis campeones" : "☆ Lo juego"}</button><button data-ficha-a="ali">Es mi pick</button><button data-ficha-a="riv">Es rival</button><button data-ficha-a="plan">Plan contra él</button></div>`);
     for (const l of lineas) {
       const x = c.l[l];
-      h.push(`<div class="caja"><h4>${LN[l]} ${tierTag(x.t)} <span class="fuente">${x.wr}% victorias · ${x.pr}% lo eligen</span></h4>`
-        + (x.dif.length ? `<div class="fuente">Le cuesta contra:</div><div class="mini-camps">${x.dif.map(([o, wr]) => `<button class="mini-camp" data-ficha="${o}">${img(o, "c")}${esc(nom(o))} <span class="pierde">${wr}%</span></button>`).join("")}</div>` : "")
-        + (x.fac.length ? `<div class="fuente" style="margin-top:6px">Le va bien contra:</div><div class="mini-camps">${x.fac.map(([o, wr]) => `<button class="mini-camp" data-ficha="${o}">${img(o, "c")}${esc(nom(o))} <span class="gana">${wr}%</span></button>`).join("")}</div>` : "")
+      const dif = ((FI && FI.c[id] && FI.c[id].contra && FI.c[id].contra[l]) || []).slice(0, 5).map((z) => z[0]);
+      const fac = FI ? Object.keys(FI.c).filter((o) => o !== id && (FI.c[o].lineas || "").includes(l) && ((FI.c[o].contra || {})[l] || []).slice(0, 6).some((z) => z[0] === id)).slice(0, 8) : [];
+      h.push(`<div class="caja"><h4>${LN[l]}</h4>`
+        + (dif.length ? `<div class="fuente">Le hacen counter:</div><div class="mini-camps">${dif.map((o) => `<button class="mini-camp" data-ficha="${o}">${img(o, "c")}${esc(nom(o))}</button>`).join("")}</div>` : "")
+        + (fac.length ? `<div class="fuente" style="margin-top:6px">Le hace counter a:</div><div class="mini-camps">${fac.map((o) => `<button class="mini-camp" data-ficha="${o}">${img(o, "c")}${esc(nom(o))}</button>`).join("")}</div>` : "")
         + (x.obj ? `<div class="fuente" style="margin-top:6px">Build: ${x.obj.map((n) => icoObj(n) + esc(n)).join(" → ")} · ${runasHtml(x.runas)} · ${hechHtml(x.sums)}</div>` : "") + `</div>`);
     }
     if (c) h.push(`<div class="caja">${linkTop(id)}</div>`);

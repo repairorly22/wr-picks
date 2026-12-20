@@ -455,17 +455,12 @@ DEBUG, DEBUG_Y = False, set()
 # Counters generales conocidos (dato del usuario, jugador de top): le ganan la línea a la mayoría.
 # Sus medidas los infravaloran (la rabia de Gnar, la R y la parada de Fiora, el aturdimiento de 3 marcas de Kennen).
 GENERALES = {"b": {"fiora", "gnar", "kennen", "malphite"}, "m": {"galio", "malphite"}}
-FACIL_DE = {}  # x -> {c: {línea: % de victorias de c contra x}} (enfrentamientos fáciles de c en SeeMeta)
-for _c, _m in META["c"].items():
-    for _l, _d in (_m.get("l") or {}).items():
-        for _x, _wr, _esp in _d.get("fac", []): FACIL_DE.setdefault(_x, {}).setdefault(_c, {})[_l] = (_wr, _esp)
 
 
 def counters(x, V, out, INM, lin=None):
     """Candidatos que le hacen counter a x. Cada factor vale 0-1 y trae su motivo en texto.
     Lógica (la de Rammus): llegarle sin que él te llegue, pegarle donde no aguanta, no darle lo que castiga,
     frenar o esquivar su control, y tener con qué matarlo sin quedar vendido tras el combo.
-    Se suma lo que dicen las partidas reales (SeeMeta, misma línea): si x pierde contra y, cuenta a favor.
     Y las mecánicas de cada kit (tools/mecanicas.py): bloqueos de proyectiles, escudos de hechizos, cortes de
     deslizamientos, bloqueo de básicos, inmunidad al control, invulnerabilidad, resistencias del kit."""
     X, rx = V[x], out[x]["rep"]
@@ -473,15 +468,7 @@ def counters(x, V, out, INM, lin=None):
     t3 = lambda v: v / 3
     n = lambda v: max(0, min(1, (v - 1) / 9))
     w = lambda v: n(v) ** 1.5  # cuánto pesa una debilidad: poco si es baja, mucho si es alta
-    real, facil = {}, {}
-    for l, d in ((META["c"].get(x) or {}).get("l") or {}).items():
-        if lin and l != lin: continue  # en una línea, solo las partidas reales de esa línea
-        for c, wr, esp in d.get("dif", []): real[c] = (wr, esp - wr)
-        for c, wr, _ in d.get("fac", []): facil[c] = wr
-    # lo mismo visto desde el otro lado: si c tiene a x entre sus enfrentamientos fáciles, c le gana a x
-    for c, ls in FACIL_DE.get(x, {}).items():
-        for l, wr in ls.items():
-            if (not lin or l == lin) and c not in real: real[c] = (100 - wr[0], wr[0] - wr[1])
+    # Solo el sistema propio (fichas + mecánicas de los kits + counters generales): sin estadísticas de partidas.
     res = []
     for y in V:
         if y == x or (lin and lin not in LIN_DE[y]): continue
@@ -532,12 +519,8 @@ def counters(x, V, out, INM, lin=None):
         if my["rf"]: f.append((1.0, t3(my["rf"]) * n(1 + 9 * rx[0] / 100) * (0.6 + 0.4 * w(X["basicos"])), "su kit aguanta su daño físico"))
         if my["nm"]: f.append((0.6, t3(my["nm"]) * w(X["rafaga"]), "no muere aunque le acierte todo el combo"))
         if my["iv"]: f.append((0.5, t3(my["iv"]) * (1 - n(X["escape"])) * (1 - n(X["area"])), "lo embosca invisible"))
-        if lin and y in GENERALES.get(lin, ()) and y not in facil:
+        if lin and y in GENERALES.get(lin, ()):
             f.append((1.3, 1.0, "counter general de la línea: le gana a la mayoría"))
-        # partidas reales (misma línea)
-        if y in real:  # x pierde contra y, o le va peor de lo esperado por la fuerza de ambos
-            rv = min(1, max(0, (50.5 - real[y][0]) / 4) + max(0, real[y][1]) / 4)
-            if rv > 0: f.append((2.0, rv, f"en partidas reales le gana ({100 - real[y][0]:.0f}% a su favor)"))
         # tener con qué matarlo sin quedar vendido: contra un rival con aguante cuenta más el daño sostenido que el combo
         ofensa = Y["dps"] * 0.5 + Y["total"] * 0.3 + Y["rafaga"] * 0.2 if X["aguante"] >= 5 else max(Y["dps"], Y["rafaga"], Y["total"])
         mata = n(ofensa - X["aguante"] * 0.35 + 3)
@@ -551,7 +534,6 @@ def counters(x, V, out, INM, lin=None):
         sc *= (1 - 0.55 * t3(mx["bp"]) * t3(my["pr"])) * (1 - 0.4 * t3(mx["ad"]) * t3(my["dd"])) * (1 - 0.45 * t3(mx["bb"]) * w(Y["basicos"]))
         if mx["eh"] and my["uc"]: sc *= 1 - 0.35 * t3(mx["eh"]) * t3(my["uc"])
         if lin and y in GENERALES.get(lin, ()): sc *= 1.2
-        if y in facil: sc *= 0.35  # en partidas reales x le gana a y: no es su counter
         if DEBUG and y in DEBUG_Y: print(f"   {x}<-{y} base={base:.2f} mata={mata:.2f} vive={vive:.2f} sc={sc:.2f}", [(m[:28], round(p * v, 2)) for p, v, m in f[:6]])
         por = [m for p, v, m in f if p * v >= 0.2][:3]
         if por: res.append((y, sc, por))
