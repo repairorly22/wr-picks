@@ -17,6 +17,7 @@ from fichas_criterio import DESPLAZAMIENTOS, RANGO_TARDIO, ESCALADO_EXTRA, AREA,
 
 E, H, META = datos.cargar()
 from correcciones_wiki import C as CORR_WIKI
+from mecanicas import MEC, FUERTES, DEBILES
 
 
 def _corregir():
@@ -221,6 +222,11 @@ def basico(st, T, acc):
     return d
 
 
+# Veneno de Singed (Q): es un rastro detrás de él, no un aura; el rival lo pisa ~1/3 del tiempo al perseguirlo
+RASTRO = {("singed", "Q"): 0.35}
+MIGHT = [32, 40, 48, 56, 68, 80, 92, 104, 122, 140, 158, 176, 196, 216, 236]
+
+
 def analizar(i, L, nObj, T):
     """Devuelve daño por tipo en una ventana de 6 s, ráfaga (2 s), dps, poke y desglose."""
     h, st = H[i], estado(i, L, nObj)
@@ -233,6 +239,8 @@ def analizar(i, L, nObj, T):
         if not r: continue
         sub = {}
         d = danoHab(a, st, r, T, sub)
+        if (i, k) in RASTRO:  # daño que deja en el suelo: el rival solo lo pisa una parte del tiempo
+            d *= RASTRO[(i, k)]; sub = {t: v * RASTRO[(i, k)] for t, v in sub.items()}
         hab[k] = (d, sub)
         cd = max(1, val(a.get("cd", 10), r, L))
         cds[k] = cd
@@ -262,6 +270,14 @@ def analizar(i, L, nObj, T):
     if isinstance(P.get("veneno"), dict):
         sub = {}; pas += sum(comp(c, st, 4, T, sub) for c in P["veneno"].get("d", [])) / 3
         for t, v in sub.items(): accB[t] = accB.get(t, 0) + v / 3
+    # pasivas que el modelo de habilidades marca como simuladas aparte (esp), con los mismos valores que src/motor.js
+    esp, mf = h.get("esp"), 100 / (100 + max(0, T["armor"] * (1 - st["armpen"]) - st["leth"]))
+    if esp == "fiora":  # vitales: daño verdadero por % de vida máxima cada ~3.5 s
+        v = (0.035 + 0.0005 * st["bad"]) * T["hp"] / 3.5
+        pas += v; accB["v"] = accB.get("v", 0) + v; acc["pct"] = acc.get("pct", 0) + v * 6
+    if esp == "darius":  # Hemorragia a 5 acumulaciones + Poder noxiano (daño de ataque extra) la mitad del tiempo
+        v = 5 * (3.6 + (9.2 - 3.6) * (L - 1) / 14 + 0.08 * st["bad"]) * mf + 0.5 * MIGHT[L - 1] * st["as"] * mf
+        pas += v; accB["f"] = accB.get("f", 0) + v
     dpsH = sum(d / cds[k] for k, (d, _) in hab.items())
     rafaga = sum(d for d, _ in hab.values()) + 2 * aa1
     ventana = 0
@@ -429,39 +445,61 @@ LINEAS = "bjmas"
 
 
 def lineasDe(i):
-    """Líneas donde se juega: las de la wiki más las que tienen al menos 0,5% de partidas en SeeMeta."""
-    s = set(C[i].get("l") or "")
-    for l, d in ((META["c"].get(i) or {}).get("l") or {}).items():
-        if d.get("pr", 0) >= 0.5: s.add(l)
-    return s
+    """Líneas donde se juega de verdad: las que tienen al menos 0,5% de partidas en SeeMeta.
+    La wiki lista líneas posibles que casi nadie juega (Amumu o Warwick en top): solo se usa si no hay datos reales."""
+    s = {l for l, d in ((META["c"].get(i) or {}).get("l") or {}).items() if d.get("pr", 0) >= 0.5}
+    return s or set(C[i].get("l") or "")
+
+
+DEBUG, DEBUG_Y = False, set()
+# Counters generales conocidos (dato del usuario, jugador de top): le ganan la línea a la mayoría.
+# Sus medidas los infravaloran (la rabia de Gnar, la R y la parada de Fiora, el aturdimiento de 3 marcas de Kennen).
+GENERALES = {"b": {"fiora", "gnar", "kennen", "malphite"}, "m": {"galio", "malphite"}}
+FACIL_DE = {}  # x -> {c: {línea: % de victorias de c contra x}} (enfrentamientos fáciles de c en SeeMeta)
+for _c, _m in META["c"].items():
+    for _l, _d in (_m.get("l") or {}).items():
+        for _x, _wr, _esp in _d.get("fac", []): FACIL_DE.setdefault(_x, {}).setdefault(_c, {})[_l] = (_wr, _esp)
 
 
 def counters(x, V, out, INM, lin=None):
     """Candidatos que le hacen counter a x. Cada factor vale 0-1 y trae su motivo en texto.
     Lógica (la de Rammus): llegarle sin que él te llegue, pegarle donde no aguanta, no darle lo que castiga,
     frenar o esquivar su control, y tener con qué matarlo sin quedar vendido tras el combo.
-    Se suma lo que dicen las partidas reales (SeeMeta, misma línea): si x pierde contra y, cuenta a favor."""
+    Se suma lo que dicen las partidas reales (SeeMeta, misma línea): si x pierde contra y, cuenta a favor.
+    Y las mecánicas de cada kit (tools/mecanicas.py): bloqueos de proyectiles, escudos de hechizos, cortes de
+    deslizamientos, bloqueo de básicos, inmunidad al control, invulnerabilidad, resistencias del kit."""
     X, rx = V[x], out[x]["rep"]
+    mx = MEC[x]
+    t3 = lambda v: v / 3
     n = lambda v: max(0, min(1, (v - 1) / 9))
     w = lambda v: n(v) ** 1.5  # cuánto pesa una debilidad: poco si es baja, mucho si es alta
-    real = {}
+    real, facil = {}, {}
     for l, d in ((META["c"].get(x) or {}).get("l") or {}).items():
         if lin and l != lin: continue  # en una línea, solo las partidas reales de esa línea
-        for c, wr, _ in d.get("dif", []): real[c] = (wr, l)
+        for c, wr, esp in d.get("dif", []): real[c] = (wr, esp - wr)
+        for c, wr, _ in d.get("fac", []): facil[c] = wr
+    # lo mismo visto desde el otro lado: si c tiene a x entre sus enfrentamientos fáciles, c le gana a x
+    for c, ls in FACIL_DE.get(x, {}).items():
+        for l, wr in ls.items():
+            if (not lin or l == lin) and c not in real: real[c] = (100 - wr[0], wr[0] - wr[1])
     res = []
     for y in V:
         if y == x or (lin and lin not in LIN_DE[y]): continue
         Y, ry = V[y], out[y]["rep"]
+        my = MEC[y]
         f = []
         mag, fis, ver = ry[1] / 100, ry[0] / 100, ry[2] / 100
         # 1) alcance: le pega desde lejos y él es de corto alcance (y no queda atrapado: escape o desenganche)
         ventaja = (Y["abas"] - X["abas"]) / 9
+        # si x bloquea proyectiles y la distancia de y vive de proyectiles, esa ventaja casi desaparece
+        ventaja *= 1 - 0.75 * t3(mx["bp"]) * t3(my["pr"])
         if ventaja > 0: f.append((1.2, ventaja * n(max(Y["escape"], Y["deseng"])) * 1.3, "le pega desde lejos y no deja que se acerque"))
         # 2) daño donde no aguanta, o que ignora resistencias
         hueco = (X["afis"] - X["amag"]) / 9
         if hueco > 0: f.append((1.3, hueco * mag * 1.6, "su daño es mágico, justo donde menos aguanta"))
         if hueco < 0: f.append((1.3, -hueco * fis * 1.6, "su daño es físico, justo donde menos aguanta"))
-        f.append((1.1, w(X["aguante"]) * n(Y["tanques"]) * min(1, 0.6 + Y["pct"] / 15 + ver), "rompe tanques: daño por % de vida o verdadero"))
+        tanque = w(X["aguante"]) * (1 - 0.7 * n(max(X["dps"], X["total"])))  # tanque de verdad: mucho aguante y poco daño
+        f.append((1.3, tanque * n(Y["tanques"]) * min(1, 0.6 + Y["pct"] / 15 + ver), "rompe tanques: daño por % de vida o verdadero"))
         # 3) no darle lo que castiga
         f.append((1.0, w(X["devuelto"]) * (1 - n(Y["basicos"])), "no usa básicos: no recibe el daño devuelto"))
         # 4) si x vive de sus básicos: tanque contra físico, daño devuelto o control seguro
@@ -475,8 +513,31 @@ def counters(x, V, out, INM, lin=None):
         f.append((0.8, w(X["inicia"]) * n(max(Y["deseng"], Y["escape"])), "frena o esquiva su entrada"))
         f.append((0.9, w(X["rafaga"]) * (1 - n(X["dps"])) * n(Y["aguante"] * 0.5 + Y["cura"] * 0.25 + Y["escudo"] * 0.25), "aguanta su combo y gana la pelea larga"))
         f.append((0.8, w(X["cura"]) * n(Y["anticura"]), "le corta la curación"))
+        # mecánicas de los kits
+        if my["bp"] and mx["pr"]:  # el poke móvil todavía puede ganarle temprano: cuenta un poco menos
+            f.append((1.4, t3(my["bp"]) * t3(mx["pr"]) * (1 - 0.35 * n(X["movil"])), "bloquea los proyectiles de los que vive"))
+        if my["eh"]:
+            f.append((1.1, t3(my["eh"]) * max(t3(mx["uc"]), n(X["unahab"]) * 0.8 if X["unahab"] >= 7 else 0, w(X["duro"]) * 0.7), "bloquea su habilidad clave o su control"))
+        # cuerpo a cuerpo contra cuerpo a cuerpo: quién gana el intercambio largo
+        if X["abas"] <= 3 and Y["abas"] <= 3:
+            duelo = lambda Z: Z["dps"] * 0.45 + Z["rafaga"] * 0.2 + Z["aguante"] * 0.25 + Z["cura"] * 0.1
+            dif = duelo(Y) - duelo(X)
+            if dif > 0 and not (Y["basicos"] <= 2 and Y["area"] >= 7): f.append((1.15, min(1, dif / 2.5), "le gana el intercambio cuerpo a cuerpo"))
+        if Y["temprana"] > X["temprana"]: f.append((0.8, min(1, (Y["temprana"] - X["temprana"]) / 4), "es más fuerte en la línea temprana"))
+        if my["bb"]: f.append((1.25, t3(my["bb"]) * w(X["basicos"]), "anula sus básicos (ceguera, esquiva o menos velocidad de ataque)"))
+        if my["ad"] and mx["dd"]: f.append((1.2, t3(my["ad"]) * t3(mx["dd"]), "le corta los deslizamientos de los que depende"))
+        if my["it"]: f.append((0.9, t3(my["it"]) * max(w(X["rafaga"]), n(X["unahab"])) * 0.9, "se vuelve intocable y le hace fallar el combo"))
+        if my["ac"] and X["duro"] >= 5: f.append((0.9, t3(my["ac"]) * w(X["duro"]), "ignora su control"))
+        if my["rm"]: f.append((1.1, t3(my["rm"]) * n(1 + 9 * rx[1] / 100), "su kit aguanta su daño mágico"))
+        if my["rf"]: f.append((1.0, t3(my["rf"]) * n(1 + 9 * rx[0] / 100) * (0.6 + 0.4 * w(X["basicos"])), "su kit aguanta su daño físico"))
+        if my["nm"]: f.append((0.6, t3(my["nm"]) * w(X["rafaga"]), "no muere aunque le acierte todo el combo"))
+        if my["iv"]: f.append((0.5, t3(my["iv"]) * (1 - n(X["escape"])) * (1 - n(X["area"])), "lo embosca invisible"))
+        if lin and y in GENERALES.get(lin, ()) and y not in facil:
+            f.append((1.3, 1.0, "counter general de la línea: le gana a la mayoría"))
         # partidas reales (misma línea)
-        if y in real: f.append((1.2, min(1, (52 - real[y][0]) / 8 + 0.4), f"en partidas reales le gana ({100 - real[y][0]:.0f}% a su favor)"))
+        if y in real:  # x pierde contra y, o le va peor de lo esperado por la fuerza de ambos
+            rv = min(1, max(0, (50.5 - real[y][0]) / 4) + max(0, real[y][1]) / 4)
+            if rv > 0: f.append((2.0, rv, f"en partidas reales le gana ({100 - real[y][0]:.0f}% a su favor)"))
         # tener con qué matarlo sin quedar vendido: contra un rival con aguante cuenta más el daño sostenido que el combo
         ofensa = Y["dps"] * 0.5 + Y["total"] * 0.3 + Y["rafaga"] * 0.2 if X["aguante"] >= 5 else max(Y["dps"], Y["rafaga"], Y["total"])
         mata = n(ofensa - X["aguante"] * 0.35 + 3)
@@ -484,8 +545,14 @@ def counters(x, V, out, INM, lin=None):
         f.sort(key=lambda t: -t[0] * t[1])
         base = sum(p * v for p, v, _ in f[:5])
         # contra uno de cuerpo a cuerpo, otro de cuerpo a cuerpo tiene que llegarle y aguantarle: cuenta menos
-        if X["abas"] <= 2 and Y["abas"] <= 2: base *= 0.75
+        if X["abas"] <= 2 and Y["abas"] <= 2: base *= 0.88
         sc = base * (0.45 + 0.55 * mata) * (0.5 + 0.5 * vive) * (0.85 + 0.15 * Y["impacto"] / 10)
+        # y sufre las mecánicas de x: si x le bloquea los proyectiles, le corta los saltos o le anula los básicos, y deja de ser counter
+        sc *= (1 - 0.55 * t3(mx["bp"]) * t3(my["pr"])) * (1 - 0.4 * t3(mx["ad"]) * t3(my["dd"])) * (1 - 0.45 * t3(mx["bb"]) * w(Y["basicos"]))
+        if mx["eh"] and my["uc"]: sc *= 1 - 0.35 * t3(mx["eh"]) * t3(my["uc"])
+        if lin and y in GENERALES.get(lin, ()): sc *= 1.2
+        if y in facil: sc *= 0.35  # en partidas reales x le gana a y: no es su counter
+        if DEBUG and y in DEBUG_Y: print(f"   {x}<-{y} base={base:.2f} mata={mata:.2f} vive={vive:.2f} sc={sc:.2f}", [(m[:28], round(p * v, 2)) for p, v, m in f[:6]])
         por = [m for p, v, m in f if p * v >= 0.2][:3]
         if por: res.append((y, sc, por))
     res.sort(key=lambda t: -t[1])
@@ -652,10 +719,11 @@ def main():
         jug = [i for i in IDS if l in LIN_DE[i]]
         media = {y: sum(sc for i in IDS for yy, sc, _ in todos[i] if yy == y) / len(IDS) for y in jug}
         for i in IDS:
-            lst = sorted(((y, sc - 0.75 * media[y], por) for y, sc, por in todos[i]), key=lambda t: -t[1])
+            lst = sorted(((y, sc - 0.25 * media[y], por) for y, sc, por in todos[i]), key=lambda t: -t[1])
             lst = [t for t in lst if t[1] > 0][:10]
-            out[i]["contra"][l] = [[y, round(sc, 2), [mot(m) for m in por[:3]]] if k < 5 else [y, round(sc, 2)] for k, (y, sc, por) in enumerate(lst)]
+            out[i]["contra"][l] = [[y, round(sc, 2), [mot(m) for m in por[:3]]] if k < 6 else [y, round(sc, 2)] for k, (y, sc, por) in enumerate(lst)]
     for i in IDS: out[i]["lineas"] = "".join(l for l in LINEAS if l in LIN_DE[i])
+    for i in IDS: out[i]["fu"], out[i]["de"] = FUERTES[i], DEBILES[i]
     doc = {"motivos": MOT, "medidas": [{"id": a, "n": b, "g": c, "d": d} for a, b, c, d in MEDIDAS], "grupos": GRUPOS, "c": out}
     txt = ("// Generado por tools/fichas.py: ficha de cada campeón, medidas del 1 al 10 (10 = el mejor del juego).\n"
            "// rep = reparto del daño [% físico, % mágico, % verdadero]. rev = ficha revisada a mano.\n"

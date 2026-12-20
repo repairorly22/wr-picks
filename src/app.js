@@ -937,12 +937,17 @@
   // la tarjeta
   const GOPEN = { ench: !MINI, build: !MINI };
   const chipC = (id, txt, cls) => `<button class="mini-c ${cls || ""}" data-ficha="${id}">${img(id)}${esc(nom(id))}${txt ? ` <small>${txt}</small>` : ""}</button>`;
-  function pintarGanar() {
+  // la pregunta de "¿cómo te fue?" vive en un solo lugar (arriba, junto a Nuevo) y nunca se repite
+  function preguntaPendiente() {
+    const pend = leer("wr2-pendiente", null), f = $("#fin-partida");
+    if (pend && Date.now() - (pend.t || 0) > 6 * 3600e3 && pend.t) { escribir("wr2-pendiente", null); return ""; }
+    if (!pend || (f && !f.hidden && f.dataset.fin === "1")) return "";
+    return `<div class="caja resultado"><b>¿Cómo te fue con ${esc(nom(pend.yo))}${pend.rv ? " vs " + esc(nom(pend.rv)) : ""}?</b><div class="chips"><button class="gana" data-res="1">✔ Gané</button><button class="pierde" data-res="0">✖ Perdí</button><button data-res="x">Omitir</button></div></div>`;
+  }
+  // pestaña Plan: lo que antes iba en la tarjeta "Cómo ganar" del draft
+  function planDraft() {
     const yo = D.ali[D.linea] || null, rv = rivalEn(D.linea), lt = lecturaTiempo(), fo = focos(yo);
-    $("#v-draft").classList.toggle("con-pick", !!yo);
-    const pend = leer("wr2-pendiente", null);
-    const preg = pend ? `<div class="caja resultado"><b>¿Cómo te fue con ${esc(nom(pend.yo))}${pend.rv ? " vs " + esc(nom(pend.rv)) : ""}?</b><span class="fuente">La app aprende de tus partidas para recomendarte mejor.</span><div class="chips"><button class="gana" data-res="1">✔ Gané</button><button class="pierde" data-res="0">✖ Perdí</button><button data-res="x">Omitir</button></div></div>` : "";
-    if (!yo && !lt && !fo) { $("#ganar").innerHTML = preg; return; }
+    if (!yo && !lt && !fo) return lecturaEquipos();
     const h = [];
     const f = fraseTuya(yo, rv, D.linea);
     if (f) h.push(`<div class="g-tuya"><span class="g-et">Tú vs ${esc(nom(rv))}</span>${f}</div>`);
@@ -963,20 +968,26 @@
       else if (fo.yoCarry) filas.push(`<span class="etq">Tú</span><div class="fuente">Eres el daño del equipo: pelea detrás de tu frente.</div>`);
       h.push(`<div class="datos g-focos">${filas.join("")}</div>`);
     }
-    if (yo && rivales().length) {
+    return `<div class="caja ganar"><h4>🎯 Cómo ganar este draft</h4>${h.join("")}</div>` + lecturaEquipos();
+  }
+  // draft: debajo de las recomendaciones, solo el detalle de tu campeón (build y enfrentamientos)
+  function pintarGanar() {
+    const yo = D.ali[D.linea] || null;
+    $("#v-draft").classList.toggle("con-pick", !!yo);
+    if (!yo) { $("#ganar").innerHTML = ""; return; }
+    const h = [];
+    if (rivales().length) {
       const e = enfrentamientos(yo, D.linea), fila = (t, a, cls) => a.length ? `<span class="etq">${t}</span><div class="chips-c">${a.map(([id, x]) => chipC(id, x, cls)).join("")}</div>` : "";
       const cuerpo = fila("Borras", e.borras, "gana") + fila("Le ganas", e.ganas, "gana") + fila("Evita", e.evita, "pierde");
-      if (cuerpo) h.push(`<details class="g-sub" data-g="ench" ${GOPEN.ench ? "open" : ""}><summary>⚔ Tus enfrentamientos con ${esc(nom(yo))}</summary><div class="datos">${cuerpo}</div></details>`);
+      if (cuerpo) h.push(`<details class="g-sub" data-g="ench" ${GOPEN.ench ? "open" : ""}><summary>⚔ Tus enfrentamientos</summary><div class="datos">${cuerpo}</div></details>`);
     }
-    if (yo && rivales().length) {
-      const a = ajustes(yo, D.linea);
-      const ar = armado(yo, D.linea);
-      h.push(`<details class="g-sub" data-g="build" ${GOPEN.build ? "open" : ""}><summary>🛠 Build, hechizos y runas contra ellos</summary>`
-        + (ar ? bloqueBuild(ar, yo, D.linea) : "")
-        + (a.items.length ? `<h5 class="g-h5">Por qué cambia contra este equipo</h5><ul class="g-items">${a.items.map(([n, p]) => `<li>${icoObj(n)}<b>${esc(n)}</b><span class="fuente">${p}</span></li>`).join("")}</ul>` : `<p class="fuente" style="margin:4px 0">Tu build de siempre sirve contra este equipo.</p>`)
-        + (() => { const t = [...a.sums, ...a.runas].filter((x) => !/^(Tus hechizos de siempre|Las más usadas)/.test(textoPlano(x))); return t.length ? `<ul class="porque">${t.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""; })() + `</details>`);
-    }
-    $("#ganar").innerHTML = preg + `<div class="caja ganar"><h4>🎯 Cómo ganar</h4>${h.join("")}</div>`;
+    const a = rivales().length ? ajustes(yo, D.linea) : { items: [], sums: [], runas: [] };
+    const ar = armado(yo, D.linea);
+    h.push(`<details class="g-sub" data-g="build" ${GOPEN.build ? "open" : ""}><summary>🛠 Build, hechizos y runas${rivales().length ? " contra ellos" : ""}</summary>`
+      + (ar ? bloqueBuild(ar, yo, D.linea) : "")
+      + (a.items.length ? `<h5 class="g-h5">Por qué cambia contra este equipo</h5><ul class="g-items">${a.items.map(([n, p]) => `<li>${icoObj(n)}<b>${esc(n)}</b><span class="fuente">${p}</span></li>`).join("")}</ul>` : rivales().length ? `<p class="fuente" style="margin:4px 0">Tu build de siempre sirve contra este equipo.</p>` : "")
+      + (() => { const t = [...a.sums, ...a.runas].filter((x) => !/^(Tus hechizos de siempre|Las más usadas)/.test(textoPlano(x))); return t.length ? `<ul class="porque">${t.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""; })() + `</details>`);
+    $("#ganar").innerHTML = `<div class="caja ganar"><h4>${img(yo, "c")} ${esc(nom(yo))} · ${LN[D.linea]} <button class="chico" data-plan-con="${yo}">📋 Plan</button></h4>${h.join("")}</div>`;
   }
 
   // ---------- letrero junto a la burbuja: consejos cortos que van rotando (se apaga con 💬) ----------
@@ -1056,7 +1067,6 @@
   }
   const LC = { b: "Top", j: "Jg", m: "Mid", a: "ADC", s: "Sup" };
   function pintarDraft() {
-    $("#mi-linea").innerHTML = LIN.map((l) => `<button data-linea="${l}" class="${l === D.linea ? "on" : ""}">${LC[l]}</button>`).join("");
     $("#ali").innerHTML = LIN.map((l) => casilla(D.ali[l], l === D.linea ? "★ " + LC[l] + " · tú" : LN[l], `data-sel="ali:${l}"`, l === D.linea ? "yo" : "")).join("");
     const lr = lineasRivales();
     $("#riv").innerHTML = D.riv.map((id, i) => casilla(id, id ? `<span class="tag-l ${D.rivL[i] ? "fijo" : ""}" data-lrival="${i}">${LC[lr[i]] || "?"} ▾</span>` : "Rival " + (i + 1), `data-sel="riv:${i}"`)).join("");
@@ -1069,15 +1079,13 @@
     }).join("");
     // modo
     document.querySelectorAll("[data-modo]").forEach((b) => b.classList.toggle("on", b.dataset.modo === MODO));
-    $("#modo-ayuda").textContent = MODO === "solo" ? "Solo queue: prioriza ganar tu línea y hacer daño para ganar por kills, sin dejar al equipo sin lo básico."
-      : "Equipo: arma una composición completa (frente, inicio y daño de ambos tipos) y recomienda para cada línea.";
     // bans sugeridos (solo antes de que haya rival en tu línea)
     const rival = rivalEn(D.linea);
     const sb = !rival && D.bans.length < 10 ? sugerirBans() : [];
-    $("#sug-bans").innerHTML = sb.length ? `<div class="caja chica"><h4>Bans que te ayudan en ${LN[D.linea]}</h4><div class="mini-camps">${sb.map((b) => `<button class="mini-camp" data-banear="${b.id}">${img(b.id, "c")}${esc(nom(b.id))}${b.por ? ` <span class="fuente">counter de ${esc(nom(b.por))}</span>` : ""}</button>`).join("")}</div><div class="fuente">Toca para ponerlo en bans.</div></div>` : "";
-    $("#analisis").innerHTML = lecturaEquipos();
+    $("#sug-bans").innerHTML = sb.length ? `<span class="etq">Banea</span>${sb.map((b) => `<button class="sb" data-banear="${b.id}" title="${esc(nom(b.id))}${b.por ? " · counter de " + esc(nom(b.por)) : ""}">${img(b.id)}<span>${esc(nom(b.id))}</span></button>`).join("")}` : "";
+    $("#pendiente").innerHTML = preguntaPendiente();
     pintarGanar();
-    const recs = recomendar(D.linea, 5);
+    const recs = recomendar(D.linea, 7);
     $("#t-rec").textContent = `${MODO === "solo" ? "Picks para ganar" : "Picks para el equipo"} · ${LN[D.linea]}` + (rival ? ` vs ${nom(rival)}` : " a ciegas");
     $("#rec").innerHTML = recs.length ? recs.map((r, i) => tarjetaRec(r, i, rival)).join("")
       : `<p class="fuente">No hay datos del parche para esta línea.</p>`;
@@ -1213,6 +1221,7 @@
     $("#plan-yo").innerHTML = yo ? `${img(yo)}<span>${esc(nom(yo))}<br><span class="fuente">tú · ${LN[D.linea]}</span></span>` : `<span class="img letra-img">?</span><span>Tu campeón</span>`;
     $("#plan-riv").innerHTML = rv ? `${img(rv)}<span>${esc(nom(rv))}<br><span class="fuente">rival · ${LN[D.linea]}</span></span>` : `<span class="img letra-img">?</span><span>Rival</span>`;
     $("#plan").innerHTML = plan(yo, rv, D.linea);
+    $("#plan-draft").innerHTML = P.yo || P.rv ? "" : planDraft();
   }
 
   // ---------- general ----------
@@ -1226,6 +1235,23 @@
     todo(); window.scrollTo(0, 0);
   }
 
+  // mantener presionada una casilla de tu equipo: esa es tu línea (el toque normal elige campeón)
+  let largo = null, trasLargo = 0;
+  document.addEventListener("pointerdown", (ev) => {
+    const b = ev.target.closest && ev.target.closest('[data-sel^="ali:"]'); if (!b) return;
+    clearTimeout(largo && largo.t);
+    largo = { x: ev.clientX, y: ev.clientY, t: setTimeout(() => {
+      const l = b.dataset.sel.split(":")[1]; largo = null; trasLargo = Date.now();
+      try { navigator.vibrate && navigator.vibrate(25); } catch (e) {}
+      if (l !== D.linea) { D.linea = l; P = { yo: null, rv: null }; guardar(); todo(); }
+      avisar(`★ Tu línea: ${LN[l]}`, 1300);
+    }, 450) };
+  }, true);
+  const sinLargo = () => { if (largo) { clearTimeout(largo.t); largo = null; } };
+  document.addEventListener("pointerup", sinLargo, true);
+  document.addEventListener("pointercancel", sinLargo, true);
+  document.addEventListener("pointermove", (ev) => { if (largo && Math.hypot(ev.clientX - largo.x, ev.clientY - largo.y) > 12) sinLargo(); }, true);
+  document.addEventListener("contextmenu", (ev) => { if (ev.target.closest && ev.target.closest('[data-sel^="ali:"]')) ev.preventDefault(); }, true);
   // recuerda qué partes de "Cómo ganar" dejaste abiertas o cerradas
   document.addEventListener("toggle", (ev) => { const g = ev.target && ev.target.dataset && ev.target.dataset.g; if (g) GOPEN[g] = ev.target.open; }, true);
   document.addEventListener("click", (ev) => {
@@ -1241,6 +1267,7 @@
       D.rivL[i] = sig; guardar(); return todo();
     }
     if ((b = q("[data-duda]"))) { abrirSelector({ tipo: "ban", i: D.bans.length, duda: +b.dataset.duda }); $("#sel-titulo").textContent = "¿Qué campeón es este ban?"; return; }
+    if (Date.now() - trasLargo < 700 && q('[data-sel^="ali:"]')) return; // fue pulsación larga
     if ((b = q("[data-sel]"))) { const [tipo, v] = b.dataset.sel.split(":"); return abrirSelector(tipo === "ali" ? { tipo, l: v } : { tipo, i: +v }); }
     if ((b = q("[data-linea]"))) { D.linea = b.dataset.linea; P = { yo: null, rv: null }; guardar(); return todo(); }
     if ((b = q("[data-elegir]"))) { SEL = { tipo: "ali", l: D.linea }; return poner(b.dataset.elegir); }
@@ -1271,21 +1298,22 @@
     if (q("#plan-riv")) return abrirSelector({ tipo: "rv" });
     if ((b = q("#b-nuevo")) && D.ali[D.linea]) { // ya elegiste campeón: antes de vaciar, ¿cómo te fue?
       const f = $("#fin-partida"), pt = partidaDe(D);
-      if (!f.hidden) { f.hidden = true; return; }
+      if (!f.hidden) { f.hidden = true; f.dataset.fin = ""; return todo(); }
+      escribir("wr2-pendiente", null); $("#pendiente").innerHTML = ""; f.dataset.fin = "1";
       f.innerHTML = `<b>¿Cómo te fue con ${esc(nom(pt.yo))}${pt.rv ? " vs " + esc(nom(pt.rv)) : ""}?</b><span class="fuente">Se anota y se empieza un draft nuevo.</span>`
         + `<div class="fin-bot"><button class="gana" data-fin="1">✔ Gané</button><button class="pierde" data-fin="0">✖ Perdí</button><button data-fin="r" title="Vacía sin anotar: remake o partida que no cuenta">↺ Rehacer sin anotar</button><button data-fin="c">Cancelar</button></div>`;
       f.hidden = false; return;
     }
     if ((b = q("[data-fin]"))) {
-      const f = $("#fin-partida"), v = b.dataset.fin; f.hidden = true;
+      const f = $("#fin-partida"), v = b.dataset.fin; f.hidden = true; f.dataset.fin = "";
       if (v === "c") return;
       if (v === "1" || v === "0") { const pt = partidaDe(D); anotar(pt, v === "1"); }
       escribir("wr2-pendiente", null);
       const l = D.linea; D = nuevoDraft(); D.linea = l; P = { yo: null, rv: null }; guardar(); todo(); window.scrollTo(0, 0); return;
     }
     if ((b = q("#b-nuevo"))) { // dos toques: funciona igual en la app y en la burbuja (sin ventanas de confirmación)
-      if (!b.classList.contains("confirmar")) { b.classList.add("confirmar"); b.textContent = "¿Borrar? Toca otra vez"; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove("confirmar"); b.textContent = "↺ Nuevo"; }, 3000); return; }
-      clearTimeout(b._t); b.classList.remove("confirmar"); b.textContent = "↺ Nuevo";
+      if (!b.classList.contains("confirmar")) { b.classList.add("confirmar"); b.textContent = "¿Borrar?"; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove("confirmar"); b.textContent = "↺"; }, 3000); return; }
+      clearTimeout(b._t); b.classList.remove("confirmar"); b.textContent = "↺";
       pendiente(D); const l = D.linea; D = nuevoDraft(); D.linea = l; P = { yo: null, rv: null }; guardar(); todo(); window.scrollTo(0, 0); return;
     }
     if ((b = q("[data-res]"))) {
@@ -1359,7 +1387,12 @@
     let rv = null; try { const m = lineasRivales(); for (const i in m) if (m[i] === viejo.linea) rv = viejo.riv[i]; } catch (e) {}
     return { t: Date.now(), l: viejo.linea, yo, rv };
   }
-  function pendiente(viejo) { const pt = partidaDe(viejo); if (pt) escribir("wr2-pendiente", pt); }
+  function pendiente(viejo) {
+    const pt = partidaDe(viejo); if (!pt) return;
+    const h = hist(), u = h[h.length - 1];
+    if (u && u.yo === pt.yo && (u.rv || null) === (pt.rv || null) && Date.now() - u.t < 3 * 3600e3) return; // esa partida ya se anotó
+    pt.t = Date.now(); escribir("wr2-pendiente", pt);
+  }
   function anotar(pt, gano) {
     const hs = hist(); hs.push({ t: Date.now(), l: pt.l, yo: pt.yo, rv: pt.rv || null, gano }); escribir("wr2-hist", hs.slice(-300));
     avisar(gano ? "✔ Anotado: ganaste con " + nom(pt.yo) : "✖ Anotado: perdiste con " + nom(pt.yo), 1800);
@@ -1621,7 +1654,7 @@
   window.WR_VIVO = {
     estado(on, msg) {
       $("#b-vivo").classList.toggle("on", !!on);
-      $("#b-vivo").textContent = on ? "🔴 En vivo" : "🔴 Vivo";
+      $("#b-vivo").textContent = on ? "🔴 Vivo" : "🔴";
       if (!on) vivoAvisado = false;
       if (msg) { avisar(msg, 5000); try { AND().globo(msg, "[]"); } catch (e) {} }
     },

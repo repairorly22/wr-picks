@@ -71,6 +71,7 @@ shutil.copy(RAIZ / "icons" / "ref.jpg", SITIO / "icons")
 (SITIO / "data").mkdir(exist_ok=True)
 shutil.copy(RAIZ / "data" / "fichas.js", SITIO / "data")
 shutil.copy(RAIZ / "fichas.html", SITIO)
+shutil.copy(RAIZ / "campeones.html", SITIO)
 archivos = ["./", "index.html", "manifest.webmanifest"] + [
     p.relative_to(SITIO).as_posix() for p in sorted((SITIO / "icons").rglob("*.*"))]
 h = hashlib.sha1()

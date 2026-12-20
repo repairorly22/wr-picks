@@ -45,6 +45,10 @@
   .cnt { margin-top: 8px; font-size: 12.5px; }
   .cnt b { color: #ffb3b3; } .cnt > b:first-child { display: block; }
   .cnt.bld > b:first-child { color: #9fd0ff; }
+  .cnt.fd b { display: block; color: #9fe6b8; } .cnt.fd b + ul + b { color: #ffb3b3; }
+  .cnt.fd ul { margin: 3px 0 6px; padding-left: 18px; } .cnt.fd li { margin: 2px 0; }
+  .cnt .gana { flex-wrap: wrap; } .cnt .gana span { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 1px; border-radius: 999px; background: rgba(120,220,160,.12); border: 1px solid rgba(120,220,160,.35); }
+  .cnt .gana img { width: 20px; height: 20px; border-radius: 50%; }
   .cnt div { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
   .cnt img { width: 24px; height: 24px; border-radius: 6px; }
   .hint { color: var(--m); font-size: 11px; margin-top: 6px; }
@@ -58,7 +62,7 @@
     <select id="orden"><option value="">Orden: nombre</option></select>
   </div>
   <div class="lin" id="lin"></div>
-  <div class="ley">1-10 (10 = el mejor de Wild Rift). Verde alto, rojo bajo; en debilidades al revés. ✎ = medida de criterio (no sale de datos). Toca una ficha para ver todo.</div>
+  <div class="ley"><a href="campeones.html" style="color:#9fd0ff">📄 Documento: fortalezas, debilidades y counters de todos</a><br>1-10 (10 = el mejor de Wild Rift). Verde alto, rojo bajo; en debilidades al revés. ✎ = medida de criterio (no sale de datos). Toca una ficha para ver todo.</div>
 </header>
 <main id="lista"></main>
 <script src="data/fichas.js"></script>
@@ -70,6 +74,12 @@
   const LIN = [["", "Todas"], ["b", "Top"], ["j", "Jungla"], ["m", "Mid"], ["a", "ADC"], ["s", "Soporte"]];
   const NL = { b: "Top", j: "Jungla", m: "Mid", a: "ADC", s: "Soporte" };
   let filtro = "", orden = "", q = "";
+  // a quién le hace counter cada uno: está entre los 6 primeros counters de ese rival, en una línea que ambos juegan
+  const GANA = {};
+  for (const [rid, rc] of Object.entries(F.c)) for (const l of (rc.lineas || "")) ((rc.contra || {})[l] || []).slice(0, 6).forEach(([cid, sc]) => {
+    if (!(F.c[cid] && (F.c[cid].lineas || "").includes(l))) return;
+    ((GANA[cid] = GANA[cid] || {})[l] = GANA[cid][l] || []).push([rid, sc]);
+  });
   const sel = document.getElementById("orden");
   for (const g of Object.keys(F.grupos)) {
     const og = document.createElement("optgroup"); og.label = ICON[g] + " " + F.grupos[g];
@@ -112,6 +122,11 @@
       const lst = ((c.contra || {})[l] || []).filter((x) => x[2]).map(([cid, , por]) => [cid, por.map(mot).join("; ")]);
       if (lst.length) cnt += `<div class="cnt"><b>Le hacen counter en ${NL[l]} <small style="color:var(--m)">(calculado)</small></b>${lst.map(fila).join("")}</div>`;
     }
+    for (const l of (c.lineas || "")) {
+      const g = ((GANA[id] || {})[l] || []).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      if (g.length) cnt += `<div class="cnt"><b>Le hace counter a, en ${NL[l]}</b><div class="gana">${g.map(([cid]) => `<span><img src="icons/campeones/${cid}.jpg" alt="">${esc(F.c[cid].n)}</span>`).join("")}</div></div>`;
+    }
+    const fd = (c.fu || c.de) ? `<div class="cnt fd"><b>💪 Fortalezas</b><ul>${(c.fu || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul><b>⚠️ Debilidades</b><ul>${(c.de || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
     const build = c.build && c.build.length ? `<div class="cnt bld"><b>Build usada para medir</b><span class="sub">${c.build.map(esc).join(" · ")}</span><br><small style="color:var(--m)">${esc(c.bfuente || "")}</small></div>` : "";
     const lineas = [...(c.l || "")].map((x) => NL[x]).filter(Boolean).join(" · ");
     return `<div class="card" data-id="${id}"><div class="top"><img src="icons/campeones/${id}.jpg" alt="" loading="lazy"><div>` +
@@ -120,7 +135,7 @@
       (orden ? `<div class="n" style="margin-left:auto;font-size:20px;color:${color(c.v[IDX[orden]], M[IDX[orden]].g === "debil")}">${c.v[IDX[orden]]}</div>` : "") + `</div>` +
       `<div class="rep"><i class="rf" style="width:${f}%"></i><i class="rm" style="width:${mg}%"></i><i class="rv" style="width:${v}%"></i></div>` +
       `<div class="repl"><span>🟠 físico ${f}%</span><span>🔵 mágico ${mg}%</span><span>⚪ verdadero ${v}%</span></div>` +
-      `<div class="chips">${resumen(c)}</div><div class="grupos">${grupos}${cnt}${build}</div></div>`;
+      `<div class="chips">${resumen(c)}</div><div class="grupos">${fd}${grupos}${cnt}${build}</div></div>`;
   }
   const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   function pintar() {

@@ -42,21 +42,21 @@
   <!-- DRAFT -->
   <section id="v-draft" class="vista">
     <div class="panel controles">
-      <div id="modo" class="segmento"><button data-modo="solo">⚔ Solo queue</button><button data-modo="equipo">🛡 Equipo</button></div>
-      <div class="fila-linea">
-        <div id="mi-linea" class="lineas"></div>
-        <button id="b-auto" hidden title="Autollenar desde tu última captura">📷</button>
-        <button id="b-vivo" hidden title="Leer el draft en vivo (se apaga sola al empezar la partida)">🔴 Vivo</button>
-        <button id="b-nuevo">↺ Nuevo</button>
+      <div class="fila-ctl">
+        <div id="modo" class="segmento"><button data-modo="solo">⚔ Solo</button><button data-modo="equipo">🛡 Equipo</button></div>
+        <button id="b-auto" class="ico" hidden title="Leer tu última captura del draft">📷</button>
+        <button id="b-vivo" class="ico" hidden title="Leer el draft en vivo (se apaga sola al empezar la partida)">🔴</button>
+        <button id="b-nuevo" class="ico" title="Draft nuevo">↺</button>
         <input id="auto-arch" type="file" accept="image/*" hidden>
       </div>
       <div id="fin-partida" class="fin-partida" hidden></div>
-      <p id="modo-ayuda" class="ayuda"></p>
+      <div id="pendiente"></div>
+      <div class="bans-fila"><span class="etq">Bans</span><div id="bans" class="casillas-ban"></div></div>
+      <div id="sug-bans" class="sug-bans"></div>
     </div>
     <div class="panel tablero">
-      <div class="equipo ali"><div class="eq-t">Mi equipo</div><div id="ali" class="casillas"></div></div>
+      <div class="equipo ali"><div class="eq-t">Mi equipo <span class="eq-ayuda">mantén presionada tu línea</span></div><div id="ali" class="casillas"></div></div>
       <div class="equipo riv"><div class="eq-t">Rivales</div><div id="riv" class="casillas"></div></div>
-      <div class="bans-fila"><span class="etq">Bans</span><div id="bans" class="casillas-ban"></div></div>
     </div>
     <div class="zona-rec">
       <div class="sec-t"><h3 id="t-rec">Recomendados</h3></div>
@@ -64,13 +64,12 @@
       <div id="rec-equipo"></div>
     </div>
     <div id="ganar"></div>
-    <div id="analisis"></div>
-    <div id="sug-bans"></div>
     <p class="fuente" id="fuente-rec"></p>
   </section>
 
   <!-- PLAN -->
   <section id="v-plan" class="vista" hidden>
+    <div id="plan-draft"></div>
     <div class="duelo">
       <button id="plan-yo" class="sel-camp"></button>
       <span class="vs">vs</span>
