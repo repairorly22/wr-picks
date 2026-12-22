@@ -8,7 +8,7 @@ Object.assign(window.HAB, {
     Q: { cd: 7, rango: 800, lanz: 0.25, ss: true, d: [{ t: "m", b: [40, 75, 110, 145], ap: 0.45 }],
          segundo: { retardo: 0.8, rango: 800, ss: true, d: [{ t: "v", b: [40, 75, 110, 145], ap: 0.45 }] } },
     W: { cd: [8, 7, 6, 5], rango: 550, d: [{ t: "m", b: [62.5, 111.2, 159.9, 208.5], ap: 0.487 }] },
-    E: { cd: 12, rango: 900, lanz: 0.25, ss: true, d: [{ t: "m", b: [60, 100, 140, 180], ap: 0.5 }], cc: { t: "stun", dur: [1.4, 1.6, 1.8, 2] } },
+    E: { cd: 12, rango: 900, lanz: 0.25, ss: true, d: [{ t: "m", b: [60, 100, 140, 180], ap: 0.5 }], cc: { t: "charm", dur: [1.4, 1.6, 1.8, 2] } },
     R: { cd: [75, 65, 55], rango: 800, dash: 400, veces: 3, entre: 1, d: [{ t: "m", b: [60, 90, 120], ap: 0.35 }] },
   },
   akshan: {

@@ -161,6 +161,78 @@
     e.dano = e.n ? e.total / e.n : 0;
     return e;
   }
+  // ---------- composición: qué lleva cada equipo, qué le falta y qué le sobra ----------
+  // cada eje con su valor del equipo (0-10), el umbral para decir "le falta" y cuántos fuertes hacen que "sobre"
+  const EJES = [
+    { k: "frente", n: "Frente", txt: "alguien que aguante", m: "aguante", modo: "max", falta: 7 },
+    { k: "inicio", n: "Inicio", txt: "quien inicie peleas", m: "inicia", modo: "max", falta: 7 },
+    { k: "control", n: "Control", txt: "control duro", m: "duro", modo: "top2", falta: 6 },
+    { k: "poke", n: "Poke", txt: "daño desde lejos", m: "poke", modo: "top2" },
+    { k: "proteger", n: "Protección", txt: "quien proteja a su carry", m: "deseng", modo: "max" },
+    { k: "tanques", n: "Rompe tanques", txt: "quien rompa tanques", m: "tanques", modo: "max" },
+    { k: "area", n: "Pelea en área", txt: "daño en área", m: "area", modo: "top2" },
+    { k: "tarde", n: "Escala", txt: "escalado para el final", m: "tardia", modo: "prom" },
+  ];
+  function compo(ids) {
+    ids = ids.filter((id) => id && FI && FI.c[id]);
+    const c = { n: ids.length, ids, fis: 0, mag: 0, falta: [], sobra: [], v: {} };
+    for (const id of ids) { const r = FI.c[id].rep; c.fis += r[0] + r[2] / 2; c.mag += r[1] + r[2] / 2; }
+    const tot = c.fis + c.mag || 1; c.pFis = c.fis / tot; c.pMag = c.mag / tot;
+    c.ad = ids.filter((id) => FI.c[id].rep[0] >= 55).length; c.ap = ids.filter((id) => FI.c[id].rep[1] >= 55).length;
+    for (const e of EJES) {
+      const v = ids.map((id) => fv(id, e.m)).sort((a, b) => b - a);
+      c.v[e.k] = !v.length ? 0 : e.modo === "max" ? v[0] : e.modo === "top2" ? (v[0] + (v[1] != null ? v[1] : v[0] * 0.5)) / 2 : v.reduce((a, b) => a + b, 0) / v.length;
+      c[e.k + "N"] = v.filter((x) => x >= 7).length;
+      if (e.falta && ids.length >= 3 && v[0] < e.falta) c.falta.push(e);
+      if (ids.length >= 3 && c[e.k + "N"] >= 3) c.sobra.push(e);
+    }
+    if (ids.length >= 3 && c.pFis >= 0.72) { c.falta.push({ k: "mag", n: "Daño mágico", txt: "daño mágico" }); c.sobra.push({ k: "fis", n: "Daño físico", txt: "daño físico" }); }
+    if (ids.length >= 3 && c.pMag >= 0.72) { c.falta.push({ k: "fis", n: "Daño físico", txt: "daño físico" }); c.sobra.push({ k: "mag", n: "Daño mágico", txt: "daño mágico" }); }
+    c.cura = ids.filter((id) => fv(id, "cura") >= 7); c.sinEscape = ids.filter((id) => fv(id, "escape") <= 4);
+    c.carry = ids.slice().sort((a, b) => fv(b, "impacto") - fv(a, "impacto"))[0] || null;
+    return c;
+  }
+  // por qué este pick compensa lo que le falta a tu equipo y responde a lo que lleva el rival
+  function compensa(id, aliados, enemigos) {
+    const a = compo(aliados), e = compo(enemigos), si = [], vs = []; let s = 0;
+    const fis = FI.c[id].rep[0] + FI.c[id].rep[2] / 2, mag = FI.c[id].rep[1] + FI.c[id].rep[2] / 2;
+    for (const f of a.falta) {
+      const ok = f.k === "mag" ? mag >= 60 : f.k === "fis" ? fis >= 60 : f.m && fv(id, f.m) >= 7;
+      if (ok) { si.push(f.txt); s += 1.2; }
+    }
+    for (const f of a.sobra) if ((f.k === "fis" && fis >= 70) || (f.k === "mag" && mag >= 70)) { s -= 1; vs.push(`<span class="pierde">tu equipo ya va cargado de ${f.txt}</span>`); }
+    if (e.n >= 2) {
+      if (e.pFis >= 0.65 && fv(id, "afis") >= 7) { vs.push(`aguanta su daño físico (${e.ad} de ${e.n} pegan físico)`); s += 0.8; }
+      if (e.pMag >= 0.65 && fv(id, "amag") >= 7) { vs.push(`aguanta su daño mágico (${e.ap} de ${e.n} pegan mágico)`); s += 0.8; }
+      if (e.v.poke >= 7 && fv(id, "inicia") >= 7) { vs.push("los alcanza antes de que su poke los desgaste"); s += 0.8; }
+      if (e.v.inicio >= 8 && fv(id, "deseng") >= 7) { vs.push("frena su entrada"); s += 0.8; }
+      if (e.n >= 3 && e.v.frente < 6 && fv(id, "rafaga") >= 7) { vs.push("no tienen frente: su combo llega directo a su línea de atrás"); s += 0.8; }
+      if (e.v.tarde >= 7 && fv(id, "temprana") >= 7) { vs.push("ellos escalan: este los castiga antes de que lleguen a sus objetos"); s += 0.6; }
+      if (e.v.tarde <= 4.5 && e.n >= 3 && fv(id, "tardia") >= 7) { vs.push("ellos se apagan al final y este escala"); s += 0.6; }
+    }
+    return { s, si, vs };
+  }
+  function panelCompo() {
+    const nos = LIN.map((x) => D.ali[x]).filter(Boolean), ellos = rivales();
+    if (nos.length + ellos.length < 2) return "";
+    const a = compo(nos), e = compo(ellos);
+    const barra = (v, lado) => `<i class="lb ${lado}"><b style="width:${Math.max(0, Math.min(10, v)) * 10}%"></b></i>`;
+    const pct = (c) => c.n ? `<span class="dmg"><b class="f" style="flex:${Math.max(1, Math.round(c.pFis * 100))}"></b><b class="m" style="flex:${Math.max(1, Math.round(c.pMag * 100))}"></b></span>` : `<span class="dmg vacio"></span>`;
+    const filas = EJES.filter((x) => x.k !== "area").map((x) => { const va = a.v[x.k] || 0, ve = e.v[x.k] || 0;
+      return `${barra(va, "izq")}<span class="eje ${a.n && e.n && va - ve >= 1.5 ? "gana" : a.n && e.n && ve - va >= 1.5 ? "pierde" : ""}">${x.n}</span>${barra(ve, "der")}`; }).join("");
+    const lado = (c, quien) => {
+      if (!c.n) return `<div class="cp-lado"><span class="fuente">${quien === "nos" ? "Elige campeones" : "Sin rivales todavía"}</span></div>`;
+      const ch = (arr, cls) => arr.map((x) => `<span class="chip-c ${cls}">${x.n}</span>`).join("");
+      return `<div class="cp-lado"><div class="cp-tipo">${c.ad} físico · ${c.ap} mágico</div>`
+        + (c.falta.length ? `<div class="cp-f"><span>Falta</span>${ch(c.falta, "falta")}</div>` : c.n >= 3 ? `<div class="cp-f"><span>Falta</span><span class="chip-c ok">Nada clave</span></div>` : "")
+        + (c.sobra.length ? `<div class="cp-f"><span>Mucho</span>${ch(c.sobra, "sobra")}</div>` : "") + `</div>`;
+    };
+    return `<div class="caja compo"><div class="compo-t"><span class="cab-a">Ustedes</span><h4>Composición</h4><span class="cab-r">Ellos</span></div>
+      <div class="dmg-fila">${pct(a)}<span class="eje">Físico / Mágico</span>${pct(e)}</div>
+      <div class="espejo sin-cab">${filas}</div>
+      <div class="cp-lados">${lado(a, "nos")}${lado(e, "ellos")}</div></div>`;
+  }
+
   // ---------- estilo de cada equipo: asalto, poke o protección (piedra, papel o tijera) ----------
   // Asalto (entrar con control) le gana al poke (no le da tiempo a desgastar); el poke le gana a la protección
   // (los desgasta antes de que haya pelea); la protección le gana al asalto (frena la entrada y castiga al que entra).
@@ -229,6 +301,7 @@
     D.riv.forEach((e, i) => { if (e) linDe[e] = lr[i] || D.rivL[i] || (FI.c[e] && FI.c[e].lineas && FI.c[e].lineas[0]) || l; });
     // 1) counters entre todos los rivales elegidos, cada uno en su línea (el de tu línea pesa doble)
     let contra = 0, aFavor = 0, peor = null;
+    const tambien = [];
     for (const e of enemigos) {
       const peso = e === rival ? 2 : 1;
       const k = contraDe(id, e, linDe[e] || l);
@@ -238,9 +311,11 @@
         aFavor += g.sc * peso;
         let kit = null; try { kit = e === rival && "bma".includes(l) ? lineaDuelo(id, e, l).filter((x) => x.k === "f").slice(0, 2).map((x) => x.t) : null; } catch (err) { kit = null; }
         const gen = (g.por || []).find((m) => !/counter general/.test(m));
-        r.push(`<b>Le gana a ${esc(nom(e))}</b>: ${kit && kit.length ? kit.join(" ") : gen ? esc(gen.charAt(0).toUpperCase() + gen.slice(1)) + "." : "según su ficha."}`);
+        if (e !== rival) { tambien.push(`<b>${esc(nom(e))}</b>${gen ? ` (${esc(gen)})` : ""}`); continue; }
+        r.push(`<b>Le gana a ${esc(nom(e))}</b>${kit && kit.length ? ": " + kit.join(" ") : gen ? ": " + esc(gen.charAt(0).toUpperCase() + gen.slice(1)) + "." : "."}`);
       }
     }
+    if (tambien.length) r.push(`${rival ? "También le gana a" : "Le gana a"} ${tambien.join(", ")}.`);
     s += aFavor * 2.2 - contra * 2.6;
     if (peor) r.push(`<span class="pierde">${esc(nom(peor.e))} le hace counter${peor.k.por ? ": " + esc(peor.k.por.join("; ")) : ""}</span>`);
     // desventaja clara: el rival de línea, o dos rivales, entre sus peores counters
@@ -264,14 +339,19 @@
     const eq = equipoFichas(aliados);
     if (eq.n >= 2) {
       const fis = c.rep[0] + c.rep[2] / 2, mag = c.rep[1] + c.rep[2] / 2, tot = eq.fis + eq.mag || 1;
-      if (eq.fis / tot >= 0.68 && mag >= 60) { s += 2.5; tags.push(["AP", "gana"]); r.push("Tu equipo va casi todo con daño físico: este pega mágico"); }
-      else if (eq.mag / tot >= 0.68 && fis >= 60) { s += 2.5; tags.push(["AD", "gana"]); r.push("Tu equipo va casi todo con daño mágico: este pega físico"); }
-      else if ((eq.fis / tot >= 0.68 && fis >= 70) || (eq.mag / tot >= 0.68 && mag >= 70)) { s -= 2; r.push(`<span class="pierde">Tu equipo ya va cargado de daño ${fis >= 70 ? "físico" : "mágico"}</span>`); }
-      if (eq.frente < 7 && fv(id, "aguante") >= 7) { s += 2.2; tags.push(["Frente", "gana"]); r.push("Tu equipo no tiene quien aguante: este da el frente"); }
-      if (eq.inicio < 7 && fv(id, "inicia") >= 7) { s += 1.6; tags.push(["Inicio", "gana"]); r.push("Aporta el inicio de peleas que le falta al equipo"); }
+      if (eq.fis / tot >= 0.68 && mag >= 60) { s += 2.5; tags.push(["AP", "gana"]); }
+      else if (eq.mag / tot >= 0.68 && fis >= 60) { s += 2.5; tags.push(["AD", "gana"]); }
+      else if ((eq.fis / tot >= 0.68 && fis >= 70) || (eq.mag / tot >= 0.68 && mag >= 70)) s -= 2;
+      if (eq.frente < 7 && fv(id, "aguante") >= 7) { s += 2.2; tags.push(["Frente", "gana"]); }
+      if (eq.inicio < 7 && fv(id, "inicia") >= 7) { s += 1.6; tags.push(["Inicio", "gana"]); }
       if (eq.dano >= 6.5 && fv(id, "total") >= 7 && fv(id, "aguante") < 5 && fv(id, "inicia") < 6) { s -= 1.8; r.push("<span class=\"pierde\">Tu equipo ya tiene mucho daño y le falta otra cosa</span>"); }
-      if (eq.dano < 4.5 && fv(id, "total") >= 7) { s += 2; tags.push(["Daño", "gana"]); r.push("Tu equipo pega poco: este pone el daño"); }
+      if (eq.dano < 4.5 && fv(id, "total") >= 7) { s += 2; tags.push(["Daño", "gana"]); }
     }
+    const cp = compensa(id, aliados.filter(Boolean), enemigos);
+    s += cp.s;
+    const cpBien = cp.vs.filter((x) => !/class="pierde"/.test(x)), cpMal = cp.vs.filter((x) => /class="pierde"/.test(x));
+    if (cp.si.length || cpBien.length) r.push(`<span class="compensa"><b>Compensa:</b> ${[cp.si.length ? `le da a tu equipo ${cp.si.join(", ")}, que le falta` : "", ...cpBien].filter(Boolean).join("; ")}.</span>`);
+    if (cpMal.length) r.push(`<span class="pierde">Ojo: ${cpMal.map((x) => x.replace(/<[^>]+>/g, "")).join("; ")}.</span>`);
     // 4) lo que casi nadie mira: estilo de equipo, ganks, su carry, su frente y su curación
     const av = draftAvanzado(id, l, aliados.filter(Boolean), enemigos, linDe);
     s += av.s; r.push(...av.r); tags.push(...av.tags);
@@ -319,7 +399,7 @@
       let s = 0, d = null, sim = null;
       // fichas: counters contra todos los rivales, impacto y lo que le falta al equipo (manda sobre el simulador)
       const pf = porFichas(id, l, aliadosSin(l), rivales(), rival, solo);
-      if (pf) { s += pf.s; r.unshift(...pf.r.slice(0, 6)); tags.push(...pf.tags); }
+      if (pf) { s += pf.s; const cpL = pf.r.filter((x) => /class="compensa"/.test(x)), resto = pf.r.filter((x) => !/class="compensa"/.test(x)); r.unshift(...resto.slice(0, 1), ...cpL, ...resto.slice(1, 6)); tags.push(...pf.tags); }
       if (rival) {
         d = duelo(id, rival, l);
         if (esMiCounter(l, id, rival)) { s -= 6; r.push(`<b class="pierde">Marcaste que ${esc(nom(rival))} te hace counter con ${esc(nom(id))}</b>`); }
@@ -654,7 +734,7 @@
       const esc1 = M.escape.filter((e) => e.s !== "R")[0] || M.escape.find((e) => e.s === "R");
       let t = `Su ${hn(cc)} ${CC_TXT[cc.t]}${cc.t === "slow" && cc.v ? ` ${rgo(cc.v, true)}` : ""}${cc.dur ? ` ${rgo(cc.dur)} s` : ""}${as ? ` y te baja ${rgo(as.d.asRed, true)} la velocidad de ataque` : ""} (cada ${cc.cd} s).`;
       if (as && estiloBuild((META.c[yo] && META.c[yo].l[l] && META.c[yo].l[l].obj) || []) === "basicos") t += " Yendo de básicos, no intercambies mientras lo tengas puesto.";
-      t += esc1 ? ` Cuando te la tire, sal con ${hn(esc1)} y vuelve cuando se le acabe.` : cc.t === "slow" ? " No tienes escape: no te quedes a su alcance cuando la tenga lista." : " Guarda Destello para cuando te la acierte.";
+      t += esc1 ? ` Cuando te la tire, sal con ${hn(esc1)}${esc1.ms ? ` (+${rgo(esc1.ms, true)} de velocidad${esc1.dur ? ` ${rgo(esc1.dur)} s` : ""})` : ""} y vuelve cuando se le acabe.` : cc.t === "slow" ? " No tienes escape: no te quedes a su alcance cuando la tenga lista." : " Guarda Destello para cuando te la acierte.";
       out.push({ p: 9, t });
     }
     // 3) su defensa temporal (definitiva o escudos): no pelear mientras dure
@@ -674,14 +754,40 @@
     const t0 = fv(yo, "temprana") - fv(rv, "temprana"), t2 = fv(rv, "tardia") - fv(yo, "tardia");
     if (t0 >= 2 && t2 >= 2) out.push({ k: "f", p: 7, t: `Eres más fuerte al inicio y ${nR} al final: saca tu ventaja en los primeros niveles (placas, kills, súbditos) y no lo dejes llegar tranquilo a sus objetos.` });
     else if (t0 <= -2) out.push({ k: "o", p: 6, t: `${nR} es más fuerte en los primeros niveles: no pelees el nivel 2 ni 3; farmea y espera a tu nivel 5.` });
-    // 6) tu forma de matarlo
+    // 6) su habilidad de más daño y si se puede esquivar
+    const dmgDe = (a) => (a.d || []).reduce((t, c) => t + (Array.isArray(c.b) ? c.b[c.b.length - 1] : c.b || 0), 0) * ((a.ticks && a.ticks.n) || 1);
+    const fuerte = ["Q", "W", "E"].map((x) => K.cc.concat([]) && HAB[rv] && HAB[rv][x] ? { s: x, a: HAB[rv][x] } : null).filter((x) => x && x.a.d).sort((a, b) => dmgDe(b.a) - dmgDe(a.a))[0];
+    if (fuerte) { const h = habES(rv, fuerte.s), x = { n: h ? h.n : fuerte.s, cd: h && h.cd ? h.cd : rgo(fuerte.a.cd) };
+      out.push({ k: "o", p: 6, t: `Su golpe más fuerte es ${hn(x)} (cada ${x.cd} s)${fuerte.a.ss ? ", un tiro que se puede esquivar: muévete de lado y no te pares detrás de tus súbditos" : fuerte.a.rango && fuerte.a.rango <= 400 ? ", de corto alcance: no lo dejes llegar con ella lista" : ""}. Cuando la gaste tienes ${String(x.cd).split("/")[0]} s para intercambiar.` }); }
+    // 7) su definitiva
+    const RR = HAB[rv] && HAB[rv].R, rh = habES(rv, "R");
+    if (RR && rh) {
+      const rcc = [RR.cc, RR.cc2].find((c) => c && CC_TXT[c.t]), x = { n: rh.n }, cd = rh.cd || rgo(RR.cd);
+      if (RR.usar === "ejecutar") out.push({ k: "o", p: 7, t: `Su definitiva ${hn(x)} remata a los que tienen poca vida${RR.ejecutaUmbral ? ` (menos del ${rgo(RR.ejecutaUmbral, true)})` : ""}: desde nivel 5 no te quedes a su alcance con poca vida.` });
+      else if (rcc) out.push({ k: "o", p: 6, t: `Su definitiva ${hn(x)} ${CC_TXT[rcc.t]}${rcc.dur ? ` ${rgo(rcc.dur)} s` : ""} (cada ${cd} s): desde nivel 5 es su momento de buscarte; si la gasta en otra cosa, tienes ${String(cd).split("/")[0]} s libres.` });
+      else if (RR.dash || RR.blink) out.push({ k: "o", p: 5, t: `Desde nivel 5 su definitiva ${hn(x)} lo acerca${typeof RR.dash === "number" ? ` ${RR.dash}` : ""}: la distancia segura ya no es la misma; guarda tu escape para después de que la use.` });
+    }
+    // 8) tu definitiva: para qué guardarla contra él
+    const MR = HAB[yo] && HAB[yo].R, mh = habES(yo, "R");
+    if (MR && mh) {
+      const mcc = [MR.cc, MR.cc2].find((c) => c && CC_TXT[c.t]), bf = MR.buff || {}, x = { n: mh.n };
+      const uso = mcc ? `para asegurar la kill: ${CC_TXT[mcc.t].replace("te ", "lo ")}${mcc.dur ? ` ${rgo(mcc.dur)} s` : ""}` : bf.armor || bf.mr || bf.hp || bf.dr || bf.inmune ? "para aguantar su entrada: actívala cuando él vaya con todo, no antes" : MR.dash || MR.blink ? "para entrar cuando gaste su escape, o para salir si te atrapa" : "para rematar cuando esté por debajo de la mitad";
+      out.push({ k: "f", p: 4, t: `Tu definitiva ${hn(x)} (cada ${mh.cd || rgo(MR.cd)} s): úsala ${uso}.` });
+    }
+    // 9) su tipo de daño: qué defensa rinde
+    const pr = perfil(rv);
+    if (pr.t === "f" || pr.t === "m") out.push({ k: "p", p: 3, t: `Su daño es ${pr.t === "f" ? "físico: armadura temprana (Botas de placas) hace que pierda los intercambios" : "mágico: resistencia mágica temprana (Botas de Mercurio) hace que pierda los intercambios"}.` });
+    // 10) oleada
+    if (fv(yo, "area") - fv(rv, "area") >= 3) out.push({ k: "f", p: 4, t: `Limpias la oleada más rápido (área ${fv(yo, "area")} contra ${fv(rv, "area")}): empuja, gana la prioridad y llega primero al río o al heraldo.` });
+    else if (fv(rv, "area") - fv(yo, "area") >= 3) out.push({ k: "o", p: 4, t: `Limpia la oleada más rápido que tú: no lo persigas cuando empuje; avisa a tu equipo cuando rote.` });
+    // 11) tu forma de matarlo
     const miCC = M.cc.filter((c) => ["stun", "root", "knock", "pull", "supp", "taunt", "fear", "charm"].includes(c.t) && !c.a.requiereAire).sort((a, b) => (a.s === "R") - (b.s === "R"))[0];
     if (M.marcas && M.marcas.cc) out.push({ k: "f", p: 5, t: `Tu pasiva lo ${(CC_TXT[M.marcas.cc.t] || "te controla").replace("te ", "")} ${rgo(M.marcas.cc.dur)} s al juntar ${M.marcas.n} marcas de tus habilidades${M.combo ? `: combo ${M.combo.map((x) => { const h = habES(yo, x); return h ? esc(h.n) : x; }).join(" → ")}` : ""}.` });
     else if (miCC) out.push({ k: "f", p: 5, t: `Tu llave es ${hn(miCC)}: ${suCierre && suCierre.s !== miCC.s ? `tírala después de que gaste ${hn(suCierre)}` : "tírala cuando camine a un súbdito"} y sigue con todo.` });
     return out.sort((a, b) => b.p - a.p);
   }
   function cajaDuelo(yo, rv, l, d) {
-    let li = []; try { li = lineaDuelo(yo, rv, l).slice(0, 5); } catch (err) { li = []; }
+    let li = []; try { li = lineaDuelo(yo, rv, l).slice(0, 7); } catch (err) { li = []; }
     const ord = (x) => (x.k === "f" || x.k === "p" ? 0 : 1); li.sort((a, b) => ord(a) - ord(b));
     const max = HAB[yo] && HAB[yo].max ? HAB[yo].max.split("").map((x) => { const h = habES(yo, x); return h ? esc(h.n) : x; }) : null;
     return `<div class="caja duelo-caja"><h4>${d.gana ? "Cómo le ganas" : d.pierde ? "Cómo sobrevivir" : "Cómo ganar el duelo"} a ${esc(nom(rv))}</h4>${bloqueArmaDuelo(yo, rv, l)}`
@@ -1333,6 +1439,7 @@
     $("#sug-bans").innerHTML = sb.length ? `<span class="etq">Banea</span>${sb.map((b) => `<button class="sb" data-banear="${b.id}" title="${esc(nom(b.id))}${b.por ? " · counter de " + esc(nom(b.por)) : ""}">${img(b.id)}</button>`).join("")}` : "";
     $("#pendiente").innerHTML = preguntaPendiente();
     const recs = recomendar(D.linea, 7);
+    $("#compo").innerHTML = panelCompo();
     $("#t-rec").innerHTML = `${icoL(D.linea)} Picks para ganar · ${LN[D.linea]}` + (rival ? ` vs ${esc(nom(rival))}` : " a ciegas");
     $("#rec").innerHTML = recs.length ? recs.map((r, i) => tarjetaRec(r, i, rival)).join("")
       : `<p class="fuente">No hay datos del parche para esta línea.</p>`;

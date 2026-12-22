@@ -53,7 +53,7 @@ Object.assign(window.HAB, {
     Q: { cd: [7, 6, 5, 4], rango: 1050, lanz: 0.25, ss: true, d: [{ t: "m", b: [75, 140, 205, 270], ap: 0.75 }] },
     W: { cd: [12, 10, 8, 6], rango: 750, lanz: 0.25, requiereMarca: true, d: [{ t: "m", b: [70, 100, 130, 160], ap: 0.8 }],
          pasivaN: { n: 5, marcaHab: true, d: [{ t: "m", b: [55, 65, 75, 85], bad: [0.7, 0.8, 0.9, 1], ap: 0.3 }] } },
-    E: { cd: [7.5, 7, 6.5, 6], rango: 500, dash: 500, usar: "gap", d: [{ t: "m", b: [70, 120, 170, 220], ap: 0.7 }], buff: { dur: 3, as: [0.5, 0.6, 0.7, 0.8] } },
+    E: { cd: [7.5, 7, 6.5, 6], rango: 500, usar: "gap", d: [{ t: "m", b: [70, 120, 170, 220], ap: 0.7 }], buff: { dur: 3, as: [0.5, 0.6, 0.7, 0.8] }, buff2: { dur: 2, ms: 1 } },
     R: { cd: [80, 75, 70], rango: 550, lanz: 0.25, buff: { dur: 3, armor: [20, 40, 60], mr: [20, 40, 60] }, ticks: { n: 6, cada: 0.5 }, d: [{ t: "m", b: [25, 68.75, 112.5], ap: 0.1625 }] },
   },
   malphite: {
