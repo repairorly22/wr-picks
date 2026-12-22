@@ -234,7 +234,12 @@
       const k = contraDe(id, e, linDe[e] || l);
       if (k) { const p = k.sc * peso; contra += p; if (!peor || p > peor.p) peor = { e, p, k }; }
       const g = contraDe(e, id, l);
-      if (g) { aFavor += g.sc * peso; r.push(`Le hace counter a ${esc(nom(e))}${g.por ? ": " + esc(g.por.join("; ")) : ""}`); }
+      if (g) {
+        aFavor += g.sc * peso;
+        let kit = null; try { kit = e === rival && "bma".includes(l) ? lineaDuelo(id, e, l).filter((x) => x.k === "f").slice(0, 2).map((x) => x.t) : null; } catch (err) { kit = null; }
+        const gen = (g.por || []).find((m) => !/counter general/.test(m));
+        r.push(`<b>Le gana a ${esc(nom(e))}</b>: ${kit && kit.length ? kit.join(" ") : gen ? esc(gen.charAt(0).toUpperCase() + gen.slice(1)) + "." : "según su ficha."}`);
+      }
     }
     s += aFavor * 2.2 - contra * 2.6;
     if (peor) r.push(`<span class="pierde">${esc(nom(peor.e))} le hace counter${peor.k.por ? ": " + esc(peor.k.por.join("; ")) : ""}</span>`);
@@ -529,6 +534,161 @@
   }
   const JG_N = { asesino: "asesino: caza a los frágiles", tanque: "tanque de control: emboscadas seguras", duelista: "duelista: gana duelos y escala", mago: "mago: limpia rápido y pega en área", luchador: "luchador: fuerte temprano y en peleas cortas" };
 
+  // ---------- duelo de línea con los números del kit (nada de texto genérico) ----------
+  const rgo = (v, pct, suf = "") => {
+    if (v == null) return ""; if (v && v.lv) v = v.lv;
+    const f = (x) => (pct ? Math.round(x * 100) : Math.round(x * 100) / 100);
+    if (Array.isArray(v)) { const a = f(v[0]), b = f(v[v.length - 1]); return (a === b ? `${a}` : `${a}–${b}`) + (pct ? "%" : "") + suf; }
+    return f(v) + (pct ? "%" : "") + suf;
+  };
+  const CC_TXT = { slow: "te ralentiza", stun: "te aturde", root: "te inmoviliza", knock: "te levanta", pull: "te atrae", fear: "te asusta", taunt: "te provoca", supp: "te suprime", silence: "te silencia", blind: "te ciega", charm: "te encanta", sleep: "te duerme" };
+  const kitCache = {};
+  function kitDe(id) {
+    if (kitCache[id]) return kitCache[id];
+    const h = HAB[id] || {}, f = FI && FI.c[id];
+    const k = { id, cc: [], cierre: [], escape: [], defensa: [], debuff: [], cura: [], acum: null, alcHab: null };
+    k.base = (f && f.rango) || (EST[id] && EST[id].melee === false ? 500 : 175); k.alcance = k.base;
+    for (const sl of ["Q", "W", "E", "R"]) {
+      const a = h[sl]; if (!a || typeof a !== "object") continue;
+      const es = habES(id, sl), x = { s: sl, n: es ? es.n : sl, cd: es && es.cd ? es.cd : rgo(a.cd), a };
+      const rango = typeof a.rango === "number" ? a.rango : 0, mov = a.dash || a.blink || a.salto;
+      if (sl !== "R" && a.d && rango > k.alcance) { k.alcance = rango; k.alcHab = x; }
+      for (const c of [a.cc, a.cc2]) if (c && CC_TXT[c.t]) k.cc.push({ ...x, t: c.t, dur: c.dur, v: c.v, rango });
+      if (mov) { const dist = typeof mov === "number" ? mov : rango; k.cierre.push({ ...x, rango: dist || rango }); k.escape.push({ ...x, rango: dist }); }
+      for (const b of [a.buff, a.buff2]) if (b && typeof b === "object") {
+        if (b.ms && !mov) k.escape.push({ ...x, ms: b.ms, dur: b.dur });
+        const dura = Array.isArray(b.dur) ? b.dur[0] : b.dur || 0;
+        if (b.hp || b.inmune || b.noMorir || b.esquivaAA || b.bloqueaProy || ((b.armor || b.mr || b.dr) && dura >= 4)) k.defensa.push({ ...x, b });
+        if (b.regenFlat || b.regenMhp) k.cura.push({ ...x, tipo: "regen" });
+      }
+      if (a.cura) k.cura.push({ ...x, tipo: "cura" });
+      if (a.debuff) k.debuff.push({ ...x, d: a.debuff });
+      if (!k.acum && /"acum/.test(JSON.stringify(a))) k.acum = x;
+    }
+    // quien lo persigue: desplazamientos y controles a distancia
+    for (const c of k.cc) if (c.rango >= 400 && !k.cierre.some((z) => z.s === c.s)) k.cierre.push(c);
+    const P = h.P || {};
+    if (P.vampFis) k.cura.push({ s: "P", n: "su pasiva", tipo: "vamp", v: P.vampFis });
+    if (P.onhitCura || P.regenMhp || P.regenMiss || P.onhitCuraBajo) k.cura.push({ s: "P", n: "su pasiva", tipo: "regen" });
+    if (P.marcasHab) k.marcas = P.marcasHab;
+    k.combo = h.combo; k.max = h.max;
+    return (kitCache[id] = k);
+  }
+  const hn = (x) => `<b>${esc(x.n)}</b>`;
+  // builds: estilo y por qué sirven contra este rival
+  const ONHIT = new Set("kraken-slayer blade-of-the-ruined-king guinsoos-rageblade terminus nashors-tooth wits-end runaans-hurricane statikk-shiv phantom-dancer navori-quickblades rapid-firecannon".split(" "));
+  const APS = new Set("rabadons-deathcap ludens-echo infinity-orb hextech-rocketbelt liches-bane void-staff morellonomicon liandrys-torment riftmaker archangels-staff rod-of-ages cryptbloom bloodletters-curse banshees-veil zhonyas-hourglass awakened-soulstealer horizon-focus".split(" "));
+  const EFECTO = {
+    "kraken-slayer": "cada tercer básico le pega extra", "blade-of-the-ruined-king": "cada básico le quita un % de su vida actual y te cura",
+    "terminus": "tus básicos le van bajando armadura y resistencia", "nashors-tooth": "tus básicos suman daño mágico",
+    "mortal-reminder": "le corta la curación", "morellonomicon": "le corta la curación", "void-staff": "atraviesa su resistencia mágica",
+    "cryptbloom": "atraviesa su resistencia mágica", "liandrys-torment": "le quema un % de su vida máxima", "black-cleaver": "le baja la armadura",
+    "lord-dominiks-regard": "atraviesa su armadura", "seryldas-grudge": "atraviesa su armadura", "bloodletters-curse": "le baja la resistencia mágica",
+  };
+  const ANTICURA = new Set(["mortal-reminder", "morellonomicon", "chempunk-chainsword"]);
+  const E_TXT = { basicos: "básicos", mago: "mago", dano: "daño", aguante: "aguante" };
+  function estiloBuild(objs) {
+    const sl = objs.filter((o) => !/^Botas/.test(o)).map(objSlug);
+    const oh = sl.filter((x) => ONHIT.has(x)).length, ap = sl.filter((x) => APS.has(x)).length;
+    return oh >= 2 ? "basicos" : ap >= 2 ? "mago" : tipoSet(objs) === "Aguante" ? "aguante" : "dano";
+  }
+  function defensaTxt(K) { // lo que lo hace aguantar, con números
+    const d = K.defensa.find((z) => z.b.armor || z.b.mr || z.b.hp);
+    if (!d) return "";
+    const b = d.b, partes = [];
+    if (b.hp) partes.push(`+${rgo(b.hp)} de vida`);
+    if (b.armor && b.mr && JSON.stringify(b.armor) === JSON.stringify(b.mr)) partes.push(`+${rgo(b.armor)} de armadura y resistencia mágica`);
+    else { if (b.armor) partes.push(`+${rgo(b.armor)} de armadura`); if (b.mr) partes.push(`+${rgo(b.mr)} de resistencia mágica`); }
+    return `con ${hn(d)} gana ${partes.join(" y ")}${b.dur ? ` por ${rgo(b.dur)} s` : ""}`;
+  }
+  function buildContra(yo, rv, l) {
+    const ly = META.c[yo] && (META.c[yo].l[l] || META.c[yo].l[mejorLinea(yo)]); if (!ly) return null;
+    const cands = [], add = (o) => { if (o && o.length && !cands.some((c) => c.join() === o.join())) cands.push(o); };
+    add(ly.obj); for (const b of ly.builds || []) add(b[0]);
+    if (!cands.length) return null;
+    const K = kitDe(rv), cura = K.cura.length > 0;
+    const duro = fv(rv, "aguante") >= 7 || K.defensa.some((z) => z.b.armor || z.b.mr || z.b.hp) || cura, fragil = fv(rv, "aguante") <= 4 && !duro;
+    const pts = (o) => { const e = estiloBuild(o), t = o.map(objSlug).filter((x) => EFECTO[x]).length;
+      return duro ? t * 1.5 + (e === "basicos" ? 2 : 0) - (e === "mago" ? 2 : 0) : fragil ? (e === "mago" || e === "dano" ? 2 : 0) - (e === "aguante" ? 1 : 0) : 0; };
+    const ord = cands.map((o, i) => ({ o, e: estiloBuild(o), p: pts(o) - i * 0.3, n: i + 1 })).sort((a, b) => b.p - a.p);
+    const mejor = ord[0], peor = ord.find((x) => x.e !== mejor.e && x.p < mejor.p - 1) || null;
+    const ef = mejor.o.map(objSlug).map((x, i) => EFECTO[x] && (cura || !ANTICURA.has(x)) ? `${esc(mejor.o[i])}: ${EFECTO[x]}` : "").filter(Boolean).slice(0, 2);
+    let por = "";
+    const dfz = K.defensa.find((z) => z.b.armor || z.b.mr || z.b.hp);
+    if (duro) por = [dfz ? `con ${hn(dfz)} se vuelve mucho más resistente` : "", K.cura.some((c) => c.tipo === "vamp") ? "se cura con cada golpe" : cura ? "se cura mucho" : fv(rv, "aguante") >= 7 ? "aguanta mucho" : ""].filter(Boolean).join(" y ");
+    else if (fragil) por = "es frágil: tu combo lo baja rápido";
+    const anti = cura && !mejor.o.some((o) => ANTICURA.has(objSlug(o)));
+    return { mejor, peor, por, ef, anti, duro, fragil };
+  }
+  function bloqueArmaDuelo(yo, rv, l) {
+    const b = buildContra(yo, rv, l); if (!b) return "";
+    const m = b.mejor, txt = [];
+    if (b.por) txt.push(`${esc(nom(rv))}: ${b.por}.`);
+    if (b.ef.length) txt.push(b.ef.join("; ") + ".");
+    if (b.peor) txt.push(`<span class="pierde">La de ${E_TXT[b.peor.e]} no te conviene${b.duro ? (b.peor.e === "mago" ? ": tu ráfaga no lo baja" : ": no le quita vida a tiempo") : b.fragil ? ": tarda demasiado en matarlo" : ""}.</span>`);
+    if (b.anti) txt.push(`Se cura: lleva Ignición o un objeto que corte la curación.`);
+    return `<div class="bfila"><span class="bet">Arma · ${E_TXT[m.e]}</span><div class="tira obj">${m.o.map((n) => objTi(n)).join("")}</div></div><p class="arma-por">${txt.join(" ")}</p>`;
+  }
+  // claves del duelo, de la más importante a la menos: cada una nombra habilidades y números reales
+  function lineaDuelo(yo, rv, l) {
+    const M = kitDe(yo), K = kitDe(rv), out = [], nY = esc(nom(yo)), nR = esc(nom(rv));
+    // 1) distancia: quién alcanza a quién y con qué
+    const suCierre = K.cierre.filter((c) => c.s !== "R").sort((a, b) => (b.rango || 0) - (a.rango || 0))[0];
+    const miCierre = M.cierre.filter((c) => c.s !== "R").sort((a, b) => (b.rango || 0) - (a.rango || 0))[0];
+    if (l === "a") {
+      const dif = M.base - K.base;
+      if (dif >= 50) out.push({ k: "f", p: 10, t: `Tus básicos llegan a ${M.base} y los de ${nR} a ${K.base}: pégale cada vez que vaya a rematar un súbdito, desde donde no te alcanza.` });
+      else if (dif <= -50) out.push({ k: "o", p: 10, t: `Los básicos de ${nR} llegan a ${K.base} y los tuyos a ${M.base}: no farmees a su alcance; pelea solo cuando tu soporte lo atrape o él se acerque.` });
+    } else if (M.alcance - Math.max(K.alcance, 300) >= 150) {
+      out.push({ k: "f", p: 10, t: `Le pegas desde ${M.alcance}${M.alcHab ? ` con ${hn(M.alcHab)}` : " con tus básicos"} y ${nR} pega a ${K.alcance}. ${suCierre ? `Solo te alcanza con ${hn(suCierre)}${suCierre.rango ? ` (${suCierre.rango})` : ""}, cada ${suCierre.cd} s: castígalo justo después de que la gaste.` : "No tiene cómo acercarse: castígalo cada vez que vaya a rematar un súbdito."}` });
+    } else if (K.alcance - Math.max(M.alcance, 300) >= 150) {
+      const suSalida = K.escape.filter((e) => e.s !== "R")[0];
+      out.push({ k: "o", p: 9, t: `${nR} te pica desde ${K.alcance}${K.alcHab ? ` con ${hn(K.alcHab)}` : ""}. ${miCierre ? (suSalida ? `Su salida es ${hn(suSalida)} (cada ${suSalida.cd} s): guarda tu ${hn(miCierre)} para cuando la gaste; si la tiras antes, se escapa.` : `Entra con ${hn(miCierre)} justo después de que gaste ${K.alcHab ? hn(K.alcHab) : "su habilidad"}.`) : "No tienes con qué acercarte: farmea detrás de tus súbditos y espera a tu jungla."}` });
+    }
+    // 2) su control fuerte y tu respuesta
+    const pesoCC = (c) => ({ supp: 5, stun: 4, root: 3.5, knock: 3.5, pull: 3, fear: 3, taunt: 3, charm: 3, sleep: 3, silence: 2, blind: 1.5, slow: 1 })[c.t] * (1 + (Array.isArray(c.dur) ? c.dur[0] : c.dur || 1) / 3);
+    const cc = K.cc.filter((c) => c.s !== "R").sort((a, b) => pesoCC(b) - pesoCC(a))[0];
+    if (K.marcas && K.marcas.cc) out.push({ k: "o", p: 9, t: `Su pasiva ${CC_TXT[K.marcas.cc.t] || "te controla"} ${rgo(K.marcas.cc.dur)} s cuando te junta ${K.marcas.n} marcas de sus habilidades: si ya tienes ${K.marcas.n - 1}, sal de su alcance antes de que te toque otra.` });
+    else if (cc) {
+      const as = K.debuff.find((d) => d.s === cc.s && d.d.asRed);
+      const esc1 = M.escape.filter((e) => e.s !== "R")[0] || M.escape.find((e) => e.s === "R");
+      let t = `Su ${hn(cc)} ${CC_TXT[cc.t]}${cc.t === "slow" && cc.v ? ` ${rgo(cc.v, true)}` : ""}${cc.dur ? ` ${rgo(cc.dur)} s` : ""}${as ? ` y te baja ${rgo(as.d.asRed, true)} la velocidad de ataque` : ""} (cada ${cc.cd} s).`;
+      if (as && estiloBuild((META.c[yo] && META.c[yo].l[l] && META.c[yo].l[l].obj) || []) === "basicos") t += " Yendo de básicos, no intercambies mientras lo tengas puesto.";
+      t += esc1 ? ` Cuando te la tire, sal con ${hn(esc1)} y vuelve cuando se le acabe.` : cc.t === "slow" ? " No tienes escape: no te quedes a su alcance cuando la tenga lista." : " Guarda Destello para cuando te la acierte.";
+      out.push({ p: 9, t });
+    }
+    // 3) su defensa temporal (definitiva o escudos): no pelear mientras dure
+    const df = K.defensa.sort((a, b) => (b.s === "R") - (a.s === "R"))[0];
+    if (df) {
+      const b = df.b, que = defensaTxt(K) || (b.inmune ? `con ${hn(df)} se vuelve inmune${b.dur ? ` ${rgo(b.dur)} s` : ""}` : b.noMorir ? `con ${hn(df)} no puede morir${b.dur ? ` ${rgo(b.dur)} s` : ""}` : b.dr ? `con ${hn(df)} recibe ${rgo(b.dr, true)} menos de daño` : b.esquivaAA ? `con ${hn(df)} esquiva tus básicos` : b.bloqueaProy ? `con ${hn(df)} bloquea tus proyectiles` : "");
+      const corta = (Array.isArray(b.dur) ? b.dur[0] : b.dur || 0) < 2;
+      if (b.inmune && corta) out.push({ k: "o", p: 7, t: `Con ${hn(df)} se vuelve intocable ${rgo(b.dur)} s (cada ${df.cd} s): no gastes tu control mientras la tenga lista; tíralo justo cuando reaparezca.` });
+      else if (que) out.push({ p: df.s === "R" ? 8 : 6, t: `${que.charAt(0).toUpperCase() + que.slice(1)} (cada ${df.cd} s): no pelees mientras la tenga activa; aléjate y vuelve cuando se acabe.` });
+    }
+    // 4) cómo crece o cómo se mantiene
+    if (K.acum) out.push({ k: "p", p: 7, t: `Su ${hn(K.acum)} crece con cada súbdito que remata con ella: pégale cuando vaya a rematar y hazle perder súbditos; cada uno que pierde le quita daño para el resto de la partida.` });
+    const vamp = K.cura.find((c) => c.tipo === "vamp");
+    if (vamp) out.push({ k: "o", p: 6, t: `Se cura con cada golpe (robo de vida de ${rgo(vamp.v, true)} según nivel): intercambios cortos, nunca peleas largas.` });
+    else if (K.cura.length) { const c = K.cura.find((z) => z.s !== "P") || K.cura[0]; out.push({ k: "o", p: 5, t: `Se cura con ${c.s === "P" ? "su pasiva" : hn(c)}: no lo dejes a media vida pensando que vuelve a base; remata o corta su curación.` }); }
+    // 5) cuándo es más fuerte cada uno
+    const t0 = fv(yo, "temprana") - fv(rv, "temprana"), t2 = fv(rv, "tardia") - fv(yo, "tardia");
+    if (t0 >= 2 && t2 >= 2) out.push({ k: "f", p: 7, t: `Eres más fuerte al inicio y ${nR} al final: saca tu ventaja en los primeros niveles (placas, kills, súbditos) y no lo dejes llegar tranquilo a sus objetos.` });
+    else if (t0 <= -2) out.push({ k: "o", p: 6, t: `${nR} es más fuerte en los primeros niveles: no pelees el nivel 2 ni 3; farmea y espera a tu nivel 5.` });
+    // 6) tu forma de matarlo
+    const miCC = M.cc.filter((c) => ["stun", "root", "knock", "pull", "supp", "taunt", "fear", "charm"].includes(c.t) && !c.a.requiereAire).sort((a, b) => (a.s === "R") - (b.s === "R"))[0];
+    if (M.marcas && M.marcas.cc) out.push({ k: "f", p: 5, t: `Tu pasiva lo ${(CC_TXT[M.marcas.cc.t] || "te controla").replace("te ", "")} ${rgo(M.marcas.cc.dur)} s al juntar ${M.marcas.n} marcas de tus habilidades${M.combo ? `: combo ${M.combo.map((x) => { const h = habES(yo, x); return h ? esc(h.n) : x; }).join(" → ")}` : ""}.` });
+    else if (miCC) out.push({ k: "f", p: 5, t: `Tu llave es ${hn(miCC)}: ${suCierre && suCierre.s !== miCC.s ? `tírala después de que gaste ${hn(suCierre)}` : "tírala cuando camine a un súbdito"} y sigue con todo.` });
+    return out.sort((a, b) => b.p - a.p);
+  }
+  function cajaDuelo(yo, rv, l, d) {
+    let li = []; try { li = lineaDuelo(yo, rv, l).slice(0, 5); } catch (err) { li = []; }
+    const ord = (x) => (x.k === "f" || x.k === "p" ? 0 : 1); li.sort((a, b) => ord(a) - ord(b));
+    const max = HAB[yo] && HAB[yo].max ? HAB[yo].max.split("").map((x) => { const h = habES(yo, x); return h ? esc(h.n) : x; }) : null;
+    return `<div class="caja duelo-caja"><h4>${d.gana ? "Cómo le ganas" : d.pierde ? "Cómo sobrevivir" : "Cómo ganar el duelo"} a ${esc(nom(rv))}</h4>${bloqueArmaDuelo(yo, rv, l)}`
+      + (li.length ? `<ul class="claves">${li.map((x) => `<li class="${x.k === "f" || x.k === "p" ? "fav" : "ojo"}">${x.t}</li>`).join("")}</ul>` : "")
+      + (max ? `<p class="fuente">Sube primero ${max[0]}, luego ${max[1]}.</p>` : "") + `</div>`;
+  }
+
   // ---------- plan según el rol ----------
   const lista = (t, a) => a.length ? `<div class="caja"><h4>${t}</h4><ul>${a.map((x) => `<li>${x}</li>`).join("")}</ul></div>` : "";
   const sec = (t, a) => a.length ? `<div class="fase"><span class="fase-t">${t}</span><ul>${a.map((x) => `<li>${x}</li>`).join("")}</ul></div>` : "";
@@ -601,6 +761,7 @@
       const ea = estiloAdc(suAdc);
       li.push(`Su tirador ${esc(nom(suAdc))} ${ADC_N[ea]}: ` + (ea === "escala" ? "es débil al principio. Castíguenlo temprano y que no farmee tranquilo." : ea === "agresivo" ? "es fuerte temprano. No le den peleas gratis los primeros niveles; crece menos tarde." : "acérquense por los arbustos y peleen cuando gaste su escape."));
     }
+    if (!sop && yo && suAdc) out.push(cajaDuelo(yo, suAdc, "a", d));
     out.push(lista("Cómo jugar la línea (2 contra 2)", li));
     // fases
     const f1 = [], f5 = [], fm = [], fp = [];
@@ -656,15 +817,13 @@
   // --- Top y Mid: duelo de línea, uno contra uno ---
   function planSolo(yo, rv, l, d) {
     const li = [];
-    li.push(d.gana ? "Juega agresivo los primeros niveles: intercambia cuando vaya a un súbdito y no le dejes farmear tranquilo."
+    if (0) li.push(d.gana ? "Juega agresivo los primeros niveles: intercambia cuando vaya a un súbdito y no le dejes farmear tranquilo."
       : d.pierde ? "Juega a no perder: farmea con calma, deja que la oleada vaya a tu torre y pide ayuda a tu jungla. Salir parejo ya es ganar."
         : "Duelo parejo: gana quien acierte más y maneje mejor la oleada. Intercambia solo cuando él gaste su habilidad clave.");
     const mY = EST[yo] && EST[yo].melee, mR = EST[rv] && EST[rv].melee;
-    if (mY && mR === false) li.push(`${esc(nom(rv))} es a distancia: te pegará mientras farmeas. Acércate por los arbustos y entra cuando gaste su escape o su control.`);
-    if (mY === false && mR) li.push("Tienes más alcance: castígalo cada vez que vaya a un súbdito y aléjate antes de que te alcance.");
-    kitRival(rv, li);
+    if (0 && mY && mR === false) li.push(`${esc(nom(rv))} es a distancia: te pegará mientras farmeas. Acércate por los arbustos y entra cuando gaste su escape o su control.`);
+    if (0 && mY === false && mR) li.push("Tienes más alcance: castígalo cada vez que vaya a un súbdito y aléjate antes de que te alcance.");
     const cl = CLASE.find(([re]) => re.test((EST[rv] && EST[rv].rol) || ""));
-    if (cl) li.push(cl[1]);
     const lrv = META.c[rv] && (META.c[rv].l[l] || META.c[rv].l[mejorLinea(rv)]);
     if (lrv && lrv.sums) li.push(`Suele llevar ${esc(lrv.sums.join(" y "))}. Si gasta Destello, tienes unos minutos de ventana para buscar la kill.`);
     if (l === "m") {
@@ -674,7 +833,7 @@
       li.push("En Top estás lejos del dragón: tu forma de ayudar es empujar y obligar a que vengan a frenarte, o ir al heraldo con tu jungla cuando tengas la oleada empujada.");
       li.push("Teletransporte ahora tarda 180 s en recargarse (parche 7.3h): úsalo para volver a la línea o unirte a un objetivo, no para cosas pequeñas.");
     }
-    return lista("Cómo jugar", li) + fases(yo, rv, d, l);
+    return cajaDuelo(yo, rv, l, d) + lista("La línea y el mapa", li) + fases(yo, rv, d, l);
   }
 
   // ---------- plan por fases (duelo de Top y Mid) ----------
@@ -688,7 +847,7 @@
     if (py.melee && pr.melee === false) f1.push("Al ser a distancia te va a picar: cúbrete con los súbditos y guarda vida para cuando tú puedas entrar.");
     if (pr.d >= 3 && pr.f < 1) f1.push(`${esc(nom(rv))} es frágil: si te acercas con ventaja de vida, lo puedes matar temprano.`);
     if (rY) f5.push(`Tu definitiva <b>${esc(rY.n)}</b>${rY.cd ? ` (${esc(rY.cd)} s)` : ""} llega a nivel 5 y cambia el duelo: ${py.d >= 2.5 ? "úsala para rematar, no para empezar" : "úsala para pelear junto a tu jungla o para escapar"}.`);
-    if (rR) f5.push(`Respeta la suya: <b>${esc(rR.n)}</b>${rR.cd ? ` (${esc(rR.cd)} s)` : ""}. Si la gasta, es tu momento de pelear.`);
+    if (0 && rR) f5.push(`Respeta la suya: <b>${esc(rR.n)}</b>${rR.cd ? ` (${esc(rR.cd)} s)` : ""}. Si la gasta, es tu momento de pelear.`);
     if (pierde) f5.push("Pide a tu jungla una emboscada desde nivel 5: con las definitivas, dos contra uno casi siempre es kill.");
     const clase = String((EST[yo] && EST[yo].rol) || "");
     if (/Skirmisher|Juggernaut|Fighter/.test(clase)) fm.push("Con tu primer objeto ganas los uno contra uno: empuja una línea lateral y obliga a que vengan dos por ti.");

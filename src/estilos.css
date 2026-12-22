@@ -606,3 +606,13 @@ body.mini .ti { width: 32px; height: 32px; } body.mini .th { width: 34px; height
 .lb.der b { background: linear-gradient(90deg, #ff9aa5, var(--rojo)); }
 .duelo .vs b { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--linea2); background: rgba(0, 0, 0, .25); color: var(--oro2); }
 .duelo .vs b.gana { color: var(--gana); border-color: rgba(78, 227, 168, .5); } .duelo .vs b.pierde { color: var(--pierde); border-color: rgba(255, 122, 122, .5); }
+
+/* caja del duelo: arma + claves numeradas */
+.duelo-caja .arma-por { margin: 4px 0 10px; font-size: 12.5px; line-height: 1.45; color: var(--sub); }
+.duelo-caja .arma-por .pierde { color: var(--pierde); }
+.duelo-caja ul.claves { list-style: none; counter-reset: k; margin: 0; padding: 0; display: grid; gap: 8px; }
+.duelo-caja ul.claves li { counter-increment: k; position: relative; padding: 8px 10px 8px 34px; border-radius: 10px; background: rgba(255, 255, 255, .035); border: 1px solid rgba(255, 255, 255, .06); font-size: 13px; line-height: 1.45; }
+.duelo-caja ul.claves li::before { content: counter(k); position: absolute; left: 9px; top: 8px; width: 17px; height: 17px; border-radius: 50%; background: var(--oro2); color: #10141c; font: 700 11px/17px system-ui; text-align: center; }
+.duelo-caja ul.claves li.fav::before { background: var(--gana); }
+.duelo-caja ul.claves li.ojo::before { content: "!"; background: #f0b45a; }
+.duelo-caja ul.claves li.ojo { counter-increment: none; }
