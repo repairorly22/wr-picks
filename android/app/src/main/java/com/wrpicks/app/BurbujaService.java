@@ -27,8 +27,9 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 /**
- * Burbuja flotante sobre el juego: un círculo dorado que se arrastra.
- * Tocar: abre o cierra el panel (draft, plan y tier list). Arrastrar: el panel abierto se mueve con la burbuja.
+ * Burbuja flotante sobre el juego: un círculo verde que se arrastra y se pega al borde.
+ * Tocar: abre o cierra el panel al instante (tocar fuera también lo cierra). Arrastrar: el panel abierto se mueve con la burbuja.
+ * En reposo se esconde a medias en el borde (mantener presionado la esconde ya); tocar la pestaña la saca.
  * No captura la pantalla ni lee el juego; los toques fuera del panel pasan al juego.
  * Con el permiso de fotos, cuando TÚ tomas una captura la lee sola y llena el draft (autollenar).
  */
@@ -67,6 +68,11 @@ public class BurbujaService extends Service {
     private boolean escuchando = false, alerta = false;
     private String semColor = "ninguno";
     private int TAM;
+    // ajustes de la burbuja (Configuración → Burbuja): tamaño de la ventana y burbuja lateral
+    private android.content.SharedPreferences pref;
+    private boolean lateral = true, metida = false;
+    private int tam = 1;
+    private android.animation.ValueAnimator mover;
     private final Runnable micColgado = () -> { if (escuchando) { escuchando = false; marcar(false); if (panel != null) panel.evaluateJavascript("window.ASISTENTE && window.ASISTENTE.micColgado && window.ASISTENTE.micColgado()", null); } };
     private boolean tocandoBurbuja = false;
     // tocar fuera cierra el panel, salvo que el toque sea en la burbuja (para arrastrarla con el panel abierto)
@@ -153,6 +159,7 @@ public class BurbujaService extends Service {
 
     private void crearVistas() {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        leerAjustes();
 
         // ---- panel (la web en modo mini) ----
         panel = new WebView(this);
@@ -184,9 +191,9 @@ public class BurbujaService extends Service {
         panel.addJavascriptInterface(puente, "AndroidWR");
         panel.loadUrl(getString(R.string.app_url) + "#mini");
         GradientDrawable fondo = new GradientDrawable();
-        fondo.setColor(Color.parseColor("#D9080C1C")); // vidrio oscuro al 85 %: se alcanza a ver el juego detrás
-        fondo.setCornerRadius(dp(18));
-        fondo.setStroke(dp(1), Color.parseColor("#40FFFFFF"));
+        fondo.setColor(Color.parseColor("#E60F1317")); // grafito al 90 %: se alcanza a ver el juego detrás
+        fondo.setCornerRadius(dp(14));
+        fondo.setStroke(dp(1), Color.parseColor("#26FFFFFF"));
         panel.setBackground(fondo);
         panel.setClipToOutline(true);
         pp = new WindowManager.LayoutParams(dp(320), dp(440), tipoVentana(),
@@ -196,7 +203,7 @@ public class BurbujaService extends Service {
         pp.x = dp(70); pp.y = dp(40);
         panel.setVisibility(View.GONE);
         // tocar fuera del panel lo cierra (el toque sigue llegando al juego)
-        panel.setOnTouchListener((v, ev) -> { if (ev.getAction() == MotionEvent.ACTION_OUTSIDE && panelVisible && !tocandoBurbuja) panel.postDelayed(cerrarPorFuera, 150); return false; });
+        panel.setOnTouchListener((v, ev) -> { if (ev.getAction() == MotionEvent.ACTION_OUTSIDE && panelVisible && !tocandoBurbuja) panel.postDelayed(cerrarPorFuera, 70); return false; });
         wm.addView(panel, pp);
 
         // ---- burbuja ----
@@ -205,18 +212,23 @@ public class BurbujaService extends Service {
         burbuja.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         TAM = dp(46);
         burbuja.setGravity(Gravity.CENTER);
-        marcar(false);
+        burbuja.setTextColor(Color.WHITE);
         pb = new WindowManager.LayoutParams(TAM, TAM, tipoVentana(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, // para esconderse a medias en el borde
             PixelFormat.TRANSLUCENT);
         pb.gravity = Gravity.TOP | Gravity.START;
-        pb.x = dp(8); pb.y = dp(120);
+        // vuelve al último borde y altura donde la dejaste
+        pb.x = pref.getBoolean("der", false) ? anchoP() - TAM : 0;
+        pb.y = entre(pref.getInt("y", dp(120)), 0, altoP() - TAM);
+        marcar(false);
         burbuja.setOnTouchListener(new View.OnTouchListener() {
             float x0, y0; int bx, by; long t0; boolean movio, largo;
             final Runnable alMantener = () -> { largo = true; detalles(); };
             public boolean onTouch(View v, MotionEvent ev) {
                 switch (ev.getAction()) {
                     case MotionEvent.ACTION_DOWN:
+                        if (mover != null) mover.cancel();
                         tocandoBurbuja = true; despertar(); if (panel != null) panel.removeCallbacks(cerrarPorFuera);
                         x0 = ev.getRawX(); y0 = ev.getRawY(); bx = pb.x; by = pb.y; t0 = System.currentTimeMillis(); movio = false; largo = false;
                         v.postDelayed(alMantener, 450);
@@ -230,7 +242,14 @@ public class BurbujaService extends Service {
                     case MotionEvent.ACTION_CANCEL:
                         v.removeCallbacks(alMantener);
                         tocandoBurbuja = false; despertar();
-                        if (movio) { pb.x = entre(pb.x, 0, anchoP() - TAM); pb.y = entre(pb.y, 0, altoP() - TAM); try { wm.updateViewLayout(burbuja, pb); } catch (Exception e) { } colocarGlobo(); colocarLetrero(); if (panelVisible) colocarPanel(); }
+                        if (movio) {
+                            pb.y = entre(pb.y, 0, altoP() - TAM);
+                            boolean der = pb.x + TAM / 2 >= anchoP() / 2;
+                            pref.edit().putInt("y", pb.y).putBoolean("der", der).apply();
+                            // lateral: se pega al borde más cercano; si no, se queda donde la soltaste
+                            if (lateral) animarX(der ? anchoP() - TAM : 0, 160);
+                            else { pb.x = entre(pb.x, 0, anchoP() - TAM); actualizarBurbuja(); }
+                        }
                         if (!movio && !largo) { if (panelVisible) mostrarPanel(false); else if (System.currentTimeMillis() - cerradoFuera > 400) mostrarPanel(true); }
                         return true;
                 }
@@ -249,12 +268,12 @@ public class BurbujaService extends Service {
         int pd = dp(8);
         globo.setPadding(pd, pd, pd, pd);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.parseColor("#E60b0e13"));
+        g.setColor(Color.parseColor("#F20F1317"));
         g.setCornerRadius(dp(12));
-        g.setStroke(dp(1), Color.parseColor("#c8aa6e"));
+        g.setStroke(dp(1), Color.parseColor("#14a38d"));
         globo.setBackground(g);
         barra = new View(this);
-        barra.setBackgroundColor(Color.parseColor("#c8aa6e"));
+        barra.setBackgroundColor(Color.parseColor("#14a38d"));
         barra.setPivotX(0);
         // cabecera: barrita de tiempo y ✕ para cerrar el globo sin contestar
         LinearLayout cab = new LinearLayout(this);
@@ -297,9 +316,9 @@ public class BurbujaService extends Service {
         letrero.setEllipsize(android.text.TextUtils.TruncateAt.END);
         letrero.setPadding(dp(9), dp(5), dp(9), dp(5));
         GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.parseColor("#C8080C1C"));
+        g.setColor(Color.parseColor("#E00F1317"));
         g.setCornerRadius(dp(10));
-        g.setStroke(dp(1), Color.parseColor("#80c8aa6e"));
+        g.setStroke(dp(1), Color.parseColor("#6614a38d"));
         letrero.setBackground(g);
         letrero.setOnClickListener(v -> { proximoCambio = 0; ticLetrero(); });
         letrero.setOnLongClickListener(v -> {
@@ -432,13 +451,13 @@ public class BurbujaService extends Service {
             b.setAllCaps(false);
             b.setTextSize(TypedValue.COMPLEX_UNIT_SP, chico ? 10 : 13);
             b.setSingleLine(chico);
-            b.setTextColor(Color.parseColor("#111111"));
+            b.setTextColor(Color.parseColor("#03201b"));
             b.setMinHeight(0); b.setMinimumHeight(0); b.setMinWidth(0); b.setMinimumWidth(0);
             b.setPadding(dp(2), dp(chico ? 6 : 8), dp(2), dp(chico ? 6 : 8));
             GradientDrawable fb = new GradientDrawable();
             // casillas vacías en gris, llenas en dorado; el micrófono en rojo
             boolean vacia = chico && !op.contains("·");
-            fb.setColor(Color.parseColor(op.startsWith("🎤") ? "#e5484d" : vacia ? "#3a4556" : "#c8aa6e"));
+            fb.setColor(Color.parseColor(op.startsWith("🎤") ? "#e5574e" : vacia ? "#252e38" : "#14a38d"));
             if (vacia) b.setTextColor(Color.parseColor("#e8e6e3"));
             if (op.startsWith("🎤")) b.setTextColor(Color.WHITE);
             fb.setCornerRadius(dp(16));
@@ -467,13 +486,13 @@ public class BurbujaService extends Service {
         if (total == 0 && !texto.startsWith("🎤") && !texto.endsWith("…")) globo.postDelayed(ocultarGlobo, Math.min(15000, Math.max(6000, texto.length() * 80L)));
     }
 
-    // relleno: rojo escuchando, naranja con aviso sin leer, dorado normal; borde: semáforo de pelea
+    // relleno: rojo escuchando, ámbar con aviso sin leer, verde normal; borde: semáforo de pelea
     private void marcar(boolean forzarAlerta) {
         if (forzarAlerta) alerta = true;
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
-        g.setColor(Color.parseColor(escuchando ? "#e5484d" : alerta ? "#f08a24" : "#c8aa6e"));
-        String borde = "verde".equals(semColor) ? "#3ba55c" : "amarillo".equals(semColor) ? "#f2cf6b" : "rojo".equals(semColor) ? "#e5484d" : "#0b0e13";
+        g.setColor(Color.parseColor(escuchando ? "#e5574e" : alerta ? "#e0a23a" : "#14a38d"));
+        String borde = "verde".equals(semColor) ? "#3fb67a" : "amarillo".equals(semColor) ? "#e0a23a" : "rojo".equals(semColor) ? "#e5574e" : "#0f1317";
         g.setStroke(dp("ninguno".equals(semColor) || "gris".equals(semColor) ? 2 : 4), Color.parseColor(borde));
         burbuja.setText("⚔");
         burbuja.setBackground(g);
@@ -483,20 +502,92 @@ public class BurbujaService extends Service {
     // en reposo (sin tocarla, sin panel ni aviso) la burbuja se vuelve casi transparente para no tapar el juego
     private final Runnable reposo = () -> {
         if (burbuja == null || panelVisible || tocandoBurbuja || escuchando || alerta) return;
-        burbuja.animate().alpha(0.35f).setDuration(600).start();
+        if (lateral && (globo == null || globo.getVisibility() != View.VISIBLE)) meter();
+        else burbuja.animate().alpha(0.35f).setDuration(600).start();
     };
     private void despertar() {
         if (burbuja == null) return;
         burbuja.removeCallbacks(reposo);
+        // escondida en el borde: sale solo si la tocas, si te escucha, si hay aviso o si se abre el panel
+        if (metida && !(alerta || escuchando || panelVisible || tocandoBurbuja)) return;
+        if (metida) sacar(!tocandoBurbuja);
         burbuja.animate().cancel();
         burbuja.setAlpha(0.92f);
-        burbuja.postDelayed(reposo, 4000);
+        burbuja.postDelayed(reposo, lateral ? 2500 : 4000);
+    }
+
+    /** Esconde la burbuja a medias en su borde (queda una pestaña para tocar). */
+    private void meter() {
+        if (burbuja == null || metida) return;
+        metida = true;
+        boolean izq = pb.x + TAM / 2 < anchoP() / 2;
+        animarX(izq ? -TAM / 2 : anchoP() - TAM / 2, 220);
+        burbuja.animate().cancel();
+        burbuja.animate().alpha(0.6f).setDuration(220).start();
+    }
+
+    /** Saca la burbuja del borde (al tocarla: al instante, para poder arrastrarla). */
+    private void sacar(boolean animado) {
+        if (burbuja == null || !metida) return;
+        metida = false;
+        boolean izq = pb.x + TAM / 2 < anchoP() / 2;
+        animarX(izq ? 0 : anchoP() - TAM, animado ? 140 : 0);
+    }
+
+    private void animarX(final int x, long ms) {
+        if (mover != null) mover.cancel();
+        final int x0 = pb.x;
+        if (ms <= 0 || x0 == x) { pb.x = x; actualizarBurbuja(); return; }
+        mover = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        mover.setDuration(ms);
+        mover.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        mover.addUpdateListener(a -> { pb.x = Math.round(x0 + (x - x0) * (float) a.getAnimatedValue()); actualizarBurbuja(); });
+        mover.start();
+    }
+
+    private void actualizarBurbuja() {
+        if (burbuja == null) return;
+        try { wm.updateViewLayout(burbuja, pb); } catch (Exception e) { }
+        colocarGlobo(); colocarLetrero(); if (panelVisible) colocarPanel();
+    }
+
+    private void leerAjustes() {
+        pref = getSharedPreferences("burbuja", MODE_PRIVATE);
+        tam = Math.max(0, Math.min(2, pref.getInt("tam", 1)));
+        lateral = pref.getBoolean("lateral", true);
+    }
+
+    /** Desde Configuración (web): aplica el tamaño de la ventana y el modo lateral al momento. */
+    static void ajustes() {
+        BurbujaService s = yo;
+        if (s == null || s.burbuja == null) return;
+        s.leerAjustes();
+        if (!s.lateral && s.metida) s.sacar(true);
+        if (s.panelVisible) s.colocarPanel();
+        s.despertar();
+    }
+
+    // al girar la pantalla (entrar o salir del juego) la burbuja sigue pegada a su borde
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        if (burbuja == null) return;
+        if (mover != null) mover.cancel();
+        boolean der = pref != null && pref.getBoolean("der", pb.x + TAM / 2 >= anchoP() / 2);
+        pb.y = entre(pb.y, 0, altoP() - TAM);
+        pb.x = metida ? (der ? anchoP() - TAM / 2 : -TAM / 2) : (der ? anchoP() - TAM : 0);
+        actualizarBurbuja();
     }
 
     private void mostrarPanel(boolean ver) {
         if (panel == null) return;
         panelVisible = ver;
+        if (ver && metida) sacar(false);
+        panel.animate().cancel();
+        if (ver) { panel.setAlpha(0f); panel.setScaleX(0.97f); panel.setScaleY(0.97f); }
         panel.setVisibility(ver ? View.VISIBLE : View.GONE);
+        if (ver) panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(110).start();
+        else { panel.setAlpha(1f); panel.setScaleX(1f); panel.setScaleY(1f); }
         // con el panel abierto puede recibir el teclado; cerrado no roba nada al juego
         if (ver) pp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         else pp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
@@ -509,10 +600,11 @@ public class BurbujaService extends Service {
     private void colocarPanel() {
         int ancho = anchoP(), alto = altoP();
         boolean horizontal = ancho > alto; // en el juego: media pantalla de ancho y casi todo el alto
-        pp.width = horizontal ? Math.min(dp(390), ancho / 2) : Math.min(dp(340), ancho - dp(16));
+        final int[] anH = { 300, 350, 410 }, alH = { 290, 350, 430 }, anV = { 290, 330, 360 }, alV = { 400, 470, 560 };
+        pp.width = horizontal ? Math.min(dp(anH[tam]), ancho / 2) : Math.min(dp(anV[tam]), ancho - dp(16));
         // en el juego el panel empieza debajo del título de la pantalla ("¡ELIGE A TU CAMPEÓN!"…): la lectura en vivo lo necesita
         int arriba = horizontal ? Math.max(dp(2), Math.round(alto * 0.075f)) : dp(2);
-        pp.height = horizontal ? Math.min(dp(420), alto - arriba - dp(6)) : Math.min(dp(520), alto - dp(16));
+        pp.height = horizontal ? Math.min(dp(alH[tam]), alto - arriba - dp(6)) : Math.min(dp(alV[tam]), alto - dp(16));
         pp.x = pb.x + TAM / 2 < ancho / 2 ? pb.x + TAM + dp(4) : pb.x - pp.width - dp(4);
         pp.x = entre(pp.x, dp(2), ancho - pp.width - dp(2));
         pp.y = entre(pb.y - dp(16), arriba, alto - pp.height - dp(2));
@@ -520,8 +612,9 @@ public class BurbujaService extends Service {
     }
 
     private void detalles() {
-        // mantener presionado: cierra el aviso
-        if (globo != null) globo.setVisibility(View.GONE);
+        // mantener presionado: cierra el aviso; si no hay aviso, esconde la burbuja en el borde al instante
+        if (globo != null && globo.getVisibility() == View.VISIBLE) { globo.setVisibility(View.GONE); return; }
+        if (lateral && !panelVisible) { tocandoBurbuja = false; meter(); }
     }
 
     // ---- autollenar: cuando aparece una captura nueva en la galería, se lee sola ----

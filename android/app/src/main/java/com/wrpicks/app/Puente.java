@@ -404,6 +404,20 @@ public class Puente {
     @JavascriptInterface
     public void panel(final boolean ver) { if (alPanel != null) main.post(() -> alPanel.cambio(ver)); }
 
+    /** Tamaño de la ventana de la burbuja: 0 chica, 1 mediana, 2 grande (se recuerda). */
+    @JavascriptInterface
+    public void tamPanel(final int n) {
+        ctx.getSharedPreferences("burbuja", Context.MODE_PRIVATE).edit().putInt("tam", Math.max(0, Math.min(2, n))).apply();
+        main.post(BurbujaService::ajustes);
+    }
+
+    /** Burbuja lateral: en reposo se esconde a medias en el borde de la pantalla (se recuerda). */
+    @JavascriptInterface
+    public void burbujaLateral(final boolean on) {
+        ctx.getSharedPreferences("burbuja", Context.MODE_PRIVATE).edit().putBoolean("lateral", on).apply();
+        main.post(BurbujaService::ajustes);
+    }
+
     @JavascriptInterface
     public void escuchaFin() { mic(false); }
 

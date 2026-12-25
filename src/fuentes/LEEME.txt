@@ -1,0 +1,1 @@
+﻿IBM Plex Sans (Regular y SemiBold), de IBM. Licencia SIL Open Font License 1.1: https://github.com/IBM/plex/blob/master/LICENSE.txt

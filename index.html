@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#060914">
+<meta name="theme-color" content="#0f1317">
 <meta name="wr-ver" content="__WEBVER__">
 <title>WR Picks</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -29,8 +29,14 @@
   <div class="sel-caja">
     <div class="sel-cab"><b>Configuración</b><button class="chico" data-cerrar-ajustes>✕</button></div>
     <div class="caja opciones"><h4>Pantalla</h4>
+      <button id="b-tema" class="opcion"><span>🎨 Tema</span><b id="tema-txt"></b></button>
+      <button id="b-efectos" class="opcion"><span>✨ Efectos</span><b id="efe-txt"></b></button>
       <button id="b-opaco" class="opcion"><span>◐ Transparencia</span><b id="op-txt"></b></button>
       <button id="b-letrero" class="opcion" hidden><span>💬 Letrero de consejos</span><b id="let-txt"></b></button>
+    </div>
+    <div class="caja opciones" id="caja-burbuja" hidden><h4>Burbuja</h4>
+      <button id="b-tam" class="opcion" hidden><span>▭ Tamaño de la ventana</span><b id="tam-txt"></b></button>
+      <button id="b-lateral" class="opcion" hidden><span>⇤ Burbuja</span><b id="lat-txt"></b></button>
     </div>
     <div class="caja" id="caja-act" hidden><h4>Actualizaciones</h4>
       <div>Versión instalada: <b id="ver-app">—</b></div>

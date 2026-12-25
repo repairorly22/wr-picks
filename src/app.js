@@ -16,7 +16,39 @@
     if (aviso) { const t = document.createElement("div"); t.className = "toast"; t.textContent = "◐ " + OPN[n]; document.body.appendChild(t); setTimeout(() => t.remove(), 1400); }
   }
   ponerOpaco(leer("wr2-op", 0));
-  window.addEventListener("storage", (e) => { if (e.key === "wr2-op") ponerOpaco(leer("wr2-op", 0)); });
+  // apariencia: tema (grafito / medianoche) y efectos, iguales en la app y en la ventana de la burbuja
+  const TEMAS = { grafito: ["Grafito", "#0f1317"], noche: ["Medianoche", "#0b1120"] };
+  function ponerTema(t) {
+    if (!TEMAS[t]) t = "grafito";
+    const h = document.documentElement;
+    if (t === "grafito") delete h.dataset.tema; else h.dataset.tema = t;
+    escribir("wr2-tema", t);
+    const o = document.getElementById("tema-txt"); if (o) o.textContent = TEMAS[t][0];
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = TEMAS[t][1];
+  }
+  function ponerEfectos(on) {
+    document.documentElement.dataset.efectos = on ? "si" : "no"; escribir("wr2-efectos", !!on);
+    const o = document.getElementById("efe-txt"); if (o) o.textContent = on ? "Encendidos" : "Apagados";
+  }
+  // ventana flotante (solo en la app Android nueva): tamaño y burbuja que se esconde en el borde
+  const TAMS = ["Chica", "Mediana", "Grande"];
+  function ponerVentana() {
+    const a = AND(), ok = !!(a && a.tamPanel);
+    const bt = document.getElementById("b-tam"), bl = document.getElementById("b-lateral");
+    if (bt) bt.hidden = !ok; if (bl) bl.hidden = !ok;
+    const cj = document.getElementById("caja-burbuja"); if (cj) cj.hidden = !ok;
+    if (!ok) return;
+    const n = Math.max(0, Math.min(2, +leer("wr2-tam", 1) || 0)), lat = leer("wr2-lateral", true) !== false;
+    const t1 = document.getElementById("tam-txt"); if (t1) t1.textContent = TAMS[n];
+    const t2 = document.getElementById("lat-txt"); if (t2) t2.textContent = lat ? "Se esconde en el borde" : "Siempre visible";
+  }
+  ponerTema(leer("wr2-tema", "grafito"));
+  ponerEfectos(leer("wr2-efectos", true) !== false);
+  window.addEventListener("storage", (e) => {
+    if (e.key === "wr2-op") ponerOpaco(leer("wr2-op", 0));
+    if (e.key === "wr2-tema") ponerTema(leer("wr2-tema", "grafito"));
+    if (e.key === "wr2-efectos") ponerEfectos(leer("wr2-efectos", true) !== false);
+  });
   const sinAc = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const mmss = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
@@ -227,11 +259,18 @@
         + (c.falta.length ? `<div class="cp-f"><span>Falta</span>${ch(c.falta, "falta")}</div>` : c.n >= 3 ? `<div class="cp-f"><span>Falta</span><span class="chip-c ok">Nada clave</span></div>` : "")
         + (c.sobra.length ? `<div class="cp-f"><span>Mucho</span>${ch(c.sobra, "sobra")}</div>` : "") + `</div>`;
     };
-    return `<div class="caja compo"><div class="compo-t"><span class="cab-a">Ustedes</span><h4>Composición</h4><span class="cab-r">Ellos</span></div>
+    // cerrada se ve en una línea (lo que le falta a cada equipo); abierta, las barras completas
+    const res = (c, quien) => !c.n ? `<span class="cp-r tenue">${quien === "nos" ? "—" : "Sin rivales"}</span>`
+      : c.falta.length ? `<span class="cp-r"><i>Falta</i> ${c.falta.slice(0, 2).map((x) => `<b class="falta">${x.n}</b>`).join(" ")}</span>`
+      : c.sobra.length ? `<span class="cp-r"><i>Mucho</i> <b class="sobra">${c.sobra[0].n}</b></span>`
+      : `<span class="cp-r"><b class="ok">Equilibrado</b></span>`;
+    return `<details class="caja compo"${leer("wr2-compo", false) ? " open" : ""}><summary class="compo-res">${res(a, "nos").replace("cp-r", "cp-r izq")}<h4>Composición</h4>${res(e, "ellos").replace("cp-r", "cp-r der")}<span class="flecha">▾</span></summary>
+      <div class="compo-t"><span class="cab-a">Ustedes</span><span></span><span class="cab-r">Ellos</span></div>
       <div class="dmg-fila">${pct(a)}<span class="eje">Físico / Mágico</span>${pct(e)}</div>
       <div class="espejo sin-cab">${filas}</div>
-      <div class="cp-lados">${lado(a, "nos")}${lado(e, "ellos")}</div></div>`;
+      <div class="cp-lados">${lado(a, "nos")}${lado(e, "ellos")}</div></details>`;
   }
+  document.addEventListener("toggle", (ev) => { const d = ev.target; if (d && d.classList && d.classList.contains("compo")) escribir("wr2-compo", d.open); }, true);
 
   // ---------- estilo de cada equipo: asalto, poke o protección (piedra, papel o tijera) ----------
   // Asalto (entrar con control) le gana al poke (no le da tiempo a desgastar); el poke le gana a la protección
@@ -1724,7 +1763,11 @@
     if ((b = q("[data-banear]"))) { const id = b.dataset.banear; quitarDeTodo(id); D.bans.push(id); guardar(); return todo(); }
     if (q("#b-letrero")) { const on = !leer("wr2-letrero", true); escribir("wr2-letrero", on); pintarBotonLetrero(); enviarLetrero(); avisar(on ? "💬 Letrero de consejos activado" : "💬 Letrero apagado", 1600); return; }
     if (q("#b-opaco")) return ponerOpaco(+(document.documentElement.dataset.op || 0) + 1, true);
-    if (q("#b-ajustes")) { $("#ajustes").hidden = false; pintarBotonLetrero(); const act = !!(AND() && AND().buscarActualizacion); $("#caja-act").hidden = !act; if (act) { pintarAct(); buscarAct(); } return; }
+    if (q("#b-tema")) return ponerTema(document.documentElement.dataset.tema === "noche" ? "grafito" : "noche");
+    if (q("#b-efectos")) return ponerEfectos(document.documentElement.dataset.efectos === "no");
+    if (q("#b-tam")) { const n = ((+leer("wr2-tam", 1) || 0) + 1) % 3; escribir("wr2-tam", n); try { AND() && AND().tamPanel && AND().tamPanel(n); } catch (e) {} ponerVentana(); return; }
+    if (q("#b-lateral")) { const on = leer("wr2-lateral", true) === false; escribir("wr2-lateral", on); try { AND() && AND().burbujaLateral && AND().burbujaLateral(on); } catch (e) {} ponerVentana(); return; }
+    if (q("#b-ajustes")) { $("#ajustes").hidden = false; pintarBotonLetrero(); ponerVentana(); const act = !!(AND() && AND().buscarActualizacion); $("#caja-act").hidden = !act; if (act) { pintarAct(); buscarAct(); } return; }
     if (q("[data-cerrar-ajustes]") || t.id === "ajustes") { $("#ajustes").hidden = true; return; }
     if (q("#b-buscar-act")) return buscarAct();
     if (q("#b-actualizar") || q("#b-act-ya")) return actualizarYa();

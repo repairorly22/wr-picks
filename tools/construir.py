@@ -59,6 +59,8 @@ ver_web = hashlib.sha1(base.encode("utf-8")).hexdigest()[:10]
 (SITIO / "index.html").write_text(base.replace("__WEBVER__", ver_web), encoding="utf-8")
 (SITIO / "ver-web.txt").write_text(ver_web, encoding="utf-8")
 shutil.copy(RAIZ / "manifest.webmanifest", SITIO)
+# letra IBM Plex Sans (la misma de CleanFix y Mis Finanzas); el CSS va dentro del index y la pide en fuentes/
+shutil.copytree(RAIZ / "src" / "fuentes", SITIO / "fuentes")
 for p in (RAIZ / "icons").glob("app-*.png"):
     shutil.copy(p, SITIO / "icons")
 for p in iconos:
@@ -79,6 +81,7 @@ shutil.copy(RAIZ / "data" / "fichas.js", SITIO / "data")
 shutil.copy(RAIZ / "fichas.html", SITIO)
 shutil.copy(RAIZ / "campeones.html", SITIO)
 archivos = ["./", "index.html", "manifest.webmanifest"] + [
+    p.relative_to(SITIO).as_posix() for p in sorted((SITIO / "fuentes").glob("*.ttf"))] + [
     p.relative_to(SITIO).as_posix() for p in sorted((SITIO / "icons").rglob("*.*")) if not {"arte", "cara", "hab"} & set(p.relative_to(SITIO).parts)]
 h = hashlib.sha1()
 for a in archivos[1:]:
