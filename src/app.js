@@ -38,9 +38,9 @@
     if (bt) bt.hidden = !ok; if (bl) bl.hidden = !ok;
     const cj = document.getElementById("caja-burbuja"); if (cj) cj.hidden = !ok;
     if (!ok) return;
-    const n = Math.max(0, Math.min(2, +leer("wr2-tam", 1) || 0)), lat = leer("wr2-lateral", true) !== false;
+    const n = Math.max(0, Math.min(2, +leer("wr2-tam", 0) || 0)), lat = leer("wr2-lateral", true) !== false;
     const t1 = document.getElementById("tam-txt"); if (t1) t1.textContent = TAMS[n];
-    const t2 = document.getElementById("lat-txt"); if (t2) t2.textContent = lat ? "Se esconde en el borde" : "Siempre visible";
+    const t2 = document.getElementById("lat-txt"); if (t2) t2.textContent = lat ? "Se esconde si la pegas al borde" : "Siempre visible";
   }
   ponerTema(leer("wr2-tema", "grafito"));
   ponerEfectos(leer("wr2-efectos", true) !== false);
@@ -1768,7 +1768,7 @@
     if (q("#b-opaco")) return ponerOpaco(+(document.documentElement.dataset.op || 0) + 1, true);
     if (q("#b-tema")) return ponerTema(document.documentElement.dataset.tema === "noche" ? "grafito" : "noche");
     if (q("#b-efectos")) return ponerEfectos(document.documentElement.dataset.efectos === "no");
-    if (q("#b-tam")) { const n = ((+leer("wr2-tam", 1) || 0) + 1) % 3; escribir("wr2-tam", n); try { AND() && AND().tamPanel && AND().tamPanel(n); } catch (e) {} ponerVentana(); return; }
+    if (q("#b-tam")) { const n = ((+leer("wr2-tam", 0) || 0) + 1) % 3; escribir("wr2-tam", n); try { AND() && AND().tamPanel && AND().tamPanel(n); } catch (e) {} ponerVentana(); return; }
     if (q("#b-lateral")) { const on = leer("wr2-lateral", true) === false; escribir("wr2-lateral", on); try { AND() && AND().burbujaLateral && AND().burbujaLateral(on); } catch (e) {} ponerVentana(); return; }
     if (q("#b-ajustes")) { $("#ajustes").hidden = false; pintarBotonLetrero(); ponerVentana(); const act = !!(AND() && AND().buscarActualizacion); $("#caja-act").hidden = !act; if (act) { pintarAct(); buscarAct(); } return; }
     if (q("[data-cerrar-ajustes]") || t.id === "ajustes") { $("#ajustes").hidden = true; return; }

@@ -407,7 +407,9 @@ public class Puente {
     /** Tamaño de la ventana de la burbuja: 0 chica, 1 mediana, 2 grande (se recuerda). */
     @JavascriptInterface
     public void tamPanel(final int n) {
-        ctx.getSharedPreferences("burbuja", Context.MODE_PRIVATE).edit().putInt("tam", Math.max(0, Math.min(2, n))).apply();
+        // elegir un tamaño borra el que hayas arrastrado con la esquina de la ventana
+        ctx.getSharedPreferences("burbuja", Context.MODE_PRIVATE).edit().putInt("tam", Math.max(0, Math.min(2, n)))
+            .remove("w_h").remove("h_h").remove("w_v").remove("h_v").apply();
         main.post(BurbujaService::ajustes);
     }
 
