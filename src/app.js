@@ -1010,13 +1010,16 @@
   }
 
   // ---------- tarjeta de recomendación ----------
+  const REC_ABIERTA = new Set();
+  document.addEventListener("toggle", (ev) => { const d = ev.target, id = d && d.dataset && d.dataset.rec; if (id) { if (d.open) REC_ABIERTA.add(id); else REC_ABIERTA.delete(id); } }, true);
   const barra = (v, et) => `<div class="barra"><span>${et}</span><i><b style="width:${Math.round(Math.min(3, v) / 3 * 100)}%"></b></i></div>`;
   function tarjetaRec(r, i, rival) {
     const x = r.x, p = r.p, l = D.linea, imp = fv(r.id, "impacto");
     const sufre = ((FI && FI.c[r.id] && FI.c[r.id].contra && FI.c[r.id].contra[l]) || []).filter((m) => m[0] !== rival).slice(0, 3).map((m) => [m[0], null]);
     const tipo = p.t === "m" ? "mágico" : p.t === "f" ? "físico" : "mixto";
     const fila = (et, cont) => `<span class="etq">${et}</span><div>${cont}</div>`;
-    return `<details class="rec ${i === 0 ? "top" : ""}" ${i === 0 ? "open" : ""}>
+    // todas cerradas: solo se abre la que tú toques (y sigue abierta aunque el draft se vuelva a dibujar)
+    return `<details class="rec ${i === 0 ? "top" : ""}" data-rec="${esc(r.id)}" ${REC_ABIERTA.has(r.id) ? "open" : ""}>
       <summary>${img(r.id, "g")}<div class="rec-nom"><div class="n"><span>${i === 0 ? "★ " : ""}${esc(nom(r.id))}</span></div>
           <div class="tags">${r.tags.length ? r.tags.slice(0, 3).map(([t, c]) => `<span class="tag ${c}">${t}</span>`).join("") : `<span class="cls">${esc(p.clase)}</span>`}</div></div>
         ${r.d ? `<div class="rec-pct ${ventajaCls(r.d)}"><b class="txt">${ventajaTxt(r.d)}</b><span>vs ${esc(nom(rival))}</span></div>` : `<div class="rec-pct ${imp >= 7 ? "gana" : ""}"><b>${imp != null ? imp : "–"}</b><span>impacto</span></div>`}<span class="flecha">▼</span></summary>
@@ -1332,7 +1335,7 @@
   }
 
   // la tarjeta
-  const GOPEN = { ench: !MINI, build: !MINI };
+  const GOPEN = { ench: false, build: false }; // cerradas hasta que las abras tú
   const chipC = (id, txt, cls) => fotoC(id, txt, cls);
   // la pregunta de "¿cómo te fue?" vive en un solo lugar (arriba, junto a Nuevo) y nunca se repite
   function preguntaPendiente() {
